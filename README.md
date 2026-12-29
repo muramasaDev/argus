@@ -20,6 +20,7 @@ uv run argus exp003           # 돌파 규칙을 1시간·4시간 봉에
 uv run argus exp004           # 기록한 호가·체결로 신호 예측력 측정
 uv run argus exp005           # 일봉 추세 규칙
 uv run argus exp006           # 이동평균 길이 민감도
+uv run argus exp007 --fetch   # 같은 규칙을 다른 KRW 종목 16개에
 uv run argus hurdle           # 보유 기간별 비용 장벽
 uv run argus live             # 모의투자 터미널, http://127.0.0.1:8787
 ```

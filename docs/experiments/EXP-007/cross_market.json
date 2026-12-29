@@ -1,0 +1,1101 @@
+{
+  "config": {
+    "id": "EXP-007",
+    "listed_before": "2018-01-01",
+    "fetch_end": "2026-01-01",
+    "exclude": [
+      "KRW-BTC",
+      "KRW-ETH"
+    ],
+    "min_markets": 10,
+    "support": 0.6666666666666666,
+    "against": 0.3333333333333333
+  },
+  "markets": {
+    "KRW-ADA": {
+      "sha256": "2dd11932e4b6691800218137be6b3905db4ce1346512ce920767d7e1f2ba41d3",
+      "first": "2017-10-06",
+      "last": "2025-12-31",
+      "days": 3006,
+      "segments": {
+        "dev": {
+          "missing_days": 0,
+          "B0": {
+            "ann_log": -0.03412233770689994,
+            "sharpe": 0.4682329955839781,
+            "max_drawdown": 0.9825071225069058,
+            "trades": 0,
+            "net_return": -0.18521215466279317,
+            "exposure": 0.9995435874030123
+          },
+          "T1": {
+            "ann_log": 0.8739757104406705,
+            "sharpe": 1.539841338990431,
+            "max_drawdown": 0.5698660551185084,
+            "trades": 90,
+            "net_return": 188.85273954908024,
+            "exposure": 0.46325878594249204
+          },
+          "T1_2x": {
+            "ann_log": 0.8439893853265287,
+            "sharpe": 1.498845373247409,
+            "max_drawdown": 0.5859560468247605,
+            "trades": 90,
+            "net_return": 157.5783212494083,
+            "exposure": 0.46325878594249204
+          },
+          "passes": true,
+          "beats_hold": true
+        },
+        "val": {
+          "missing_days": 0,
+          "B0": {
+            "ann_log": -0.2661133522291371,
+            "sharpe": 0.13974572622980758,
+            "max_drawdown": 0.7176811594200971,
+            "trades": 0,
+            "net_return": -0.4131322496901769,
+            "exposure": 0.9986320109439124
+          },
+          "T1": {
+            "ann_log": 0.03306727348316974,
+            "sharpe": 0.3427962401602311,
+            "max_drawdown": 0.6398150883023845,
+            "trades": 39,
+            "net_return": 0.06846724719353503,
+            "exposure": 0.3679890560875513
+          },
+          "T1_2x": {
+            "ann_log": -0.0058793976626370925,
+            "sharpe": 0.2746967778713787,
+            "max_drawdown": 0.6542842971403534,
+            "trades": 39,
+            "net_return": -0.011705850386689809,
+            "exposure": 0.3679890560875513
+          },
+          "passes": true,
+          "beats_hold": true
+        }
+      }
+    },
+    "KRW-ARDR": {
+      "sha256": "cc3ac2e8c9c40f78cbd9946ceae7d09d18b0f558cf0207c2cbaa215516d534b9",
+      "first": "2017-09-25",
+      "last": "2025-12-31",
+      "days": 3000,
+      "segments": {
+        "dev": {
+          "missing_days": 16,
+          "B0": {
+            "ann_log": -0.478496544216205,
+            "sharpe": 0.1215511736525148,
+            "max_drawdown": 0.9851018583863954,
+            "trades": 0,
+            "net_return": -0.9422316957883382,
+            "exposure": 0.9995402298850574
+          },
+          "T1": {
+            "ann_log": 0.10393620693193863,
+            "sharpe": 0.5088080613032923,
+            "max_drawdown": 0.7621217441103351,
+            "trades": 118,
+            "net_return": 0.8577124971737433,
+            "exposure": 0.46942528735632183
+          },
+          "T1_2x": {
+            "ann_log": 0.06433158612810996,
+            "sharpe": 0.46002441361372626,
+            "max_drawdown": 0.7770922017937806,
+            "trades": 118,
+            "net_return": 0.4671852260087819,
+            "exposure": 0.46942528735632183
+          },
+          "passes": true,
+          "beats_hold": true
+        },
+        "val": {
+          "missing_days": 0,
+          "B0": {
+            "ann_log": -0.2335303798402425,
+            "sharpe": 0.2904232273653231,
+            "max_drawdown": 0.7031295843520529,
+            "trades": 0,
+            "net_return": -0.3735589285088059,
+            "exposure": 0.9986320109439124
+          },
+          "T1": {
+            "ann_log": -0.1452078719957837,
+            "sharpe": 0.23583596701245998,
+            "max_drawdown": 0.5976958957969742,
+            "trades": 45,
+            "net_return": -0.2523449524674002,
+            "exposure": 0.3625170998632011
+          },
+          "T1_2x": {
+            "ann_log": -0.19014633870237077,
+            "sharpe": 0.18873902634737239,
+            "max_drawdown": 0.6164511068839292,
+            "trades": 45,
+            "net_return": -0.31669477210806907,
+            "exposure": 0.3625170998632011
+          },
+          "passes": false,
+          "beats_hold": true
+        }
+      }
+    },
+    "KRW-ARK": {
+      "sha256": "e4d3ada7e4ab324de743f0ec770d84e8d826d4fb02c0a852e31cebe8ca1515b8",
+      "first": "2017-09-25",
+      "last": "2025-12-31",
+      "days": 3017,
+      "segments": {
+        "dev": {
+          "missing_days": 0,
+          "B0": {
+            "ann_log": -0.3556239777191145,
+            "sharpe": 0.3325633261325312,
+            "max_drawdown": 0.991391585757306,
+            "trades": 0,
+            "net_return": -0.8817220810691526,
+            "exposure": 0.9995435874030123
+          },
+          "T1": {
+            "ann_log": 0.2042091536956372,
+            "sharpe": 0.6551498798802697,
+            "max_drawdown": 0.8509466254804388,
+            "trades": 123,
+            "net_return": 2.4069395624970427,
+            "exposure": 0.4650844363304427
+          },
+          "T1_2x": {
+            "ann_log": 0.1632278427064224,
+            "sharpe": 0.6091905515027799,
+            "max_drawdown": 0.8625440279164105,
+            "trades": 123,
+            "net_return": 1.6639613806167888,
+            "exposure": 0.4650844363304427
+          },
+          "passes": true,
+          "beats_hold": true
+        },
+        "val": {
+          "missing_days": 0,
+          "B0": {
+            "ann_log": -0.6147339287230362,
+            "sharpe": -0.08765326209135013,
+            "max_drawdown": 0.7987770983878771,
+            "trades": 0,
+            "net_return": -0.7080439670063543,
+            "exposure": 0.9986320109439124
+          },
+          "T1": {
+            "ann_log": -0.538330892411719,
+            "sharpe": -0.293010666524072,
+            "max_drawdown": 0.728154968441274,
+            "trades": 52,
+            "net_return": -0.6597711038723828,
+            "exposure": 0.40902872777017785
+          },
+          "T1_2x": {
+            "ann_log": -0.5902597872721252,
+            "sharpe": -0.35681731129628563,
+            "max_drawdown": 0.7520487601435573,
+            "trades": 52,
+            "net_return": -0.6933771304975719,
+            "exposure": 0.40902872777017785
+          },
+          "passes": false,
+          "beats_hold": true
+        }
+      }
+    },
+    "KRW-BCH": {
+      "sha256": "6927ee94364a8efcdc130b9abaae8eeefe79048cea69c553131bab3e8cfb8d11",
+      "first": "2017-09-25",
+      "last": "2025-12-31",
+      "days": 3017,
+      "segments": {
+        "dev": {
+          "missing_days": 0,
+          "B0": {
+            "ann_log": -0.37111330713813695,
+            "sharpe": 0.15880297860060377,
+            "max_drawdown": 0.9786954376963999,
+            "trades": 0,
+            "net_return": -0.8922236025012433,
+            "exposure": 0.9995435874030123
+          },
+          "T1": {
+            "ann_log": 0.5245256618105434,
+            "sharpe": 1.041904704641233,
+            "max_drawdown": 0.5560738490775894,
+            "trades": 100,
+            "net_return": 22.303207859556778,
+            "exposure": 0.42126882701962576
+          },
+          "T1_2x": {
+            "ann_log": 0.49104105706041196,
+            "sharpe": 0.9977311530428982,
+            "max_drawdown": 0.5644291538420865,
+            "trades": 100,
+            "net_return": 18.059995465644935,
+            "exposure": 0.42126882701962576
+          },
+          "passes": true,
+          "beats_hold": true
+        },
+        "val": {
+          "missing_days": 0,
+          "B0": {
+            "ann_log": 0.4463569773541453,
+            "sharpe": 0.9229233407889049,
+            "max_drawdown": 0.5969999999375887,
+            "trades": 0,
+            "net_return": 1.4447352883367546,
+            "exposure": 0.9986320109439124
+          },
+          "T1": {
+            "ann_log": 0.2848122951703314,
+            "sharpe": 0.7229733236418749,
+            "max_drawdown": 0.3459002628044838,
+            "trades": 42,
+            "net_return": 0.7689831641904898,
+            "exposure": 0.5348837209302325
+          },
+          "T1_2x": {
+            "ann_log": 0.2423707844449474,
+            "sharpe": 0.6598925760207707,
+            "max_drawdown": 0.36797934293904966,
+            "trades": 42,
+            "net_return": 0.6248339053027796,
+            "exposure": 0.5348837209302325
+          },
+          "passes": false,
+          "beats_hold": false
+        }
+      }
+    },
+    "KRW-ETC": {
+      "sha256": "9e615fa466d08a54128750d624f6b07ea6c5d1b1adc0e8c53b86650471329497",
+      "first": "2017-09-25",
+      "last": "2025-12-31",
+      "days": 3017,
+      "segments": {
+        "dev": {
+          "missing_days": 0,
+          "B0": {
+            "ann_log": -0.055533685916209316,
+            "sharpe": 0.4637534325808572,
+            "max_drawdown": 0.9359467692727229,
+            "trades": 0,
+            "net_return": -0.28348368573122573,
+            "exposure": 0.9995435874030123
+          },
+          "T1": {
+            "ann_log": 0.5088247468092871,
+            "sharpe": 1.0240226747998569,
+            "max_drawdown": 0.6218048680117436,
+            "trades": 106,
+            "net_return": 20.20723763427069,
+            "exposure": 0.4244637151985395
+          },
+          "T1_2x": {
+            "ann_log": 0.4733410537003622,
+            "sharpe": 0.9790045391256643,
+            "max_drawdown": 0.6318797986775382,
+            "trades": 106,
+            "net_return": 16.138769972107323,
+            "exposure": 0.4244637151985395
+          },
+          "passes": true,
+          "beats_hold": true
+        },
+        "val": {
+          "missing_days": 0,
+          "B0": {
+            "ann_log": -0.2884181439131298,
+            "sharpe": -0.03888578453806478,
+            "max_drawdown": 0.6895533407121939,
+            "trades": 0,
+            "net_return": -0.43877112201967705,
+            "exposure": 0.9986320109439124
+          },
+          "T1": {
+            "ann_log": -0.4116659608509687,
+            "sharpe": -0.6189216495929997,
+            "max_drawdown": 0.6895699812681638,
+            "trades": 40,
+            "net_return": -0.5615281974846431,
+            "exposure": 0.3898768809849521
+          },
+          "T1_2x": {
+            "ann_log": -0.4516112645904157,
+            "sharpe": -0.7017413059767527,
+            "max_drawdown": 0.7044146242103925,
+            "trades": 40,
+            "net_return": -0.5952395305575084,
+            "exposure": 0.3898768809849521
+          },
+          "passes": false,
+          "beats_hold": false
+        }
+      }
+    },
+    "KRW-LSK": {
+      "sha256": "d268c9ccce1a0175d8540f96cb2174841abd3077c1a7ab528c10be578a1a63b9",
+      "first": "2017-09-25",
+      "last": "2025-12-31",
+      "days": 3017,
+      "segments": {
+        "dev": {
+          "missing_days": 0,
+          "B0": {
+            "ann_log": -0.46930933280799236,
+            "sharpe": 0.21749555093999365,
+            "max_drawdown": 0.985882136945552,
+            "trades": 0,
+            "net_return": -0.9402234464397677,
+            "exposure": 0.9995435874030123
+          },
+          "T1": {
+            "ann_log": 0.1132087501005427,
+            "sharpe": 0.5037705755406365,
+            "max_drawdown": 0.796148451068035,
+            "trades": 117,
+            "net_return": 0.9730146683663505,
+            "exposure": 0.44865358283888634
+          },
+          "T1_2x": {
+            "ann_log": 0.07406006170018561,
+            "sharpe": 0.45893022842333736,
+            "max_drawdown": 0.8101202007928703,
+            "trades": 117,
+            "net_return": 0.5598088387338862,
+            "exposure": 0.44865358283888634
+          },
+          "passes": true,
+          "beats_hold": true
+        },
+        "val": {
+          "missing_days": 0,
+          "B0": {
+            "ann_log": -0.9321357379324027,
+            "sharpe": -0.3648888661646979,
+            "max_drawdown": 0.9353469795304152,
+            "trades": 0,
+            "net_return": -0.8453862600222708,
+            "exposure": 0.9986320109439124
+          },
+          "T1": {
+            "ann_log": -0.5470358480328442,
+            "sharpe": -0.41724955596360613,
+            "max_drawdown": 0.8098013013721371,
+            "trades": 40,
+            "net_return": -0.6656511681948969,
+            "exposure": 0.3543091655266758
+          },
+          "T1_2x": {
+            "ann_log": -0.5869811517719187,
+            "sharpe": -0.4720717237798114,
+            "max_drawdown": 0.8228373005054733,
+            "trades": 40,
+            "net_return": -0.6913571423687082,
+            "exposure": 0.3543091655266758
+          },
+          "passes": false,
+          "beats_hold": true
+        }
+      }
+    },
+    "KRW-MTL": {
+      "sha256": "f329d36bd5cd546daadde79a44739a8dc13fac171fb6c4b2f8bb216c97b06e36",
+      "first": "2017-09-25",
+      "last": "2025-12-31",
+      "days": 3017,
+      "segments": {
+        "dev": {
+          "missing_days": 0,
+          "B0": {
+            "ann_log": -0.3025402367987967,
+            "sharpe": 0.44192001364970485,
+            "max_drawdown": 0.988497217064632,
+            "trades": 0,
+            "net_return": -0.8373362834872823,
+            "exposure": 0.9995435874030123
+          },
+          "T1": {
+            "ann_log": -0.23335159344985473,
+            "sharpe": 0.2423943639464245,
+            "max_drawdown": 0.9252395355109793,
+            "trades": 139,
+            "net_return": -0.7535876384944302,
+            "exposure": 0.46052031036056595
+          },
+          "T1_2x": {
+            "ann_log": -0.2796638066815767,
+            "sharpe": 0.2052723791627684,
+            "max_drawdown": 0.931878805464882,
+            "trades": 139,
+            "net_return": -0.8133927321114047,
+            "exposure": 0.46052031036056595
+          },
+          "passes": false,
+          "beats_hold": true
+        },
+        "val": {
+          "missing_days": 0,
+          "B0": {
+            "ann_log": -0.7153982450409753,
+            "sharpe": -0.5551732559319263,
+            "max_drawdown": 0.8754157073411043,
+            "trades": 0,
+            "net_return": -0.7613498209512457,
+            "exposure": 0.9986320109439124
+          },
+          "T1": {
+            "ann_log": -0.3200804832446632,
+            "sharpe": -0.35248009213659626,
+            "max_drawdown": 0.6540348341914836,
+            "trades": 43,
+            "net_return": -0.4732545684946825,
+            "exposure": 0.37209302325581395
+          },
+          "T1_2x": {
+            "ann_log": -0.3630216847638396,
+            "sharpe": -0.43361835350495304,
+            "max_drawdown": 0.6796746179086064,
+            "trades": 43,
+            "net_return": -0.5166614549762176,
+            "exposure": 0.37209302325581395
+          },
+          "passes": false,
+          "beats_hold": true
+        }
+      }
+    },
+    "KRW-NEO": {
+      "sha256": "029f5db2f37d583b82e641ceb507321fb954a0acb97a6bd0f0dd387e6d47767d",
+      "first": "2017-09-25",
+      "last": "2025-12-31",
+      "days": 3017,
+      "segments": {
+        "dev": {
+          "missing_days": 0,
+          "B0": {
+            "ann_log": -0.2937870729913287,
+            "sharpe": 0.2421661047969985,
+            "max_drawdown": 0.9753870272171941,
+            "trades": 0,
+            "net_return": -0.8285609268401161,
+            "exposure": 0.9995435874030123
+          },
+          "T1": {
+            "ann_log": 0.597286127314241,
+            "sharpe": 1.162658800379478,
+            "max_drawdown": 0.6921292162742645,
+            "trades": 103,
+            "net_return": 35.06609272397203,
+            "exposure": 0.4591510725696029
+          },
+          "T1_2x": {
+            "ann_log": 0.5629684441245377,
+            "sharpe": 1.116874331081393,
+            "max_drawdown": 0.707729386617082,
+            "trades": 103,
+            "net_return": 28.351775663322247,
+            "exposure": 0.4591510725696029
+          },
+          "passes": true,
+          "beats_hold": true
+        },
+        "val": {
+          "missing_days": 0,
+          "B0": {
+            "ann_log": -0.6532179747118886,
+            "sharpe": -0.2842182598698857,
+            "max_drawdown": 0.8591046415791892,
+            "trades": 0,
+            "net_return": -0.7297007465705214,
+            "exposure": 0.9986320109439124
+          },
+          "T1": {
+            "ann_log": -0.2498181105056199,
+            "sharpe": -0.09572467168300161,
+            "max_drawdown": 0.7265985685571863,
+            "trades": 42,
+            "net_return": -0.39366379570705634,
+            "exposure": 0.3693570451436389
+          },
+          "T1_2x": {
+            "ann_log": -0.29176067942885264,
+            "sharpe": -0.16205727875662146,
+            "max_drawdown": 0.7396725188340114,
+            "trades": 42,
+            "net_return": -0.4425155693844939,
+            "exposure": 0.3693570451436389
+          },
+          "passes": false,
+          "beats_hold": true
+        }
+      }
+    },
+    "KRW-POWR": {
+      "sha256": "5e2e7548e36df1081d48eee1c6e6b5f4e06b8e5a013c37ad5588f0062757cf36",
+      "first": "2017-11-14",
+      "last": "2025-12-31",
+      "days": 2970,
+      "segments": {
+        "dev": {
+          "missing_days": 0,
+          "B0": {
+            "ann_log": -0.18082200016946806,
+            "sharpe": 0.48983831611994083,
+            "max_drawdown": 0.9860207612450455,
+            "trades": 0,
+            "net_return": -0.6622426037395404,
+            "exposure": 0.9995435874030123
+          },
+          "T1": {
+            "ann_log": 0.43784230516699835,
+            "sharpe": 0.9044079220937374,
+            "max_drawdown": 0.717961714526054,
+            "trades": 104,
+            "net_return": 12.84955911066049,
+            "exposure": 0.4892743039707896
+          },
+          "T1_2x": {
+            "ann_log": 0.4030249748386552,
+            "sharpe": 0.8675056072130979,
+            "max_drawdown": 0.7346520349726791,
+            "trades": 104,
+            "net_return": 10.237473336224866,
+            "exposure": 0.4892743039707896
+          },
+          "passes": true,
+          "beats_hold": true
+        },
+        "val": {
+          "missing_days": 0,
+          "B0": {
+            "ann_log": -0.6896191144250418,
+            "sharpe": -0.20731654397020097,
+            "max_drawdown": 0.9160305343510694,
+            "trades": 0,
+            "net_return": -0.7487049661049092,
+            "exposure": 0.9986320109439124
+          },
+          "T1": {
+            "ann_log": -0.5174476514817965,
+            "sharpe": -0.45737141115919466,
+            "max_drawdown": 0.7861176781331571,
+            "trades": 43,
+            "net_return": -0.6452397138108376,
+            "exposure": 0.34062927496580025
+          },
+          "T1_2x": {
+            "ann_log": -0.5608877948108327,
+            "sharpe": -0.5249441262979587,
+            "max_drawdown": 0.8037428251405516,
+            "trades": 43,
+            "net_return": -0.6747991438133132,
+            "exposure": 0.34062927496580025
+          },
+          "passes": false,
+          "beats_hold": true
+        }
+      }
+    },
+    "KRW-QTUM": {
+      "sha256": "ea495b96ef08113b8d7c65458ca39d61be4da488e9e6da162297692d74729a1e",
+      "first": "2017-09-25",
+      "last": "2025-12-31",
+      "days": 3017,
+      "segments": {
+        "dev": {
+          "missing_days": 0,
+          "B0": {
+            "ann_log": -0.4453567812056002,
+            "sharpe": 0.17980468063647434,
+            "max_drawdown": 0.9877588587023203,
+            "trades": 0,
+            "net_return": -0.93098012986006,
+            "exposure": 0.9995435874030123
+          },
+          "T1": {
+            "ann_log": 0.26121678301541307,
+            "sharpe": 0.703563295267438,
+            "max_drawdown": 0.7202578436274185,
+            "trades": 112,
+            "net_return": 3.7971229870231005,
+            "exposure": 0.43678685531720673
+          },
+          "T1_2x": {
+            "ann_log": 0.2237340015671138,
+            "sharpe": 0.6558116657400107,
+            "max_drawdown": 0.7290678853208934,
+            "trades": 112,
+            "net_return": 2.830582878725548,
+            "exposure": 0.43678685531720673
+          },
+          "passes": true,
+          "beats_hold": true
+        },
+        "val": {
+          "missing_days": 0,
+          "B0": {
+            "ann_log": -0.45877800621764303,
+            "sharpe": -0.10357059059793713,
+            "max_drawdown": 0.778749999999619,
+            "trades": 0,
+            "net_return": -0.6010076114059909,
+            "exposure": 0.9986320109439124
+          },
+          "T1": {
+            "ann_log": -0.23077084170035767,
+            "sharpe": -0.058653026045310995,
+            "max_drawdown": 0.6953064571615026,
+            "trades": 43,
+            "net_return": -0.3700872317521354,
+            "exposure": 0.3707250341997264
+          },
+          "T1_2x": {
+            "ann_log": -0.2737120432193256,
+            "sharpe": -0.126495988126535,
+            "max_drawdown": 0.7116123125692846,
+            "trades": 43,
+            "net_return": -0.4219957066796516,
+            "exposure": 0.3707250341997264
+          },
+          "passes": false,
+          "beats_hold": true
+        }
+      }
+    },
+    "KRW-SNT": {
+      "sha256": "0082b126b95ea6feedf7c6d25105d7d57f258fb0368e44a0c89dc77abb179543",
+      "first": "2017-09-25",
+      "last": "2025-12-31",
+      "days": 3017,
+      "segments": {
+        "dev": {
+          "missing_days": 0,
+          "B0": {
+            "ann_log": -0.29947814955625884,
+            "sharpe": 0.357145645932547,
+            "max_drawdown": 0.988362068965464,
+            "trades": 0,
+            "net_return": -0.8343187281565283,
+            "exposure": 0.9995435874030123
+          },
+          "T1": {
+            "ann_log": 0.3188659194984027,
+            "sharpe": 0.7431869099538683,
+            "max_drawdown": 0.7743151960656931,
+            "trades": 109,
+            "net_return": 5.780623926320256,
+            "exposure": 0.45641259698767683
+          },
+          "T1_2x": {
+            "ann_log": 0.28238268221925705,
+            "sharpe": 0.7065623487546456,
+            "max_drawdown": 0.7895728921574209,
+            "trades": 109,
+            "net_return": 4.447025852058067,
+            "exposure": 0.45641259698767683
+          },
+          "passes": true,
+          "beats_hold": true
+        },
+        "val": {
+          "missing_days": 0,
+          "B0": {
+            "ann_log": -0.5654263741103273,
+            "sharpe": -0.1000601813642612,
+            "max_drawdown": 0.8020618556700978,
+            "trades": 0,
+            "net_return": -0.6777416937095695,
+            "exposure": 0.9986320109439124
+          },
+          "T1": {
+            "ann_log": 0.07373529265309603,
+            "sharpe": 0.476898018375521,
+            "max_drawdown": 0.5151320876911674,
+            "trades": 33,
+            "net_return": 0.15913333375429506,
+            "exposure": 0.35704514363885087
+          },
+          "T1_2x": {
+            "ann_log": 0.04078041706827344,
+            "sharpe": 0.43366416917932815,
+            "max_drawdown": 0.5213949387631306,
+            "trades": 33,
+            "net_return": 0.08510044778025194,
+            "exposure": 0.35704514363885087
+          },
+          "passes": true,
+          "beats_hold": true
+        }
+      }
+    },
+    "KRW-STEEM": {
+      "sha256": "084e1ea74073cb1c467a31fa039fc2a0c35c116c09881f19c8bc103e67b612df",
+      "first": "2017-09-25",
+      "last": "2025-12-31",
+      "days": 3017,
+      "segments": {
+        "dev": {
+          "missing_days": 0,
+          "B0": {
+            "ann_log": -0.46784598885326334,
+            "sharpe": 0.2200201307556703,
+            "max_drawdown": 0.9883720930212936,
+            "trades": 0,
+            "net_return": -0.9396960518912498,
+            "exposure": 0.9995435874030123
+          },
+          "T1": {
+            "ann_log": -0.14671943717601235,
+            "sharpe": 0.23915097740376673,
+            "max_drawdown": 0.925603468897813,
+            "trades": 119,
+            "net_return": -0.5855150418118793,
+            "exposure": 0.45641259698767683
+          },
+          "T1_2x": {
+            "ann_log": -0.18636802260458415,
+            "sharpe": 0.19165504872410594,
+            "max_drawdown": 0.9339502334601025,
+            "trades": 119,
+            "net_return": -0.6733018858946771,
+            "exposure": 0.45641259698767683
+          },
+          "passes": false,
+          "beats_hold": true
+        },
+        "val": {
+          "missing_days": 0,
+          "B0": {
+            "ann_log": -0.6381025158720418,
+            "sharpe": -0.29823503032319126,
+            "max_drawdown": 0.8310120705662845,
+            "trades": 0,
+            "net_return": -0.7213930461069558,
+            "exposure": 0.9986320109439124
+          },
+          "T1": {
+            "ann_log": -0.38306674517581585,
+            "sharpe": -0.48364642607871905,
+            "max_drawdown": 0.7193317953397893,
+            "trades": 42,
+            "net_return": -0.5356807795913748,
+            "exposure": 0.3734610123119015
+          },
+          "T1_2x": {
+            "ann_log": -0.42550825591147806,
+            "sharpe": -0.5649876126635429,
+            "max_drawdown": 0.7330201529923293,
+            "trades": 42,
+            "net_return": -0.5735167934549559,
+            "exposure": 0.3734610123119015
+          },
+          "passes": false,
+          "beats_hold": true
+        }
+      }
+    },
+    "KRW-STRAX": {
+      "sha256": "93d496a99a5574e3758cda00ccee76c11790e19a6e0fcb275a50acdfa7ff0926",
+      "first": "2017-09-25",
+      "last": "2025-12-31",
+      "days": 3017,
+      "segments": {
+        "dev": {
+          "missing_days": 0,
+          "B0": {
+            "ann_log": -0.4709520546882227,
+            "sharpe": 0.31278631243383165,
+            "max_drawdown": 0.9942741935480753,
+            "trades": 0,
+            "net_return": -0.9408099962977671,
+            "exposure": 0.9995435874030123
+          },
+          "T1": {
+            "ann_log": -0.23174778634640697,
+            "sharpe": 0.17281333049056471,
+            "max_drawdown": 0.9698897522607927,
+            "trades": 120,
+            "net_return": -0.7512039124495966,
+            "exposure": 0.44637151985394796
+          },
+          "T1_2x": {
+            "ann_log": -0.2717295531651312,
+            "sharpe": 0.12941201090954343,
+            "max_drawdown": 0.9737184941834124,
+            "trades": 120,
+            "net_return": -0.8042900932077942,
+            "exposure": 0.44637151985394796
+          },
+          "passes": false,
+          "beats_hold": true
+        },
+        "val": {
+          "missing_days": 0,
+          "B0": {
+            "ann_log": -0.7611388708854985,
+            "sharpe": -0.26505932436757146,
+            "max_drawdown": 0.8828828828828639,
+            "trades": 0,
+            "net_return": -0.7822402860639475,
+            "exposure": 0.9986320109439124
+          },
+          "T1": {
+            "ann_log": -0.04779072218842897,
+            "sharpe": 0.26732054909823966,
+            "max_drawdown": 0.5756718103735413,
+            "trades": 31,
+            "net_return": -0.09127465198835005,
+            "exposure": 0.3283173734610123
+          },
+          "T1_2x": {
+            "ann_log": -0.07924727439580632,
+            "sharpe": 0.2295808846482735,
+            "max_drawdown": 0.5865621616072625,
+            "trades": 31,
+            "net_return": -0.14675765653332118,
+            "exposure": 0.3283173734610123
+          },
+          "passes": false,
+          "beats_hold": true
+        }
+      }
+    },
+    "KRW-WAVES": {
+      "sha256": "49711e92cf845fd35aeb6038ac35fef1c9d3ee6fbd8f539ef78cd38ec844942f",
+      "first": "2017-09-25",
+      "last": "2025-12-31",
+      "days": 3017,
+      "segments": {
+        "dev": {
+          "missing_days": 0,
+          "B0": {
+            "ann_log": -0.2630080799778865,
+            "sharpe": 0.3920981546080183,
+            "max_drawdown": 0.974833736394314,
+            "trades": 0,
+            "net_return": -0.7937712006228685,
+            "exposure": 0.9995435874030123
+          },
+          "T1": {
+            "ann_log": 0.5140715621644164,
+            "sharpe": 0.98563360937415,
+            "max_drawdown": 0.7215635136624523,
+            "trades": 109,
+            "net_return": 20.885794824724794,
+            "exposure": 0.43130990415335463
+          },
+          "T1_2x": {
+            "ann_log": 0.47758832488543407,
+            "sharpe": 0.9458084680206902,
+            "max_drawdown": 0.7284383426363775,
+            "trades": 109,
+            "net_return": 16.581345241768418,
+            "exposure": 0.43130990415335463
+          },
+          "passes": true,
+          "beats_hold": true
+        },
+        "val": {
+          "missing_days": 0,
+          "B0": {
+            "ann_log": -0.6598068385372847,
+            "sharpe": -0.294819741741995,
+            "max_drawdown": 0.8579158936284933,
+            "trades": 0,
+            "net_return": -0.7332441256316092,
+            "exposure": 0.9986320109439124
+          },
+          "T1": {
+            "ann_log": 0.08481739450762958,
+            "sharpe": 0.4287111309527221,
+            "max_drawdown": 0.5636095731986425,
+            "trades": 33,
+            "net_return": 0.18514741232717968,
+            "exposure": 0.3803009575923393
+          },
+          "T1_2x": {
+            "ann_log": 0.05186251892314402,
+            "sharpe": 0.37238398621355334,
+            "max_drawdown": 0.5794612844777356,
+            "trades": 33,
+            "net_return": 0.10945302870160845,
+            "exposure": 0.3803009575923393
+          },
+          "passes": true,
+          "beats_hold": true
+        }
+      }
+    },
+    "KRW-XLM": {
+      "sha256": "c67c36c1ca43aa8568e17492ebe637070f2171a342664e93fa4aacd6336a53c4",
+      "first": "2017-09-25",
+      "last": "2025-12-31",
+      "days": 3017,
+      "segments": {
+        "dev": {
+          "missing_days": 0,
+          "B0": {
+            "ann_log": -0.22774457435781822,
+            "sharpe": 0.28330353739273606,
+            "max_drawdown": 0.9657377049178845,
+            "trades": 0,
+            "net_return": -0.7451528700252271,
+            "exposure": 0.9995435874030123
+          },
+          "T1": {
+            "ann_log": 0.2961296715510068,
+            "sharpe": 0.7324300489840869,
+            "max_drawdown": 0.669914984488855,
+            "trades": 101,
+            "net_return": 4.915578787667756,
+            "exposure": 0.4157918758557736
+          },
+          "T1_2x": {
+            "ann_log": 0.26231188539310096,
+            "sharpe": 0.6897162223988479,
+            "max_drawdown": 0.6715615376589823,
+            "trades": 101,
+            "net_return": 3.828761299577746,
+            "exposure": 0.4157918758557736
+          },
+          "passes": true,
+          "beats_hold": true
+        },
+        "val": {
+          "missing_days": 0,
+          "B0": {
+            "ann_log": 0.2556977402315528,
+            "sharpe": 0.6878982327478942,
+            "max_drawdown": 0.6201059568419478,
+            "trades": 0,
+            "net_return": 0.6687853429151924,
+            "exposure": 0.9986320109439124
+          },
+          "T1": {
+            "ann_log": 0.6231742195408195,
+            "sharpe": 1.1371754112701942,
+            "max_drawdown": 0.41390036787309936,
+            "trades": 31,
+            "net_return": 2.48356350555887,
+            "exposure": 0.35020519835841313
+          },
+          "T1_2x": {
+            "ann_log": 0.5922166091429225,
+            "sharpe": 1.097017720610282,
+            "max_drawdown": 0.4232033451330077,
+            "trades": 31,
+            "net_return": 2.274141605509704,
+            "exposure": 0.35020519835841313
+          },
+          "passes": true,
+          "beats_hold": true
+        }
+      }
+    },
+    "KRW-XRP": {
+      "sha256": "8c26e39c78369745f468e44e2dd612b33c2cecbda62146d4b6bb6235b5adfb53",
+      "first": "2017-09-25",
+      "last": "2025-12-31",
+      "days": 3017,
+      "segments": {
+        "dev": {
+          "missing_days": 0,
+          "B0": {
+            "ann_log": -0.2076017197554874,
+            "sharpe": 0.3108389857063052,
+            "max_drawdown": 0.9591324200911451,
+            "trades": 0,
+            "net_return": -0.7123984001436532,
+            "exposure": 0.9995435874030123
+          },
+          "T1": {
+            "ann_log": 0.3781001658491083,
+            "sharpe": 0.86458593128322,
+            "max_drawdown": 0.6299455967086975,
+            "trades": 91,
+            "net_return": 8.675886725784377,
+            "exposure": 0.42035600182565036
+          },
+          "T1_2x": {
+            "ann_log": 0.3477806593448718,
+            "sharpe": 0.8218331512681001,
+            "max_drawdown": 0.6325272094220342,
+            "trades": 91,
+            "net_return": 7.065831288003336,
+            "exposure": 0.42035600182565036
+          },
+          "passes": true,
+          "beats_hold": true
+        },
+        "val": {
+          "missing_days": 0,
+          "B0": {
+            "ann_log": 0.5816178802845842,
+            "sharpe": 1.1180963615598747,
+            "max_drawdown": 0.4466598150051021,
+            "trades": 0,
+            "net_return": 2.2053754680023387,
+            "exposure": 0.9986320109439124
+          },
+          "T1": {
+            "ann_log": 0.5196647787447005,
+            "sharpe": 1.171154022013318,
+            "max_drawdown": 0.5055916359378725,
+            "trades": 43,
+            "net_return": 1.8313490568646857,
+            "exposure": 0.426812585499316
+          },
+          "T1_2x": {
+            "ann_log": 0.476723577225252,
+            "sharpe": 1.096993067746508,
+            "max_drawdown": 0.5262596013600729,
+            "trades": 43,
+            "net_return": 1.5980294308159984,
+            "exposure": 0.426812585499316
+          },
+          "passes": false,
+          "beats_hold": false
+        }
+      }
+    }
+  },
+  "data_check": {
+    "days": 2920,
+    "open_match": 1.0,
+    "close_match": 1.0
+  },
+  "generated_at": "2026-12-29T14:42:05+00:00",
+  "summary": {
+    "dev": {
+      "pass_share": 0.8125,
+      "positive_share": 0.8125,
+      "positive_2x_share": 0.8125,
+      "beats_hold_share": 1.0,
+      "median_diff": 0.5841099842565654,
+      "median_t1": 0.30749779552470474,
+      "median_b0": -0.3010091931775278,
+      "hold_positive_share": 0.0
+    },
+    "val": {
+      "pass_share": 0.25,
+      "positive_share": 0.375,
+      "positive_2x_share": 0.3125,
+      "beats_hold_share": 0.8125,
+      "median_diff": 0.2771081982042664,
+      "median_t1": -0.18798935684807067,
+      "median_b0": -0.5900801514166818,
+      "hold_positive_share": 0.1875
+    }
+  },
+  "verdict": "불지지"
+}
