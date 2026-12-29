@@ -15,7 +15,7 @@
 <body>
 <header class="top">
   <div class="brand"><img src="/static/brand/svg/argus-compact-dark.svg" width="101" height="24" alt="ARGUS"></div>
-  <div class="mode" title="실제 주문은 전송되지 않습니다. 체결은 실시간 호가에 대한 가상 체결입니다.">모의투자</div>
+  <div class="mode" id="mode" title="실제 주문은 전송되지 않습니다. 체결은 실시간 호가에 대한 가상 체결입니다.">모의투자</div>
   <nav class="tabs" id="tabs" aria-label="종목"></nav>
   <div class="spacer"></div>
   <dl class="feed" id="feed">
@@ -110,10 +110,17 @@
     <h2 class="seg" role="tablist">
       <button class="segb" id="tab-blotter" role="tab" aria-selected="true" aria-controls="view-blotter">거래 내역</button>
       <button class="segb" id="tab-research" role="tab" aria-selected="false" aria-controls="view-research">전략 검증 <span class="num" id="research-n"></span></button>
+      <button class="segb" id="tab-ready" role="tab" aria-selected="false" aria-controls="view-ready">실거래 준비 <span class="num" id="ready-n"></span></button>
       <span class="sub" id="lower-sub">수수료 차감 후 기준</span></h2>
     <div class="scroll" id="view-research" role="tabpanel" hidden>
       <p class="empty" id="research-empty">실험 결과 파일이 없습니다. <code>uv run argus exp001</code>처럼 실험을 실행하면 판정이 여기에 표시됩니다.</p>
       <div id="research"></div>
+    </div>
+    <div class="scroll" id="view-ready" role="tabpanel" hidden>
+      <table class="tbl">
+        <thead><tr><th class="l">구분</th><th class="l">항목</th><th class="l">상태</th><th class="l">내용</th></tr></thead>
+        <tbody id="ready"></tbody>
+      </table>
     </div>
     <div class="scroll" id="view-blotter" role="tabpanel">
       <table class="tbl">

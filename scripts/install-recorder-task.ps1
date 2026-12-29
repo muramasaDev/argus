@@ -1,7 +1,7 @@
-# Registers two per-user scheduled tasks that start at logon:
+# Registers per-user scheduled tasks. The first two start at logon; "ARGUS Report" runs hourly:
 #   "ARGUS Recorder"  runs scripts\record.ps1   (order book and trade recording)
 #   "ARGUS Terminal"  runs scripts\terminal.ps1 (paper-trading terminal on 127.0.0.1:8787)
-# Remove them with:  "ARGUS Recorder","ARGUS Terminal" | ForEach-Object { Unregister-ScheduledTask -TaskName $_ -Confirm:$false }
+# Remove them with:  "ARGUS Recorder","ARGUS Terminal","ARGUS Report" | ForEach-Object { Unregister-ScheduledTask -TaskName $_ -Confirm:$false }
 $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable `
     -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1) -MultipleInstances IgnoreNew
 $trigger = New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME
@@ -26,4 +26,12 @@ foreach ($name in $tasks.Keys) {
     Register-ScheduledTask -TaskName $name -Action $action -Trigger $trigger -Settings $settings -Description $tasks[$name][1] -Force | Out-Null
     Start-ScheduledTask -TaskName $name
 }
+# "ARGUS Report" regenerates the data-dependent reports every hour. It only writes report files.
+$report = Join-Path $PSScriptRoot "report.ps1"
+$rAction = New-ScheduledTaskAction -Execute "powershell.exe" -Argument "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$report`""
+$rTrigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(5) -RepetitionInterval (New-TimeSpan -Hours 1)
+$rSettings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable `
+    -ExecutionTimeLimit (New-TimeSpan -Minutes 30) -MultipleInstances IgnoreNew
+Register-ScheduledTask -TaskName "ARGUS Report" -Action $rAction -Trigger $rTrigger -Settings $rSettings `
+    -Description "Regenerates ARGUS reports from recorded data every hour. No orders, no keys, no git." -Force | Out-Null
 Get-ScheduledTask -TaskName "ARGUS *" | Select-Object TaskName, State

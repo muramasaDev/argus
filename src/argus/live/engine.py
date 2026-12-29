@@ -242,7 +242,7 @@ class Engine:
             "msgs_per_s": sum(1 for x in self.msg_times if x > t - 1000),
             "lag_ms": lag[len(lag) // 2] if lag else None,
             "uptime_s": (t - self.started) // 1000, "auto": self.auto, "now": t,
-            "recording": self._writer is not None,
+            "recording": self._writer is not None, "live": bool(getattr(self.broker, "is_live", False)),
             "clock_offset_ms": round(clock.offset_ms) if clock.measured_at else None,
         }
 
@@ -393,6 +393,13 @@ async def research_handler(request: web.Request) -> web.Response:
     return web.json_response(research.summary(Path("docs/experiments")), dumps=lambda o: json.dumps(o, ensure_ascii=False))
 
 
+async def readiness_handler(request: web.Request) -> web.Response:
+    from argus import readiness
+
+    items = await asyncio.to_thread(readiness.checks, Path("."), None, False)
+    return web.json_response(items, dumps=lambda o: json.dumps(o, ensure_ascii=False))
+
+
 def make_app(engine: Engine, port: int) -> web.Application:
     app = web.Application()
     app["engine"] = engine
@@ -400,21 +407,23 @@ def make_app(engine: Engine, port: int) -> web.Application:
     app.router.add_get("/", index)
     app.router.add_get("/ws", ws_handler)
     app.router.add_get("/api/research", research_handler)
+    app.router.add_get("/api/readiness", readiness_handler)
     app.router.add_static("/static", STATIC)
     app.on_startup.append(_start)
     app.on_cleanup.append(_stop)
     return app
 
 
-def serve(markets: list[str], data: Path, seed: float, fee: float, port: int, record: bool, reset: bool, auto: bool = True) -> None:
+def serve(markets: list[str], data: Path, seed: float, fee: float, port: int, record: bool, reset: bool, auto: bool = True, broker=None) -> None:
     ledger = Path(data) / "paper" / "ledger.jsonl"
     if reset and ledger.exists():
         ledger.rename(ledger.with_name(f"ledger.{datetime.now():%Y%m%d-%H%M%S}.jsonl"))
-    broker = PaperBroker.restore(ledger) if ledger.exists() else PaperBroker(seed, fee, ledger)
+    if broker is None:
+        broker = PaperBroker.restore(ledger) if ledger.exists() else PaperBroker(seed, fee, ledger)
     engine = Engine(markets, broker, Path(data) / "raw" / "upbit" / "stream" if record else None)
     engine.auto = auto
     engine.restore_risk(now_ms())
     if broker.fills:
         engine.log("INFO", "", f"원장 복구: 체결 {len(broker.fills)}건, 현금 {broker.cash:,.0f}원")
-    print(f"ARGUS terminal (PAPER): http://127.0.0.1:{port}")
+    print(f"ARGUS terminal ({'REAL ORDERS' if getattr(broker, 'is_live', False) else 'PAPER'}): http://127.0.0.1:{port}")
     web.run_app(make_app(engine, port), host="127.0.0.1", port=port, print=None)

@@ -118,3 +118,31 @@ def test_live_broker_rejected_order_sends_nothing_more(tmp_path, monkeypatch):
     g = gate.Gate(_cfg(), "S-X", tmp_path, ENV_OK)
     b = LiveBroker(upbit.UpbitPrivate("a", "s", ex), g, 100_000, 0.0005, tmp_path / "l.jsonl", sleep=lambda s: None)
     assert b.buy("KRW-BTC", 9000, [], 1) is None and b.cash == 100_000 and "확인 실패" in g.halted
+
+
+def test_real_mode_refuses_to_start_and_readiness_reports_it(tmp_path, monkeypatch, capsys):
+    from argus import cli, readiness
+
+    monkeypatch.chdir(tmp_path)
+    for k in (gate.ACK_ENV, upbit.ENV_ACCESS, upbit.ENV_SECRET):
+        monkeypatch.delenv(k, raising=False)
+    monkeypatch.setattr(upbit.UpbitPrivate, "from_env", lambda *a, **k: pytest.fail("must not build a client"))
+    assert cli.main(["live", "--real", "--strategy", "S-004"]) == 2
+    assert "전략 승인" in capsys.readouterr().out
+    items = readiness.checks(tmp_path, env={}, measure_clock=False)
+    assert any(c["blocking"] and not c["ok"] and c["name"] == "실거래 승인 전략" for c in items)
+    assert "실거래 시작 가능: 아니오" in readiness.render(items)
+
+
+def test_real_mode_will_not_run_a_different_strategy_than_the_approved_one(tmp_path, monkeypatch, capsys):
+    from argus import cli
+
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "config").mkdir()
+    (tmp_path / "config" / "live.toml").write_text('enabled = true\nstrategies = ["S-004"]\nmarkets = ["KRW-BTC"]\n', encoding="utf-8")
+    monkeypatch.setitem(gate.APPROVED, "S-004", True)
+    for k, v in ENV_OK.items():
+        monkeypatch.setenv(k, v)
+    monkeypatch.setattr(upbit.UpbitPrivate, "from_env", lambda *a, **k: pytest.fail("must not build a client"))
+    assert cli.main(["live", "--real", "--strategy", "S-004"]) == 2
+    assert "실행 코드가 없습니다" in capsys.readouterr().out

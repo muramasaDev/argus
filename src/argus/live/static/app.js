@@ -180,9 +180,22 @@
     $("research-n").textContent = total ? passed + "/" + total : "";
     $("tab-research").title = total ? "사전 기준을 통과한 건수 / 판정한 건수" : "";
   }
-  const SUBS = { blotter: "수수료 차감 후 기준", research: "과거 데이터 실험의 사전 기준 판정. 연율은 로그수익률" };
+  function drawReady(items) {
+    const host = $("ready");
+    host.textContent = "";
+    let open = 0;
+    for (const c of items) {
+      const tr = document.createElement("tr");
+      const state = c.ok ? "충족" : c.blocking ? "미충족" : "주의";
+      if (!c.ok && c.blocking) open++;
+      tr.append(td(c.group, "l"), td(c.name, "l"), td(state, "l vd " + (c.ok ? "ok" : c.blocking ? "block" : "weak")), td(c.detail, "l"));
+      host.append(tr);
+    }
+    $("ready-n").textContent = items.length ? "막는 항목 " + open : "";
+  }
+  const SUBS = { blotter: "수수료 차감 후 기준", research: "과거 데이터 실험의 사전 기준 판정. 연율은 로그수익률", ready: "실제 주문은 모든 막는 항목이 충족돼야 나갑니다. 지금은 잠겨 있습니다" };
   function showLower(which) {
-    for (const k of ["blotter", "research"]) {
+    for (const k of ["blotter", "research", "ready"]) {
       $("view-" + k).hidden = k !== which;
       $("tab-" + k).setAttribute("aria-selected", String(k === which));
     }
@@ -190,7 +203,13 @@
   }
   $("tab-blotter").onclick = () => showLower("blotter");
   $("tab-research").onclick = () => showLower("research");
-  fetch("/api/research").then((r) => r.json()).then(drawResearch).catch(() => drawResearch([]));
+  $("tab-ready").onclick = () => showLower("ready");
+  function loadLower() {
+    fetch("/api/research").then((r) => r.json()).then(drawResearch).catch(() => drawResearch([]));
+    fetch("/api/readiness").then((r) => r.json()).then(drawReady).catch(() => drawReady([]));
+  }
+  loadLower();
+  setInterval(loadLower, 60000);  // reports are regenerated on disk while the terminal stays open
 
   // ---------- log and blotter ----------
   const KIND = { ENTRY: "진입", EXIT: "청산", REJECT: "거절", RISK: "위험", WARN: "경고", INFO: "안내" };
@@ -267,6 +286,11 @@
       : s.clock_offset_ms == null
         ? "거래소 시각과 이 PC 수신 시각의 차이입니다. NTP 측정 전이라 PC 시계 오차가 포함됩니다."
         : "거래소 시각과 수신 시각의 차이입니다. PC 시계를 NTP 기준으로 " + s.clock_offset_ms + " ms 보정했습니다.";
+    if (s.live && $("mode").textContent !== "실거래") {
+      $("mode").textContent = "실거래"; $("mode").classList.add("real");
+      $("mode").title = "실제 주문이 거래소로 전송됩니다.";
+      document.title = "ARGUS 터미널 (실거래)";
+    }
     $("st-rate").textContent = s.msgs_per_s + " /초";
     $("st-rec").textContent = s.recording ? "저장 중" : "꺼짐";
     const auto = $("btn-auto");

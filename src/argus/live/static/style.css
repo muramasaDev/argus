@@ -221,5 +221,9 @@ a:hover { color: var(--text); }
 .tbl td.vd.rej { color: var(--muted); }
 .tbl td.vd.weak, .tbl td.vd.thin { color: var(--amber); }
 .tbl td.vd.pass { color: var(--up); }
+.tbl td.vd.ok { color: var(--text); }
+.tbl td.vd.block { color: var(--amber); font-weight: 700; }
 #research .tbl { margin-bottom: 6px; }
 .empty code { font: 11.5px var(--mono); color: var(--text); }
+
+.mode.real { background: var(--up); color: #fff; border-color: var(--up); }

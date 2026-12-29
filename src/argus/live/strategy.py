@@ -26,6 +26,7 @@ class ObiParams:
 
 
 class ObiScalp:
+    sid = "S-003"  # id in docs/research/STRATEGIES.md
     name = "OBI-SCALP v0"
     status = "미검증"
 

@@ -120,6 +120,14 @@ def cmd_exp009(a: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_ready(a: argparse.Namespace) -> int:
+    from argus import readiness
+
+    items = readiness.checks(Path("."))
+    print(readiness.render(items))
+    return 0 if all(c["ok"] for c in items if c["blocking"]) else 2
+
+
 def cmd_spreads(a: argparse.Namespace) -> int:
     from argus.experiments import spreads
 
@@ -167,9 +175,48 @@ def cmd_exp001(a: argparse.Namespace) -> int:
     return 0
 
 
+def _live_real(a: argparse.Namespace) -> int:
+    """Start a session that sends real orders, only if every gate condition holds. Otherwise print why not."""
+    from argus.exec import gate, upbit
+    from argus.exec.live import LiveBroker
+    from argus.live import engine
+
+    root = Path(".")
+    cfg = gate.LiveConfig.load(root / "config" / "live.toml")
+    failed = [(n, d) for n, ok, d in gate.start_checks(cfg, a.strategy or "(없음)", root) if not ok]
+    if failed:
+        print("실거래를 시작하지 않았습니다. 충족되지 않은 조건:")
+        for n, d in failed:
+            print(f"  - {n}: {d}")
+        print("전체 점검: uv run argus ready    절차: docs/GO_LIVE.md")
+        return 2
+    from argus.live.strategy import ObiScalp
+
+    if a.strategy != ObiScalp.sid:
+        # The terminal can only run the strategy it has code for. Approving another id must not start this one.
+        print(f"터미널에 {a.strategy}의 실행 코드가 없습니다(현재 실행 가능한 전략: {ObiScalp.sid}). 시작하지 않았습니다.")
+        return 2
+    ledger = Path(a.data) / "live" / "ledger.jsonl"
+    if ledger.exists() and LiveBroker.unresolved(ledger):
+        print("결과가 확인되지 않은 주문이 원장에 있습니다. 거래소에서 확인한 뒤 다시 시작하세요: uv run argus ready")
+        return 2
+    api = upbit.UpbitPrivate.from_env()
+    g = gate.Gate(cfg, a.strategy, root)
+    if ledger.exists():
+        broker = LiveBroker.restore_live(api, g, ledger)
+    else:
+        krw = next((float(x["balance"]) for x in api.accounts() if x["currency"] == "KRW"), 0.0)
+        fee = float(api.chance(cfg.markets[0])["bid_fee"])
+        broker = LiveBroker(api, g, min(krw, cfg.max_position_krw), fee, ledger)
+    engine.serve(cfg.markets, a.data, 0, 0, a.port, False, False, auto=False, broker=broker)
+    return 0
+
+
 def cmd_live(a: argparse.Namespace) -> int:
     from argus.live import engine
 
+    if a.real:
+        return _live_real(a)
     engine.serve(a.market, a.data, a.seed, a.fee, a.port, not a.no_record, a.reset, auto=not a.no_auto)
     return 0
 
@@ -226,6 +273,8 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--out", type=Path, default=Path("docs/experiments/EXP-009"))
     s.add_argument("--fetch", action="store_true", help="download daily candles for every KRW market first")
     s.set_defaults(fn=cmd_exp009)
+    s = sub.add_parser("ready", help="checklist of what still blocks real trading (read-only)")
+    s.set_defaults(fn=cmd_ready)
     s = sub.add_parser("spreads", help="spread survey of every KRW market (about 5 minutes)")
     s.add_argument("--out", type=Path, default=Path("docs/research/SPREADS.md"))
     s.set_defaults(fn=cmd_spreads)
@@ -240,6 +289,8 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--no-auto", action="store_true", help="start with automatic entries off (key A turns them on)")
     s.add_argument("--no-record", action="store_true", help="do not record trades and order book to disk")
     s.add_argument("--reset", action="store_true", help="archive the paper ledger and start from the seed")
+    s.add_argument("--real", action="store_true", help="send REAL orders; refuses unless every condition in docs/GO_LIVE.md holds")
+    s.add_argument("--strategy", help="approved strategy id for --real")
     s.set_defaults(fn=cmd_live)
     a = p.parse_args(argv)
     return a.fn(a)
