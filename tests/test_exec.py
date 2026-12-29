@@ -1,0 +1,120 @@
+"""The real-order path, exercised only against a fake exchange. Nothing here touches the network."""
+import base64
+import hashlib
+import hmac
+import json
+
+import pytest
+
+from argus.exec import gate, upbit
+from argus.exec.live import LiveBroker
+
+ENV_OK = {gate.ACK_ENV: gate.ACK_TEXT, upbit.ENV_ACCESS: "a", upbit.ENV_SECRET: "s"}
+
+
+def _cfg(**kw):
+    return gate.LiveConfig(enabled=True, strategies=["S-X"], markets=["KRW-BTC"], **kw)
+
+
+class FakeExchange:
+    def __init__(self, state="done", trades=None, fail_post=False):
+        self.calls, self.state, self.trades, self.fail_post = [], state, trades, fail_post
+
+    def __call__(self, method, url, headers, body):
+        self.calls.append((method, url, headers, json.loads(body) if body else None))
+        if method == "POST":
+            if self.fail_post:
+                return 400, {}, {"error": {"name": "insufficient_funds_bid", "message": "x"}}
+            return 201, {}, {"uuid": "u-1", "state": "wait"}
+        if "/v1/order?" in url:
+            return 200, {}, {"uuid": "u-1", "state": self.state, "paid_fee": "4.5", "trades": self.trades or []}
+        return 200, {}, []
+
+
+def test_jwt_is_hs512_with_sha512_query_hash():
+    tok = upbit.jwt_token("ak", "sk", "market=KRW-BTC&side=bid", nonce="n-1")
+    head, body, sig = tok.split(".")
+    pad = lambda s: s + "=" * (-len(s) % 4)
+    assert json.loads(base64.urlsafe_b64decode(pad(head))) == {"alg": "HS512", "typ": "JWT"}
+    payload = json.loads(base64.urlsafe_b64decode(pad(body)))
+    assert payload == {"access_key": "ak", "nonce": "n-1", "query_hash_alg": "SHA512",
+                       "query_hash": hashlib.sha512(b"market=KRW-BTC&side=bid").hexdigest()}
+    want = hmac.new(b"sk", f"{head}.{body}".encode(), hashlib.sha512).digest()
+    assert base64.urlsafe_b64decode(pad(sig)) == want
+    assert "query_hash" not in json.loads(base64.urlsafe_b64decode(pad(upbit.jwt_token("ak", "sk").split(".")[1])))
+
+
+def test_ticks_number_format_and_hidden_keys():
+    assert [upbit.krw_tick(p) for p in (65_000_000, 1_500_000, 700_000, 3000, 150, 55.5, 0.5)] == [1000, 1000, 500, 1, 1, 0.1, 0.001]
+    assert upbit.fmt(0.00012345678) == "0.00012346" and upbit.fmt(9000.0) == "9000" and upbit.fmt(1e-8) == "0.00000001"
+    api = upbit.UpbitPrivate("my-access", "my-secret")
+    assert "my-" not in repr(api)
+
+
+def test_place_needs_a_matching_unused_permit():
+    ex = FakeExchange()
+    api = upbit.UpbitPrivate("a", "s", ex)
+    with pytest.raises(PermissionError):
+        api.place(object(), "KRW-BTC", "bid", "price", price=9000.0)
+    p = gate.Permit("KRW-BTC", "bid", "price", None, 9000.0)
+    with pytest.raises(PermissionError):
+        api.place(p, "KRW-BTC", "bid", "price", price=9001.0)  # not the order the permit was issued for
+    api.place(p, "KRW-BTC", "bid", "price", price=9000.0, identifier="i-1")
+    method, url, headers, body = ex.calls[-1]
+    assert (method, url) == ("POST", "https://api.upbit.com/v1/orders")
+    assert body == {"market": "KRW-BTC", "side": "bid", "ord_type": "price", "price": "9000", "identifier": "i-1"}
+    assert headers["Authorization"].startswith("Bearer ")
+    with pytest.raises(PermissionError):
+        api.place(p, "KRW-BTC", "bid", "price", price=9000.0)  # a permit works once
+    assert sum(c[0] == "POST" for c in ex.calls) == 1
+
+
+def test_gate_is_closed_by_default_and_each_condition_matters(tmp_path, monkeypatch):
+    assert gate.APPROVED == {}  # no strategy is approved in the shipped code
+    g = gate.Gate(_cfg(), "S-X", tmp_path, ENV_OK)
+    permit, why = g.permit("KRW-BTC", "bid", "price", None, 9000.0, 9000.0, 0.0, closing=False)
+    assert permit is None and "전략 승인" in why
+    monkeypatch.setitem(gate.APPROVED, "S-X", True)
+    assert g.permit("KRW-BTC", "bid", "price", None, 9000.0, 9000.0, 0.0, closing=False)[0] is not None
+    for broken, word in ((gate.LiveConfig(), "enabled"), (_cfg(), None)):
+        env = ENV_OK if word else {}
+        permit, why = gate.Gate(broken, "S-X", tmp_path, env).permit("KRW-BTC", "bid", "price", None, 9000.0, 9000.0, 0.0, closing=False)
+        assert permit is None and (word or "확인 문구") in why
+    limits = gate.Gate(_cfg(max_order_krw=10_000, max_position_krw=15_000, max_orders_per_hour=2), "S-X", tmp_path, ENV_OK)
+    ask = lambda krw, held=0.0, market="KRW-BTC": limits.permit(market, "bid", "price", None, krw, krw, held, closing=False, now=1000.0)
+    assert "최소" in ask(4000)[1] and "한도" in ask(10_001)[1] and "보유 한도" in ask(9000, held=7000)[1] and "없는 종목" in ask(9000, market="KRW-ETH")[1]
+    assert ask(9000)[0] and ask(9000)[0] and "시간당" in ask(9000)[1]
+    (tmp_path / "data").mkdir()
+    (tmp_path / "data" / "KILL").write_text("stop")
+    assert g.permit("KRW-BTC", "bid", "price", None, 9000.0, 9000.0, 0.0, closing=False)[0] is None
+    assert g.permit("KRW-BTC", "ask", "market", 0.1, None, 0.0, 9000.0, closing=True)[0] is not None  # closing is never trapped
+
+
+def test_live_broker_round_trip_halts_on_unknown_outcome(tmp_path, monkeypatch):
+    monkeypatch.setitem(gate.APPROVED, "S-X", True)
+    ledger = tmp_path / "ledger.jsonl"
+    ex = FakeExchange(trades=[{"volume": "0.0001", "funds": "6000"}, {"volume": "0.00005", "funds": "2990"}])
+    g = gate.Gate(_cfg(), "S-X", tmp_path, ENV_OK)
+    b = LiveBroker(upbit.UpbitPrivate("a", "s", ex), g, 100_000, 0.0005, ledger, sleep=lambda s: None)
+    f = b.buy("KRW-BTC", 9000, [], 1)
+    assert f["qty"] == pytest.approx(0.00015) and f["value"] == 8990 and f["fee"] == 4.5
+    assert ex.calls[0][3]["price"] == "8995"  # 9000 / 1.0005, whole KRW
+    assert b.cash == pytest.approx(100_000 - 8994.5) and LiveBroker.unresolved(ledger) == []
+    ex.trades = [{"volume": "0.00015", "funds": "8000"}]
+    s = b.sell("KRW-BTC", [], 2)
+    assert s["trade"]["pnl"] < 0 and "KRW-BTC" not in b.pos and g.day_loss_krw == pytest.approx(-s["trade"]["pnl"])
+    assert ex.calls[-2][3] == {"market": "KRW-BTC", "side": "ask", "ord_type": "market", "volume": "0.00015", "identifier": ex.calls[-2][3]["identifier"]}
+    ex.state = "wait"  # the exchange never reports the order finished
+    assert b.buy("KRW-BTC", 9000, [], 3) is None and g.halted and len(LiveBroker.unresolved(ledger)) == 1
+    posts = sum(c[0] == "POST" for c in ex.calls)
+    assert b.buy("KRW-BTC", 9000, [], 4) is None and sum(c[0] == "POST" for c in ex.calls) == posts  # halted: nothing more is sent
+    restored = LiveBroker.restore_live(upbit.UpbitPrivate("a", "s", ex), g, ledger)
+    assert restored.cash == pytest.approx(b.cash) and len(restored.closed) == 1
+
+
+def test_live_broker_rejected_order_sends_nothing_more(tmp_path, monkeypatch):
+    monkeypatch.setitem(gate.APPROVED, "S-X", True)
+    ex = FakeExchange(fail_post=True)
+    g = gate.Gate(_cfg(), "S-X", tmp_path, ENV_OK)
+    b = LiveBroker(upbit.UpbitPrivate("a", "s", ex), g, 100_000, 0.0005, tmp_path / "l.jsonl", sleep=lambda s: None)
+    assert b.buy("KRW-BTC", 9000, [], 1) is None and b.cash == 100_000 and "확인 실패" in g.halted

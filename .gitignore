@@ -1,6 +1,7 @@
-.venv/
-__pycache__/
 *.pyc
 .pytest_cache/
+.venv/
+/config/live.toml
 /data/
 /data-server/
+__pycache__/
