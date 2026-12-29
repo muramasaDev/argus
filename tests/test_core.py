@@ -285,3 +285,43 @@ def test_hurdle_moves_skip_periods_with_a_missing_end():
 
     r = hurdle.moves([100.0, 101.0, 110.0, 111.0, None, 50.0, 121.0], 2)  # pairs (0,2), (2,4), (4,6)
     assert len(r) == 1 and abs(r[0] - math.log(1.1)) < 1e-12
+
+
+def test_daily_rules_only_use_the_past_and_keep_state_without_a_signal():
+    from datetime import datetime, timedelta, timezone
+
+    from argus import indicators as ind
+    from argus.experiments import exp005
+
+    assert ind.sma([1.0, 2.0, 3.0, None, 5.0, 6.0], 2) == [None, 1.5, 2.5, None, None, 5.5]
+    t0 = datetime(2024, 1, 1, tzinfo=timezone.utc)
+    n = 80
+    ts = [t0 + timedelta(days=i) for i in range(n)]
+    close = [100.0 + i for i in range(40)] + [140.0 - 2 * i for i in range(40)]  # up for 40 days, then down
+    cfg = exp005.CONFIG
+    sig = exp005.signals({"ts": ts, "close": close}, cfg)
+    t1_in, t1_out = sig["T1"]
+    assert not any(t1_in[:19]) and all(t1_in[19:40]) and all(t1_out[45:])
+    t2_in, t2_out = sig["T2"]
+    days = [i for i in range(n) if t2_in[i] or t2_out[i]]
+    assert days and all((int(ts[i].timestamp()) // 86400) % 5 == 0 for i in days) and min(days) >= 28
+    changed = close[:60] + [x * 3 for x in close[60:]]  # changing the future must not change earlier signals
+    again = exp005.signals({"ts": ts, "close": changed}, cfg)
+    assert again["T1"][0][:60] == t1_in[:60] and again["T2"][0][:60] == t2_in[:60] and again["T2"][1][:60] == t2_out[:60]
+    gap = list(close)
+    gap[30] = None
+    g_in, g_out = exp005.signals({"ts": ts, "close": gap}, cfg)["T1"]
+    assert not any(g_in[30:50]) and not any(g_out[30:50])  # no signal while the average is invalid
+
+
+def test_resample_ends_mode_needs_only_first_and_last_bar():
+    from datetime import datetime, timedelta, timezone
+
+    from argus import indicators as ind
+
+    ts = [datetime(2024, 1, 1, tzinfo=timezone.utc) + timedelta(minutes=15 * i) for i in range(8)]
+    o = [1.0, 2.0, None, 4.0, None, 6.0, 7.0, 8.0]
+    args = (ts, 15, 4, o, o, o, o, [1.0 if x else None for x in o])
+    assert ind.resample(*args)[1][3] == [None, None]
+    _, (O, H, L, C, V) = ind.resample(*args, need="ends")
+    assert (O[0], H[0], L[0], C[0], V[0]) == (1.0, 4.0, 1.0, 4.0, 3.0) and C[1] is None  # second bar lacks its first slot

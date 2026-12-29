@@ -85,11 +85,13 @@ def prev_min_existing(x: Series, n: int) -> Series:
 
 
 def resample(ts: list[datetime], unit: int, factor: int, open_: Series, high: Series, low: Series,
-             close: Series, volume: Series) -> tuple[list[datetime], list[Series]]:
+             close: Series, volume: Series, need: str = "all") -> tuple[list[datetime], list[Series]]:
     """Merge `factor` grid bars into one, on boundaries aligned to the UTC epoch.
 
-    A merged bar is None unless every one of its `factor` source bars exists, so
-    a partly observed period is never passed off as a complete bar.
+    need="all": a merged bar is None unless every one of its source bars exists, so a partly
+    observed period is never passed off as a complete bar.
+    need="ends": the first and the last source bar must exist, so open and close are real prices;
+    high, low and volume then cover only the bars that exist. For rules that use open and close only.
     """
     big = unit * factor * 60
     first = int(ts[0].timestamp()) // big
@@ -107,11 +109,13 @@ def resample(ts: list[datetime], unit: int, factor: int, open_: Series, high: Se
         lo = b * factor - offset
         if lo < 0 or lo + factor > len(ts):
             continue
-        if None in close[lo : lo + factor]:
+        w = close[lo : lo + factor]
+        if (None in w) if need == "all" else (w[0] is None or w[-1] is None):
             continue
         o[b], c[b] = open_[lo], close[lo + factor - 1]
-        h[b], l[b] = max(high[lo : lo + factor]), min(low[lo : lo + factor])
-        v[b] = sum(volume[lo : lo + factor])
+        h[b] = max(x for x in high[lo : lo + factor] if x is not None)
+        l[b] = min(x for x in low[lo : lo + factor] if x is not None)
+        v[b] = sum(x for x in volume[lo : lo + factor] if x is not None)
     return grid, [o, h, l, c, v]
 
 
@@ -138,4 +142,14 @@ def crossed_above(a: Series, b: Series) -> list[bool]:
         if None in (a[i], b[i], a[i - 1], b[i - 1]):
             continue
         out[i] = a[i] > b[i] and a[i - 1] <= b[i - 1]
+    return out
+
+
+def sma(x: Series, n: int) -> Series:
+    """Mean of the n bars ending at i (bar i included). None if any of them is missing."""
+    out: Series = [None] * len(x)
+    for i in range(n - 1, len(x)):
+        w = x[i - n + 1 : i + 1]
+        if None not in w:
+            out[i] = sum(w) / n
     return out
