@@ -234,8 +234,8 @@ def test_research_summary_parses_the_committed_results():
     from argus.live import research
 
     out = research.summary(Path(__file__).resolve().parents[1] / "docs" / "experiments")
-    assert [x["id"] for x in out] == ["EXP-001", "EXP-002", "EXP-003", "EXP-004"]
-    assert [len(x["rows"]) for x in out] == [8, 4, 16, 13]
+    assert [x["id"] for x in out][:5] == ["EXP-001", "EXP-002", "EXP-003", "EXP-004", "EXP-005"]
+    assert [len(x["rows"]) for x in out][:5] == [8, 4, 16, 13, 4]
     assert all(r["val"] is not None for x in out[:3] for r in x["rows"])
     assert all(r["verdict"] for x in out for r in x["rows"])
 

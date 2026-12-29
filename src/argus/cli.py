@@ -86,6 +86,14 @@ def cmd_exp005(a: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_exp006(a: argparse.Namespace) -> int:
+    from argus.experiments import exp006
+
+    res = exp006.main(a.data, a.out)
+    print(f"verdict: {res['verdict']}\nreport: {a.out / 'report.md'}")
+    return 0
+
+
 def cmd_hurdle(a: argparse.Namespace) -> int:
     from argus.experiments import hurdle
 
@@ -170,6 +178,9 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--out", type=Path, default=Path("docs/experiments/EXP-005"))
     s.add_argument("--final", action="store_true", help="also run the held-out final segment (do this once, last)")
     s.set_defaults(fn=cmd_exp005)
+    s = sub.add_parser("exp006", help="moving-average length sensitivity of the EXP-005 rule")
+    s.add_argument("--out", type=Path, default=Path("docs/experiments/EXP-006"))
+    s.set_defaults(fn=cmd_exp006)
     s = sub.add_parser("hurdle", help="typical move per holding period next to the round-trip cost")
     s.add_argument("--out", type=Path, default=Path("docs/research/COST_HURDLE.md"))
     s.set_defaults(fn=cmd_hurdle)
