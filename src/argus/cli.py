@@ -102,6 +102,16 @@ def cmd_exp007(a: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_exp008(a: argparse.Namespace) -> int:
+    from argus.experiments import exp008
+
+    res = exp008.main(a.data / "raw" / "upbit" / "stream", a.out)
+    for code, m in res["markets"].items():
+        print(f"{code}: round trips {m['round_trips']}, {m['verdict']}")
+    print(f"report: {a.out / 'report.md'}")
+    return 0
+
+
 def cmd_spreads(a: argparse.Namespace) -> int:
     from argus.experiments import spreads
 
@@ -201,6 +211,9 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--out", type=Path, default=Path("docs/experiments/EXP-007"))
     s.add_argument("--fetch", action="store_true", help="select the markets and download their daily candles first")
     s.set_defaults(fn=cmd_exp007)
+    s = sub.add_parser("exp008", help="passive round trips replayed on the recorded order book and trades")
+    s.add_argument("--out", type=Path, default=Path("docs/experiments/EXP-008"))
+    s.set_defaults(fn=cmd_exp008)
     s = sub.add_parser("spreads", help="spread survey of every KRW market (about 5 minutes)")
     s.add_argument("--out", type=Path, default=Path("docs/research/SPREADS.md"))
     s.set_defaults(fn=cmd_spreads)

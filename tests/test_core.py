@@ -338,3 +338,53 @@ def test_spread_survey_row_and_candidate_rule():
     rows = spreads.summarise({"A": [s], "B": [dict(s, spread=0.0005)], "C": [s], "D": []}, {"A": 5e9, "B": 9e9, "C": 5e8})
     assert [r["market"] for r in rows] == ["B", "A", "C"]
     assert spreads.candidates(rows) == ["A"]  # B is too tight, C trades too little
+
+
+def _bk(ts, bid, bsz, ask, asz):
+    return (ts, 0, [(bid, bsz), (bid - 1, 50.0)], [(ask, asz), (ask + 1, 50.0)])
+
+
+def _tr(ts, px, vol, taker_buys):
+    return (ts, 1, px, vol, taker_buys)
+
+
+def test_passive_round_trip_waits_for_the_queue_on_both_sides():
+    from argus.experiments import exp008
+
+    ev = [
+        _bk(10_000, 100.0, 5.0, 101.0, 4.0),   # buy order joins behind 5 at the bid
+        _tr(11_000, 100.0, 3.0, False),        # queue 5 -> 2
+        _tr(12_000, 100.0, 2.0, False),        # queue 2 -> 0: the queue is gone, nothing reached us yet
+        _tr(13_000, 100.0, 1.0, True),         # a buy-side trade never fills a resting buy
+        _tr(14_000, 100.0, 0.5, False),        # now we are filled; sell order joins behind 4 at the ask
+        _bk(15_000, 100.0, 9.0, 101.0, 1.5),   # the ask shrank to 1.5: at most 1.5 can be ahead of us
+        _tr(16_000, 101.0, 1.5, True),         # queue 1.5 -> 0
+        _tr(17_000, 101.0, 0.1, True),         # filled at the ask
+    ]
+    r = exp008.replay(ev)
+    (t,) = r["trips"]
+    assert (t["entry_ts"], t["entry_px"], t["exit_ts"], t["exit_px"], t["how"]) == (14_000, 100.0, 17_000, 101.0, "limit")
+    assert abs(t["net"] - (0.01 - 0.001)) < 1e-12 and r["attempts"] == 1 and r["entry_fills"] == 1
+
+
+def test_passive_entry_cancels_and_exit_times_out_at_the_bid():
+    from argus.experiments import exp008
+
+    ev = [_bk(10_000, 100.0, 5.0, 101.0, 4.0), _bk(75_000, 100.0, 5.0, 101.0, 4.0)]  # 65 s without a fill: cancelled, then a gap
+    r = exp008.replay(ev)
+    assert r["trips"] == [] and r["entry_fills"] == 0
+    ev = [_bk(10_000, 100.0, 5.0, 101.0, 4.0), _tr(11_000, 99.0, 1.0, False)]  # traded through our price: filled at 100
+    ev += [_bk(11_000 + 20_000 * k, 97.0, 5.0, 98.0, 4.0) for k in range(1, 17)]  # price drops and stays; the ask at 101 never trades
+    r = exp008.replay(ev)
+    (t,) = r["trips"][:1]
+    assert t["how"] == "timeout" and t["exit_px"] == 97.0 and t["entry_px"] == 100.0
+    assert abs(t["net"] - (0.97 - 1 - 0.001)) < 1e-12
+    assert t["mid_move_to_fill"] == 0.0  # no new book between the order and the fill
+
+
+def test_passive_attempt_is_dropped_when_the_recording_has_a_hole():
+    from argus.experiments import exp008
+
+    ev = [_bk(10_000, 100.0, 5.0, 101.0, 4.0), _tr(50_000, 99.0, 1.0, False)]  # 40 s of nothing while the order rests
+    r = exp008.replay(ev)
+    assert r["aborted"] == 1 and r["entry_fills"] == 0 and r["trips"] == []
