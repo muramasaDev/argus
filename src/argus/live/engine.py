@@ -403,12 +403,13 @@ def make_app(engine: Engine, port: int) -> web.Application:
     return app
 
 
-def serve(markets: list[str], data: Path, seed: float, fee: float, port: int, record: bool, reset: bool) -> None:
+def serve(markets: list[str], data: Path, seed: float, fee: float, port: int, record: bool, reset: bool, auto: bool = True) -> None:
     ledger = Path(data) / "paper" / "ledger.jsonl"
     if reset and ledger.exists():
         ledger.rename(ledger.with_name(f"ledger.{datetime.now():%Y%m%d-%H%M%S}.jsonl"))
     broker = PaperBroker.restore(ledger) if ledger.exists() else PaperBroker(seed, fee, ledger)
     engine = Engine(markets, broker, Path(data) / "raw" / "upbit" / "stream" if record else None)
+    engine.auto = auto
     engine.restore_risk(now_ms())
     if broker.fills:
         engine.log("INFO", "", f"원장 복구: 체결 {len(broker.fills)}건, 현금 {broker.cash:,.0f}원")

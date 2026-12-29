@@ -325,3 +325,16 @@ def test_resample_ends_mode_needs_only_first_and_last_bar():
     assert ind.resample(*args)[1][3] == [None, None]
     _, (O, H, L, C, V) = ind.resample(*args, need="ends")
     assert (O[0], H[0], L[0], C[0], V[0]) == (1.0, 4.0, 1.0, 4.0, 3.0) and C[1] is None  # second bar lacks its first slot
+
+
+def test_spread_survey_row_and_candidate_rule():
+    from argus.experiments import spreads
+
+    book = {"orderbook_units": [{"ask_price": 1002.0, "bid_price": 1000.0, "ask_size": 5.0, "bid_size": 3.0},
+                                {"ask_price": 1003.0, "bid_price": 999.0, "ask_size": 1.0, "bid_size": 1.0}]}
+    s = spreads.one_book(book)
+    assert abs(s["spread"] - 2 / 1001) < 1e-12 and s["ticks"] == 2.0 and s["top_value"] == 3000.0
+    assert spreads.one_book({"orderbook_units": []}) is None
+    rows = spreads.summarise({"A": [s], "B": [dict(s, spread=0.0005)], "C": [s], "D": []}, {"A": 5e9, "B": 9e9, "C": 5e8})
+    assert [r["market"] for r in rows] == ["B", "A", "C"]
+    assert spreads.candidates(rows) == ["A"]  # B is too tight, C trades too little
