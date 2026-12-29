@@ -15,6 +15,7 @@ powershell -ExecutionPolicy Bypass -File scripts\install-recorder-task.ps1
 - 로그: `data\logs\recorder.log`, `data\logs\terminal.log`. 데이터: `data\raw\upbit\stream`.
 - 상태 확인: `Get-ScheduledTask -TaskName "ARGUS *"`.
 - 제거: `"ARGUS Recorder","ARGUS Terminal" | ForEach-Object { Unregister-ScheduledTask -TaskName $_ -Confirm:$false }`. 그 뒤 남은 `python.exe`, `uv.exe` 프로세스를 끝낸다.
+- `ARGUS Report` 작업이 매시간 `uv run argus exp008`, `exp004`, `ready`를 다시 실행해 보고서를 최신으로 둔다. 보고서 파일만 고치며 커밋하지 않는다. 그래서 작업 폴더에 변경된 보고서가 남는다. 점검 결과는 `data\logs\ready.txt`.
 - 설치 스크립트를 다시 실행하면 이 프로젝트의 기록기·터미널 프로세스를 끝내고 새로 켠다.
 - PC가 꺼져 있거나 로그인하지 않은 동안은 기록되지 않는다.
 - 2026-12-29 16:43~16:50(UTC)에는 설치 과정에서 기록기 두 개가 겹쳐 돌아 같은 메시지가 두 번 저장됐다. EXP-004와 EXP-008은 거래소 시각과 체결 번호를 키로 읽어 중복을 하나로 합친다(코드 확인).
@@ -47,3 +48,11 @@ scp -r -i <키 파일> ubuntu@<서버 주소>:argus/data/raw/upbit/stream/ data-
 ### 용량
 
 실측: BTC·ETH 약 3시간과 5개 종목 약 1.5시간에 19MB(압축). 7개 종목 기준 하루 100~200MB로 추정한다(추정값, 며칠 뒤 실측으로 바꾼다).
+
+## 3. 시계
+
+PC 시계는 NTP보다 약 2.2초 늦다(2026-12-30 측정). Windows 시계를 맞추려면 관리자 권한이 필요해 자동으로 하지 못했다. 대신 두 가지를 한다.
+
+- **프로그램 안 보정.** `src/argus/clock.py`가 NTP 서버 네 곳(time.google.com, time.cloudflare.com, time.windows.com, pool.ntp.org)에 10분마다 물어 중앙값을 쓴다. 두 곳 이상이 답하고 서로 1초 안에서 일치할 때만 받아들인다. 터미널의 수신 지연과 판단 시각이 이 보정을 쓴다.
+- **기록 데이터.** `recv_ts`는 보정하지 않은 PC 시각 그대로 저장한다. 측정한 오차는 `data/raw/upbit/clock/날짜.jsonl`에 남겨 나중에 적용할 수 있다. 실험은 거래소 시각을 쓰므로 영향이 작다.
+- **Windows 시계 자체를 맞추려면** 관리자 PowerShell에서 `scripts\enable-time-sync.ps1`을 한 번 실행한다(선택).
