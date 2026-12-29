@@ -8,13 +8,16 @@ EXP-004와 EXP-008은 호가·체결 기록이 7일 이상 필요하다. 기록�
 powershell -ExecutionPolicy Bypass -File scripts\install-recorder-task.ps1
 ```
 
-- 작업 이름: `ARGUS Recorder`. 로그인할 때 시작하고, 기록기가 끝나면 10초 뒤 다시 켠다.
+- 작업 두 개를 등록한다. `ARGUS Recorder`(기록기)와 `ARGUS Terminal`(모의투자 터미널, http://127.0.0.1:8787). 로그인할 때 시작하고, 끝나면 10초 뒤 다시 켠다.
 - 기록 대상: KRW-BTC, KRW-ETH, KRW-ICNT, KRW-HOME, KRW-TRUST, KRW-ZRX, KRW-POD. `scripts\record.ps1`의 `$Market`에서 바꾼다.
-- 로그: `data\logs\recorder.log`. 데이터: `data\raw\upbit\stream`.
-- 상태 확인: `Get-ScheduledTask -TaskName "ARGUS Recorder"`.
-- 제거: `Unregister-ScheduledTask -TaskName "ARGUS Recorder" -Confirm:$false`.
-- **이 작업이 도는 동안 터미널은 `uv run argus live --no-record --no-auto`로 켠다.** 둘 다 기록하면 같은 데이터가 두 번 저장된다.
-- PC가 꺼지거나 절전에 들어가면 그 시간은 기록되지 않는다. 전원 설정은 이 스크립트가 바꾸지 않는다.
+- 터미널 작업은 기록하지 않고(`--no-record`) 자동 진입을 끈 채(`--no-auto`) 시작한다. 기록은 기록기 작업만 한다.
+- 기록기가 도는 동안 Windows에 절전하지 않도록 요청한다(전원 설정은 바꾸지 않는다. 기록기가 끝나면 요청도 끝난다). 노트북 덮개를 닫거나 전원 버튼으로 절전하면 막지 못한다.
+- 로그: `data\logs\recorder.log`, `data\logs\terminal.log`. 데이터: `data\raw\upbit\stream`.
+- 상태 확인: `Get-ScheduledTask -TaskName "ARGUS *"`.
+- 제거: `"ARGUS Recorder","ARGUS Terminal" | ForEach-Object { Unregister-ScheduledTask -TaskName $_ -Confirm:$false }`. 그 뒤 남은 `python.exe`, `uv.exe` 프로세스를 끝낸다.
+- 설치 스크립트를 다시 실행하면 이 프로젝트의 기록기·터미널 프로세스를 끝내고 새로 켠다.
+- PC가 꺼져 있거나 로그인하지 않은 동안은 기록되지 않는다.
+- 2026-12-29 16:43~16:50(UTC)에는 설치 과정에서 기록기 두 개가 겹쳐 돌아 같은 메시지가 두 번 저장됐다. EXP-004와 EXP-008은 거래소 시각과 체결 번호를 키로 읽어 중복을 하나로 합친다(코드 확인).
 
 ## 2. 서버 (Ubuntu, systemd)
 

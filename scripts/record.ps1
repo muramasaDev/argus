@@ -5,6 +5,10 @@ param(
     [string[]]$Market = @("KRW-BTC", "KRW-ETH", "KRW-ICNT", "KRW-HOME", "KRW-TRUST", "KRW-ZRX", "KRW-POD")
 )
 $ErrorActionPreference = "Continue"
+# Ask Windows not to sleep while this script runs. This is a request from this process only:
+# no power setting is changed, and it ends when the script ends.
+Add-Type -Namespace Argus -Name Power -MemberDefinition '[DllImport("kernel32.dll")] public static extern uint SetThreadExecutionState(uint esFlags);'
+[Argus.Power]::SetThreadExecutionState([uint32]"0x80000001") | Out-Null   # ES_CONTINUOUS | ES_SYSTEM_REQUIRED
 $repo = Split-Path -Parent $PSScriptRoot
 Set-Location $repo
 $logDir = Join-Path $repo "data\logs"
