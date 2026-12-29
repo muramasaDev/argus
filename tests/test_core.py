@@ -388,3 +388,41 @@ def test_passive_attempt_is_dropped_when_the_recording_has_a_hole():
     ev = [_bk(10_000, 100.0, 5.0, 101.0, 4.0), _tr(50_000, 99.0, 1.0, False)]  # 40 s of nothing while the order rests
     r = exp008.replay(ev)
     assert r["aborted"] == 1 and r["entry_fills"] == 0 and r["trips"] == []
+
+
+def _panel(drifts, days=80, flat=False):
+    import numpy as np
+    from datetime import datetime, timedelta, timezone
+
+    m = len(drifts)
+    wiggle = np.where(np.arange(days) % 2 == 0, 1.0, 1.01)[:, None]  # keeps daily volatility above the stablecoin filter
+    trend = np.ones((days, m)) if flat else np.exp(np.outer(np.arange(days), np.array(drifts)))
+    c = 100.0 * trend * wiggle
+    d0 = datetime(2020, 1, 1, tzinfo=timezone.utc)
+    return {"dates": [d0 + timedelta(days=i) for i in range(days)], "markets": [f"M{i}" for i in range(m)],
+            "open": c.copy(), "close": c, "volume": np.full((days, m), 1000.0) + np.arange(m)}
+
+
+def test_momentum_picks_past_winners_and_trades_only_after_the_signal():
+    import numpy as np
+    from argus.experiments import exp009
+
+    p = _panel([0.001 * i for i in range(12)])
+    assert sorted(exp009.targets(p, 40, 28, "W")) == [10, 11] and sorted(exp009.targets(p, 40, 28, "L")) == [0, 1]
+    assert len(exp009.targets(p, 40, 28, "U")) == 12 and len(exp009.targets(p, 20, 28, "U")) == 0  # 30 full days needed
+    w, u, l = (exp009.simulate(p, 40, 80, 28, k, 0.0) for k in "WUL")
+    assert w["final"] > u["final"] > l["final"]
+    assert w["daily_log"][0] == 0.0 and w["mean_holdings"] < 2.01  # still in cash on the signal day
+    q = {**p, "close": p["close"].copy()}
+    q["close"][60:, :] *= 5  # changing the future must not change earlier days
+    assert np.array_equal(exp009.simulate(q, 40, 80, 28, "W", 0.0)["daily_log"][:19], w["daily_log"][:19])
+
+
+def test_momentum_costs_and_small_universe():
+    from argus.experiments import exp009
+
+    p = _panel([0.0] * 12, flat=True)
+    r = exp009.simulate(p, 40, 80, 28, "U", 0.001)
+    assert abs(r["final"] / 10_000_000 - 1 / 1.001) < 1e-9  # one purchase, then nothing left to rebalance
+    small = _panel([0.001 * i for i in range(9)])
+    assert exp009.simulate(small, 40, 80, 28, "W", 0.001)["final"] == 10_000_000
