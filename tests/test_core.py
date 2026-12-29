@@ -276,3 +276,12 @@ def test_exp004_skips_stale_books_and_checks_trade_side():
     assert [int(x) // 1000 for x in s["t"]] == [1, 2, 3, 4, 5, 6, 20, 21]  # a book stays usable for 3 s, then the gap is skipped
     sc = exp004.side_check(d)
     assert sc["trades_at_quote"] == 3 and abs(sc["bid_label_is_taker_buy"] - 2 / 3) < 1e-9  # the 9 s trade has no fresh book
+
+
+def test_hurdle_moves_skip_periods_with_a_missing_end():
+    import math
+
+    from argus.experiments import hurdle
+
+    r = hurdle.moves([100.0, 101.0, 110.0, 111.0, None, 50.0, 121.0], 2)  # pairs (0,2), (2,4), (4,6)
+    assert len(r) == 1 and abs(r[0] - math.log(1.1)) < 1e-12

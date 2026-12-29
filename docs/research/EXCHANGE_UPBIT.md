@@ -48,7 +48,7 @@
 
 - 필드: `trade_price`, `trade_volume`, `ask_bid`(ASK 매도, BID 매수), `trade_timestamp`(ms), `sequential_id`, 최우선 호가 가격과 잔량, `stream_type`(SNAPSHOT 또는 REALTIME). (문서)
 - `sequential_id`는 "유일"하다고만 적혀 있다. 순서 보장과 연속성은 미확인이다. 중복 제거 키로만 쓴다.
-- `ask_bid`가 주문을 낸 쪽(공격 측)인지 미확인이다. CVD 실험 전에 확인해야 한다.
+- `ask_bid`는 주문을 낸 쪽(공격 측)이다. 공식 문서로는 확인하지 못했고 **실측으로 확인했다**(2026-12-29, EXP-004): 직전 호가의 최우선 가격에 체결된 거래 9,910건 중 BID 표시가 매도 호가 이상에서 체결된 비율이 KRW-BTC 99.9%, KRW-ETH 100.0%였다.
 
 **호가** (https://docs.upbit.com/kr/reference/websocket-orderbook)
 

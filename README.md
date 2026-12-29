@@ -17,6 +17,8 @@ uv run argus stream           # 체결과 호가 기록, Ctrl+C로 종료
 uv run argus exp001           # 데이터 검증 → EXP-001 실행 → 보고서 생성
 uv run argus exp002           # Strategy001 규칙 재구현 (5분 봉)
 uv run argus exp003           # 돌파 규칙을 1시간·4시간 봉에
+uv run argus exp004           # 기록한 호가·체결로 신호 예측력 측정
+uv run argus hurdle           # 보유 기간별 비용 장벽
 uv run argus live             # 모의투자 터미널, http://127.0.0.1:8787
 ```
 

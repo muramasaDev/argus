@@ -76,6 +76,14 @@ def cmd_exp002(a: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_hurdle(a: argparse.Namespace) -> int:
+    from argus.experiments import hurdle
+
+    hurdle.main(a.data, a.out)
+    print(f"report: {a.out}")
+    return 0
+
+
 def cmd_exp004(a: argparse.Namespace) -> int:
     from argus.experiments import exp004
 
@@ -148,6 +156,9 @@ def main(argv: list[str] | None = None) -> int:
     s = sub.add_parser("exp004", help="signal study on the recorded order book and trades")
     s.add_argument("--out", type=Path, default=Path("docs/experiments/EXP-004"))
     s.set_defaults(fn=cmd_exp004)
+    s = sub.add_parser("hurdle", help="typical move per holding period next to the round-trip cost")
+    s.add_argument("--out", type=Path, default=Path("docs/research/COST_HURDLE.md"))
+    s.set_defaults(fn=cmd_hurdle)
     s = sub.add_parser("live", help="paper-trading terminal on live Upbit data (no real orders)")
     s.add_argument("--market", nargs="+", default=["KRW-BTC", "KRW-ETH"])
     s.add_argument("--seed", type=float, default=10_000_000, help="paper cash in KRW for a new ledger")

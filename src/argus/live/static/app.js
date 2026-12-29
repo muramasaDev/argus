@@ -164,7 +164,7 @@
       head.append(id, title, sum);
       const tbl = document.createElement("table");
       tbl.className = "tbl";
-      tbl.innerHTML = "<thead><tr><th>종목</th><th class='l'>규칙</th><th class='l'>보는 것</th><th>검증 구간 연율</th><th>검증 거래 수</th><th class='l'>판정</th></tr></thead>";
+      tbl.innerHTML = "<thead><tr><th>종목</th><th class='l'>규칙</th><th class='l'>보는 것</th><th>검증 구간 연율</th><th>거래 수 · 표본</th><th class='l'>판정</th></tr></thead>";
       const body = document.createElement("tbody");
       for (const r of x.rows) {
         const tr = document.createElement("tr");

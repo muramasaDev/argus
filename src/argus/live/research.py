@@ -7,7 +7,23 @@ from pathlib import Path
 UNIT = {60: "1시간 봉", 240: "4시간 봉"}
 
 
+SIGNAL = {"imb": "호가 불균형", "flow": "체결 흐름"}
+
+
+def _rows_exp004(res: dict) -> list[dict]:
+    """A signal study: one row for the S-003 entry rule, one per signal and horizon. There is no annual return."""
+    v = res["verdicts"]
+    n = min(m["study"]["samples"] for m in res["markets"].values())
+    out = [{"market": "BTC·ETH", "rule": "S-003 진입 조건, 테이커 왕복", "kind": "신호 연구", "val": None, "trades": n, "verdict": v["entry_rule"]}]
+    for s in v["signals"]:
+        out.append({"market": "BTC·ETH", "rule": f"{SIGNAL[s['signal']]}, {s['horizon_s']}초 뒤", "kind": "신호 연구",
+                    "val": None, "trades": n, "verdict": s["verdict"]})
+    return out
+
+
 def _rows(exp_id: str, res: dict) -> list[dict]:
+    if exp_id == "EXP-004":
+        return _rows_exp004(res)
     out = []
     for v in res.get("verdicts", []):
         m = res["markets"][v["market"]]
@@ -31,6 +47,7 @@ TITLES = {
     "EXP-001": "돌파와 거래량·추세 필터 (15분 봉)",
     "EXP-002": "Strategy001 규칙 재구현 (5분 봉)",
     "EXP-003": "돌파 규칙을 1시간·4시간 봉에",
+    "EXP-004": "호가 불균형과 체결 흐름의 예측력 (기록 데이터)",
 }
 
 

@@ -234,9 +234,10 @@ def test_research_summary_parses_the_committed_results():
     from argus.live import research
 
     out = research.summary(Path(__file__).resolve().parents[1] / "docs" / "experiments")
-    assert [x["id"] for x in out] == ["EXP-001", "EXP-002", "EXP-003"]
-    assert [len(x["rows"]) for x in out] == [8, 4, 16]
-    assert all(r["val"] is not None for x in out for r in x["rows"])
+    assert [x["id"] for x in out] == ["EXP-001", "EXP-002", "EXP-003", "EXP-004"]
+    assert [len(x["rows"]) for x in out] == [8, 4, 16, 13]
+    assert all(r["val"] is not None for x in out[:3] for r in x["rows"])
+    assert all(r["verdict"] for x in out for r in x["rows"])
 
 
 def test_restart_keeps_the_daily_loss_and_hourly_entry_counts(tmp_path):
