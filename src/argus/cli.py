@@ -76,6 +76,16 @@ def cmd_exp002(a: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_exp004(a: argparse.Namespace) -> int:
+    from argus.experiments import exp004
+
+    results = exp004.main(a.data / "raw" / "upbit" / "stream", a.out)
+    v = results["verdicts"]
+    print(f"data sufficient: {v['data_sufficient']}; S-003 entry rule: {v['entry_rule']}")
+    print(f"report: {a.out / 'report.md'}")
+    return 0
+
+
 def cmd_exp003(a: argparse.Namespace) -> int:
     from argus.experiments import exp003
 
@@ -135,6 +145,9 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--out", type=Path, default=Path("docs/experiments/EXP-003"))
     s.add_argument("--final", action="store_true", help="also run the held-out final segment (do this once, last)")
     s.set_defaults(fn=cmd_exp003)
+    s = sub.add_parser("exp004", help="signal study on the recorded order book and trades")
+    s.add_argument("--out", type=Path, default=Path("docs/experiments/EXP-004"))
+    s.set_defaults(fn=cmd_exp004)
     s = sub.add_parser("live", help="paper-trading terminal on live Upbit data (no real orders)")
     s.add_argument("--market", nargs="+", default=["KRW-BTC", "KRW-ETH"])
     s.add_argument("--seed", type=float, default=10_000_000, help="paper cash in KRW for a new ledger")

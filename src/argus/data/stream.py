@@ -22,7 +22,13 @@ BOOK_KEYS = ("orderbook_units", "total_ask_size", "total_bid_size")
 
 
 class HourlyWriter:
-    """Append JSON lines to <root>/<kind>/<YYYY-MM-DD>/<HH>.jsonl.gz, by UTC receive hour."""
+    """Write JSON lines to <root>/<kind>/<YYYY-MM-DD>/<HH>.jsonl.gz, by UTC receive hour.
+
+    A file that already exists is never appended to: a run that starts inside an hour another
+    run already wrote opens <HH>.1.jsonl.gz, <HH>.2.jsonl.gz and so on. A recorder that was
+    killed leaves a gzip stream without its trailer, and appending after one makes the rest
+    of the file unreadable to ordinary gzip tools.
+    """
 
     def __init__(self, root: Path):
         self.root = Path(root)
@@ -36,7 +42,11 @@ class HourlyWriter:
                 cur[1].close()
             path = self.root / kind / f"{key}.jsonl.gz"
             path.parent.mkdir(parents=True, exist_ok=True)
-            cur = (key, gzip.open(path, "at", encoding="utf-8"))  # append: a restart adds a gzip member
+            part = 0
+            while path.exists():
+                part += 1
+                path = self.root / kind / f"{key}.{part}.jsonl.gz"
+            cur = (key, gzip.open(path, "xt", encoding="utf-8"))
             self._open[kind] = cur
         cur[1].write(json.dumps(obj, separators=(",", ":"), ensure_ascii=False) + "\n")
 

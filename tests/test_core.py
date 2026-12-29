@@ -232,3 +232,47 @@ def test_heikin_ashi_and_cross_reset_on_gaps():
     assert (ha_o[1], ha_c[1]) == (11.0, 12.25)
     assert ha_o[2] is None and ha_o[3] == 21.0  # reseeded after the gap
     assert ind.crossed_above([1.0, 3.0, None, 5.0], [2.0, 2.0, 2.0, 2.0]) == [False, True, False, False]
+
+
+def _book(ts, bid, ask, bsz, asz):
+    return (ts, (bid, ask, bsz, asz))
+
+
+def test_exp004_samples_features_and_taker_round_trip():
+    import numpy as np
+
+    from argus.experiments import exp004
+
+    # One book per second for 400 s. Bid-heavy books are followed by a 100 KRW rise one second later, ask-heavy by a fall.
+    rng = np.random.default_rng(1)
+    heavy = rng.random(400) < 0.5
+    px, books = 100_000.0, []
+    for i in range(400):
+        if i >= 1:
+            px += 100.0 if heavy[i - 1] else -100.0
+        books.append(_book(1_000_000 + i * 1000, px, px + 50, 9.0 if heavy[i] else 1.0, 1.0 if heavy[i] else 9.0))
+    trades = [(1_000_000 + i * 1000 - 1, px, 5_000_000.0, True) for i in range(400)]  # constant buy flow
+    d = {"book_ts": [b[0] for b in books], "book": [b[1] for b in books], "trades": trades}
+    s = exp004.samples(d)
+    assert len(s["t"]) == 400 and set(np.round(s["imb"], 6)) == {0.8, -0.8}
+    assert np.all(s["flow"] == 1.0) and np.all(s["flow_krw"] >= 5_000_000)
+    st = exp004.study(s)
+    assert st["horizons"]["1"]["ic"]["imb"]["mean"] > 0.8  # below 1 only because the binary signal is all ties
+    assert st["horizons"]["1"]["ic"]["flow"]["mean"] is None  # a constant signal has no rank correlation
+    t = st["horizons"]["1"]["taker"]  # entries are the bid-heavy seconds: bid rises 100, minus the 50 spread and two fees
+    i = int(np.nonzero(s["imb"] > 0)[0][0])
+    assert t["n"] > 100 and abs(t["mean"] - ((s["bid"][i] + 100) / s["ask"][i] - 1 - 0.001)) < 2e-5
+    bins = st["horizons"]["1"]["bins"]
+    assert bins[0]["mean_fwd"] < 0 < bins[-1]["mean_fwd"] and bins[2]["n"] == 0
+
+
+def test_exp004_skips_stale_books_and_checks_trade_side():
+    from argus.experiments import exp004
+
+    books = [_book(1000 * k, 100.0, 101.0, 1.0, 1.0) for k in (1, 2, 3, 20, 21)]  # nothing between 3 s and 20 s
+    d = {"book_ts": [b[0] for b in books], "book": [b[1] for b in books],
+         "trades": [(1500, 101.0, 10.0, True), (2500, 100.0, 10.0, False), (2600, 100.0, 10.0, True), (9000, 101.0, 10.0, True)]}
+    s = exp004.samples(d)
+    assert [int(x) // 1000 for x in s["t"]] == [1, 2, 3, 4, 5, 6, 20, 21]  # a book stays usable for 3 s, then the gap is skipped
+    sc = exp004.side_check(d)
+    assert sc["trades_at_quote"] == 3 and abs(sc["bid_label_is_taker_buy"] - 2 / 3) < 1e-9  # the 9 s trade has no fresh book

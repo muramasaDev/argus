@@ -103,7 +103,7 @@ def test_store_roundtrip_and_merge_is_idempotent(tmp_path):
     assert store.merge(merged, newer) == merged
 
 
-def test_stream_writer_rotates_by_utc_hour_and_appends(tmp_path):
+def test_stream_writer_rotates_by_utc_hour_and_gives_a_restart_its_own_file(tmp_path):
     import gzip, json
     from argus.data.stream import HourlyWriter
 
@@ -111,7 +111,7 @@ def test_stream_writer_rotates_by_utc_hour_and_appends(tmp_path):
     w.write("trade", datetime(2024, 1, 1, 0, 59, 59, tzinfo=UTC), {"n": 1})
     w.write("trade", datetime(2024, 1, 1, 1, 0, 0, tzinfo=UTC), {"n": 2})
     w.close()
-    w = HourlyWriter(tmp_path)  # restart appends to the same hour file
+    w = HourlyWriter(tmp_path)  # a restart inside the same hour gets a new part file
     w.write("trade", datetime(2024, 1, 1, 1, 30, 0, tzinfo=UTC), {"n": 3})
     w.close()
 
@@ -120,7 +120,8 @@ def test_stream_writer_rotates_by_utc_hour_and_appends(tmp_path):
             return [json.loads(x) for x in f]
 
     assert lines("trade/2024-01-01/00.jsonl.gz") == [{"n": 1}]
-    assert lines("trade/2024-01-01/01.jsonl.gz") == [{"n": 2}, {"n": 3}]
+    assert lines("trade/2024-01-01/01.jsonl.gz") == [{"n": 2}]
+    assert lines("trade/2024-01-01/01.1.jsonl.gz") == [{"n": 3}]
 
 
 def test_stream_book_dedup_ignores_timestamp_only_changes():
@@ -139,3 +140,50 @@ def test_normalize_accepts_null_last_tick_timestamp():
     c = raw(T0)
     c["timestamp"] = None  # seen on early Upbit candles
     assert upbit.normalize([c])[0]["last_trade_ts"] is None
+
+
+def test_reader_recovers_data_around_a_killed_recorder(tmp_path):
+    import gzip
+    import json
+    import random
+
+    from argus.data import streamread
+
+    d = tmp_path / "trade" / "2026-12-29"
+    d.mkdir(parents=True)
+    rnd = random.Random(7)
+    body = b"".join(json.dumps({"n": i, "x": rnd.random()}).encode() + b"\n" for i in range(3000))
+    first = gzip.compress(body)
+    second = gzip.compress(b'{"n":100000}\n{"n":100001}\n')
+    (d / "13.1.jsonl.gz").write_bytes(gzip.compress(b'{"n":200000}\n'))
+    (d / "14.jsonl.gz").write_bytes(gzip.compress(b'{"n":300000}\nnot json\n'))
+    kept = {}
+    # Run 1 is killed at many different points; run 2 was appended to the same file by the old recorder.
+    for cut in list(range(1, 40)) + [len(first) // 3, len(first) // 2, len(first) - 9]:
+        (d / "13.jsonl.gz").write_bytes(first[: len(first) - cut] + second)
+        lines, damaged = streamread.read_lines(d / "13.jsonl.gz")
+        got = [m["n"] for m in streamread.iter_messages(tmp_path, "trade")]
+        assert got[-4:] == [100000, 100001, 200000, 300000], cut
+        head = got[:-4]
+        assert head == list(range(len(head))), cut  # a clean prefix of run 1, nothing invented
+        assert damaged == 1, cut
+        kept[cut] = len(head)
+        if cut <= 8:  # only the 8-byte trailer is gone: every line is still there
+            assert len(head) == 3000, cut
+    assert 500 < kept[len(first) // 2] < 3000 and kept[len(first) - 9] == 0  # half a file keeps about half; a bare header keeps nothing
+
+
+def test_writer_never_appends_to_an_existing_file(tmp_path):
+    from datetime import datetime, timezone
+
+    from argus.data import streamread
+    from argus.data.stream import HourlyWriter
+
+    t = datetime(2026, 12, 29, 14, 5, tzinfo=timezone.utc)
+    for run in range(3):
+        w = HourlyWriter(tmp_path)
+        w.write("trade", t, {"run": run})
+        w.close()
+    names = [f.name for f in streamread.files(tmp_path, "trade")]
+    assert names == ["14.jsonl.gz", "14.1.jsonl.gz", "14.2.jsonl.gz"]
+    assert [m["run"] for m in streamread.iter_messages(tmp_path, "trade")] == [0, 1, 2]
