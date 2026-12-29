@@ -94,6 +94,14 @@ def cmd_exp006(a: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_exp007(a: argparse.Namespace) -> int:
+    from argus.experiments import exp007
+
+    res = exp007.main(a.data, a.out, a.fetch)
+    print(f"markets: {len(res['markets'])}, verdict: {res['verdict']}\nreport: {a.out / 'report.md'}")
+    return 0
+
+
 def cmd_hurdle(a: argparse.Namespace) -> int:
     from argus.experiments import hurdle
 
@@ -181,6 +189,10 @@ def main(argv: list[str] | None = None) -> int:
     s = sub.add_parser("exp006", help="moving-average length sensitivity of the EXP-005 rule")
     s.add_argument("--out", type=Path, default=Path("docs/experiments/EXP-006"))
     s.set_defaults(fn=cmd_exp006)
+    s = sub.add_parser("exp007", help="the EXP-005 rule on the other long-listed KRW markets")
+    s.add_argument("--out", type=Path, default=Path("docs/experiments/EXP-007"))
+    s.add_argument("--fetch", action="store_true", help="select the markets and download their daily candles first")
+    s.set_defaults(fn=cmd_exp007)
     s = sub.add_parser("hurdle", help="typical move per holding period next to the round-trip cost")
     s.add_argument("--out", type=Path, default=Path("docs/research/COST_HURDLE.md"))
     s.set_defaults(fn=cmd_hurdle)

@@ -187,3 +187,13 @@ def test_writer_never_appends_to_an_existing_file(tmp_path):
     names = [f.name for f in streamread.files(tmp_path, "trade")]
     assert names == ["14.jsonl.gz", "14.1.jsonl.gz", "14.2.jsonl.gz"]
     assert [m["run"] for m in streamread.iter_messages(tmp_path, "trade")] == [0, 1, 2]
+
+
+def test_daily_grid_keeps_missing_days_empty():
+    from argus.data import daily
+
+    rows = [{"date": "2024-01-01", "open": 1.0, "high": 2.0, "low": 0.5, "close": 1.5, "volume": 10.0},
+            {"date": "2024-01-03", "open": 2.0, "high": 3.0, "low": 1.5, "close": 2.5, "volume": 20.0}]
+    d = daily.to_grid(rows)
+    assert [t.day for t in d["ts"]] == [1, 2, 3]
+    assert d["close"] == [1.5, None, 2.5] and d["open"][1] is None
