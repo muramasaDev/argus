@@ -113,3 +113,29 @@ def resample(ts: list[datetime], unit: int, factor: int, open_: Series, high: Se
         h[b], l[b] = max(high[lo : lo + factor]), min(low[lo : lo + factor])
         v[b] = sum(volume[lo : lo + factor])
     return grid, [o, h, l, c, v]
+
+
+def heikin_ashi(open_: Series, high: Series, low: Series, close: Series) -> tuple[Series, Series]:
+    """Heikin-Ashi open and close. A missing bar resets the recursion: the next bar is seeded with (open+close)/2."""
+    n = len(close)
+    ha_o: Series = [None] * n
+    ha_c: Series = [None] * n
+    prev_o = prev_c = None
+    for i in range(n):
+        if close[i] is None:
+            prev_o = prev_c = None
+            continue
+        ha_c[i] = (open_[i] + high[i] + low[i] + close[i]) / 4
+        ha_o[i] = (open_[i] + close[i]) / 2 if prev_o is None else (prev_o + prev_c) / 2
+        prev_o, prev_c = ha_o[i], ha_c[i]
+    return ha_o, ha_c
+
+
+def crossed_above(a: Series, b: Series) -> list[bool]:
+    """True at i when a is above b at i and was at or below it at i-1. Both bars must be valid."""
+    out = [False] * len(a)
+    for i in range(1, len(a)):
+        if None in (a[i], b[i], a[i - 1], b[i - 1]):
+            continue
+        out[i] = a[i] > b[i] and a[i - 1] <= b[i - 1]
+    return out

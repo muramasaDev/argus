@@ -66,6 +66,16 @@ def cmd_stream(a: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_exp002(a: argparse.Namespace) -> int:
+    from argus.experiments import exp002
+
+    results = exp002.main(a.data, a.out, ["dev", "val"] + (["final"] if a.final else []))
+    for v in results["verdicts"]:
+        print(f"{v['market']} {v['variant']}: {v['verdict']}")
+    print(f"report: {a.out / 'report.md'}")
+    return 0
+
+
 def cmd_exp003(a: argparse.Namespace) -> int:
     from argus.experiments import exp003
 
@@ -117,6 +127,10 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--out", type=Path, default=Path("docs/experiments/EXP-001"))
     s.add_argument("--final", action="store_true", help="also run the held-out final segment (do this once, last)")
     s.set_defaults(fn=cmd_exp001)
+    s = sub.add_parser("exp002", help="Strategy001 rules on 5m bars, with exit-reason counts")
+    s.add_argument("--out", type=Path, default=Path("docs/experiments/EXP-002"))
+    s.add_argument("--final", action="store_true", help="also run the held-out final segment (do this once, last)")
+    s.set_defaults(fn=cmd_exp002)
     s = sub.add_parser("exp003", help="EXP-001 breakout rules on 1h and 4h bars")
     s.add_argument("--out", type=Path, default=Path("docs/experiments/EXP-003"))
     s.add_argument("--final", action="store_true", help="also run the held-out final segment (do this once, last)")

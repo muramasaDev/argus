@@ -168,3 +168,67 @@ def test_resample_needs_every_source_bar():
     assert C[0] is None  # 00:00 bar lacks its first 15 minutes
     assert C[1] is None  # 01:00 bar has a hole
     assert (O[2], H[2], L[2], C[2], V[2]) == (7.0, 11.0, 6.0, 10.5, 4.0)
+
+
+def _roi_run(o, h, l, c, entry, exit_=None, **kw):
+    from datetime import datetime, timedelta, timezone
+
+    from argus import sim_roi
+
+    n = len(o)
+    ts = [datetime(2024, 1, 1, tzinfo=timezone.utc) + timedelta(minutes=5 * i) for i in range(n)]
+    args = dict(fee=0.0, slip=0.0, roi=[(0, 0.05), (20, 0.04), (30, 0.03), (60, 0.01)], stop=-0.10)
+    args.update(kw)
+    return sim_roi.simulate(ts, o, h, l, c, entry, exit_ or [False] * n, 0, n, 1_000_000.0, **args)
+
+
+def test_roi_target_decays_with_holding_time():
+    # Enter at bar 1 open (100). Price sits at +2%: below every target until 60 minutes pass (bar 13), then 1% applies.
+    n = 16
+    o = [100.0] + [100.0] + [102.0] * (n - 2)
+    h = [100.0] + [102.0] * (n - 1)
+    l = [100.0] * 2 + [102.0] * (n - 2)
+    c = [100.0] + [102.0] * (n - 1)
+    r = _roi_run(o, h, l, c, [True] + [False] * (n - 1))
+    (t,) = r["trades"]
+    assert t["reason"] == "roi"
+    assert (t["exit_ts"] - t["entry_ts"]).total_seconds() == 60 * 60
+    assert t["exit_px"] == 102.0  # the bar opens above the 1% target, so it fills at the open
+    assert abs(t["ret"] - 0.02) < 1e-9
+
+
+def test_roi_and_stop_in_one_bar_follow_the_stated_assumption():
+    o, h, l, c = [100.0, 100.0], [100.0, 106.0], [100.0, 89.0], [100.0, 100.0]
+    worst = _roi_run(o, h, l, c, [True, False])
+    best = _roi_run(o, h, l, c, [True, False], stop_first=False)
+    assert worst["ambiguous_bars"] == best["ambiguous_bars"] == 1
+    assert worst["trades"][0]["reason"] == "stop" and abs(worst["trades"][0]["ret"] + 0.10) < 1e-9
+    assert best["trades"][0]["reason"] == "roi" and abs(best["trades"][0]["ret"] - 0.05) < 1e-9
+
+
+def test_stop_fills_at_open_on_a_gap_and_fees_count_toward_the_target():
+    r = _roi_run([100.0, 100.0, 80.0], [100.0, 100.0, 80.0], [100.0, 100.0, 80.0], [100.0, 100.0, 80.0], [True, False, False])
+    assert r["trades"][0]["reason"] == "stop" and r["trades"][0]["exit_px"] == 80.0
+    # With a 1% fee per side, +5% after fees needs a price above 107.
+    r = _roi_run([100.0, 100.0], [100.0, 106.9], [100.0, 100.0], [100.0, 100.0], [True, False], fee=0.01)
+    assert r["trades"] == []
+    r = _roi_run([100.0, 100.0], [100.0, 107.2], [100.0, 100.0], [100.0, 100.0], [True, False], fee=0.01)
+    assert abs(r["trades"][0]["ret"] - 0.05) < 1e-9
+
+
+def test_exit_signal_only_acts_in_profit():
+    o = [100.0, 100.0, 99.0, 99.0, 101.0, 101.0]
+    exit_ = [False, False, True, False, True, False]
+    r = _roi_run(o, o, o, o, [True] + [False] * 5, exit_)
+    (t,) = r["trades"]
+    assert t["reason"] == "signal" and t["exit_px"] == 101.0  # the losing signal at bar 2 was ignored
+
+
+def test_heikin_ashi_and_cross_reset_on_gaps():
+    from argus import indicators as ind
+
+    ha_o, ha_c = ind.heikin_ashi([10.0, 12.0, None, 20.0], [14.0, 14.0, None, 24.0], [8.0, 10.0, None, 18.0], [12.0, 13.0, None, 22.0])
+    assert (ha_o[0], ha_c[0]) == (11.0, 11.0)
+    assert (ha_o[1], ha_c[1]) == (11.0, 12.25)
+    assert ha_o[2] is None and ha_o[3] == 21.0  # reseeded after the gap
+    assert ind.crossed_above([1.0, 3.0, None, 5.0], [2.0, 2.0, 2.0, 2.0]) == [False, True, False, False]
