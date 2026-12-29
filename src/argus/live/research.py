@@ -32,6 +32,10 @@ def _rows(exp_id: str, res: dict) -> list[dict]:
         return _rows_exp004(res)
     if exp_id == "EXP-008":
         return _rows_exp008(res)
+    if exp_id == "EXP-009":
+        val = res["segments"]["val"]["lookbacks"]
+        return [{"market": "KRW 상위 30", "rule": f"{lb}일 모멘텀 상위 20%", "kind": "전체 대비 차이", "val": val[lb]["W"]["diff"],
+                 "trades": None, "verdict": v} for lb, v in res["verdicts"].items()]
     out = []
     for v in res.get("verdicts", []):
         m = res["markets"][v["market"]]
@@ -58,6 +62,7 @@ TITLES = {
     "EXP-004": "호가 불균형과 체결 흐름의 예측력 (기록 데이터)",
     "EXP-005": "일봉 추세 규칙 (20일 이동평균, 28일 모멘텀)",
     "EXP-008": "지정가 왕복의 실제 손익 (기록 데이터)",
+    "EXP-009": "종목 간 모멘텀 (주 단위 재구성)",
 }
 
 
