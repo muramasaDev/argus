@@ -1,0 +1,150 @@
+"""Hand-checked tests for indicators, simulator and statistics. No network, no real data."""
+from datetime import datetime, timedelta, timezone
+
+import numpy as np
+import pytest
+
+from argus import indicators as ind
+from argus import stats
+from argus.sim import metrics, simulate
+
+UTC = timezone.utc
+T0 = datetime(2024, 1, 1, tzinfo=UTC)
+
+
+def times(n, unit=15):
+    return [T0 + timedelta(minutes=unit * i) for i in range(n)]
+
+
+# ---- indicators ----
+
+def test_to_grid_leaves_missing_slots_empty():
+    ts = [T0, T0 + timedelta(minutes=15), T0 + timedelta(minutes=60)]  # 00:30 and 00:45 missing
+    grid, (c,) = ind.to_grid(ts, 15, [1.0, 2.0, 5.0])
+    assert len(grid) == 5 and c == [1.0, 2.0, None, None, 5.0]
+
+
+def test_prev_max_excludes_current_bar_and_is_invalid_across_gaps():
+    assert ind.prev_max([1, 2, 3, 2, 5], 3) == [None, None, None, 3, 3]
+    assert ind.prev_max([1, None, 3, 2, 5], 3) == [None, None, None, None, None]
+
+
+def test_rvol_uses_previous_bars_only():
+    v = [10.0] * 20 + [15.0]
+    assert ind.rvol(v, 20)[20] == 1.5  # 15 / mean(twenty 10s)
+    assert ind.rvol(v, 20)[19] is None  # not enough history
+    assert ind.rvol([0.0] * 20 + [5.0], 20)[20] is None  # zero denominator
+    assert ind.rvol([10.0] * 10 + [None] + [10.0] * 9 + [15.0], 20)[20] is None  # gap in window
+
+
+def test_ema_seeds_with_sma_and_resets_after_gap():
+    # n=3 -> k=0.5. seed at idx2 = (1+2+3)/3 = 2; idx3 = 4*.5 + 2*.5 = 3; idx4 = 5*.5 + 3*.5 = 4
+    assert ind.ema([1, 2, 3, 4, 5], 3) == [None, None, 2.0, 3.0, 4.0]
+    # after the gap three new bars are needed: seed at idx6 = (5+6+7)/3 = 6
+    assert ind.ema([1, 2, 3, None, 5, 6, 7], 3) == [None, None, 2.0, None, None, None, 6.0]
+
+
+def test_prev_min_existing_skips_gaps():
+    assert ind.prev_min_existing([5, 4, None, 6, 3], 2) == [None, None, 4, 4, 4]
+
+
+def test_indicators_do_not_look_ahead():
+    rng = np.random.default_rng(1)
+    x = list(rng.uniform(90, 110, 300))
+    x[120] = None
+    k = 200
+    changed = x[:k] + [v * 3 if v else v for v in x[k:]]  # rewrite the future
+    for f, n in ((ind.prev_max, 20), (ind.rvol, 20), (ind.ema, 50), (ind.prev_min_existing, 10)):
+        full = f(x, n)
+        assert f(changed, n)[:k] == full[:k]  # past values unchanged
+        assert f(x[:k], n) == full[:k]  # bar-by-bar prefix equals batch
+
+
+# ---- simulator ----
+
+def run(open_, close, entry, exit_, fee=0.0, slip=0.0, cash=1_000_000.0):
+    n = len(open_)
+    return simulate(times(n), open_, close, entry, exit_, 0, n, cash, fee, slip)
+
+
+def test_signal_fills_at_next_bar_open_without_costs():
+    # entry signal at bar 0 close -> buy at bar 1 open 100 -> 10,000 units
+    # exit signal at bar 2 close -> sell at bar 3 open 110 -> 1,100,000
+    r = run([99, 100, 105, 110], [100, 104, 108, 111], [True, False, False, False], [False, False, True, False])
+    assert len(r["trades"]) == 1
+    t = r["trades"][0]
+    assert t["entry_ts"] == T0 + timedelta(minutes=15) and t["exit_ts"] == T0 + timedelta(minutes=45)
+    assert t["qty"] == 10_000 and r["cash"] == pytest.approx(1_100_000)
+    assert r["equity"] == pytest.approx([1_000_000, 1_040_000, 1_080_000, 1_100_000])  # marked at closes
+    assert r["bars_in"] == 2  # held during bars 1 and 2
+
+
+def test_fee_and_slippage_are_charged_on_both_sides():
+    # fee 1%, no slip: qty = floor8(1e6 / 101) = 9900.99009900, sell at 100 -> qty*100*0.99
+    r = run([100, 100, 100, 100], [100] * 4, [True, False, False, False], [False, True, False, False], fee=0.01)
+    assert r["trades"][0]["qty"] == 9900.990099
+    assert r["cash"] == pytest.approx(1e6 - 9900.990099 * 101 + 9900.990099 * 99, abs=1e-6)
+    # slip 1%, no fee: buy at 101, sell at 99 -> 1e6 * 99/101
+    r = run([100, 100, 100, 100], [100] * 4, [True, False, False, False], [False, True, False, False], slip=0.01)
+    assert r["trades"][0]["entry_px"] == pytest.approx(101) and r["trades"][0]["exit_px"] == pytest.approx(99)
+    assert r["cash"] == pytest.approx(1e6 * 99 / 101, rel=1e-9)
+    assert r["cost_paid"] == pytest.approx(2 * r["trades"][0]["qty"] * 100 * 0.01)
+
+
+def test_cash_and_holdings_reconcile():
+    rng = np.random.default_rng(7)
+    px = list(np.cumprod(1 + rng.normal(0, 0.01, 500)) * 100)
+    entry = [bool(b) for b in rng.random(500) < 0.1]
+    exit_ = [bool(b) for b in rng.random(500) < 0.1]
+    r = run(px, px, entry, exit_, fee=0.0005, slip=0.0005)
+    spent = sum(t["spent"] for t in r["trades"]) + (r["open_trade"]["spent"] if r["open_trade"] else 0)
+    got = sum(t["got"] for t in r["trades"])
+    assert r["cash"] == pytest.approx(1_000_000 - spent + got, abs=1e-3)
+    assert r["cash"] >= -1e-6 and r["qty"] >= 0
+    assert r["equity"][-1] == pytest.approx(r["cash"] + r["qty"] * px[-1])
+
+
+def test_no_fill_during_missing_bars_and_no_entry_while_long():
+    # signal at bar 0; bars 1-2 missing; fills at bar 3 open. Entry signals while long are ignored.
+    r = run([100, None, None, 120, 130], [100, None, None, 125, 130], [True, False, False, True, True], [False] * 5)
+    assert r["open_trade"]["entry_ts"] == T0 + timedelta(minutes=45)
+    assert r["open_trade"]["entry_px"] == 120 and len(r["trades"]) == 0
+    assert r["bars"] == 3
+
+
+def test_signal_on_last_bar_is_not_filled_and_small_orders_are_skipped():
+    r = run([100, 100], [100, 100], [False, True], [False, False])
+    assert r["qty"] == 0 and r["cash"] == 1_000_000
+    r = run([100, 100], [100, 100], [True, False], [False, False], cash=4_000.0)  # below 5,000 KRW minimum
+    assert r["qty"] == 0 and r["cash"] == 4_000
+
+
+def test_metrics_drawdown_and_exposure():
+    r = run([100, 100, 100, 100, 100], [100, 120, 90, 100, 100], [True, False, False, False, False], [False] * 5)
+    m = metrics(r, 1_000_000)
+    assert m["max_drawdown"] == pytest.approx(0.25)  # 1.2M -> 0.9M
+    assert m["underwater_at_end"] and m["exposure"] == pytest.approx(4 / 5)
+    assert m["net_return"] == pytest.approx(0.0) and m["trades"] == 0 and m["open_at_end"]
+
+
+# ---- statistics ----
+
+def test_holm_adjustment():
+    assert stats.holm([0.01, 0.04, 0.03]) == pytest.approx([0.03, 0.06, 0.06])
+    assert stats.holm([0.5, 0.9]) == pytest.approx([1.0, 1.0])
+
+
+def test_bootstrap_detects_constant_edge_and_not_pure_noise():
+    b = stats.block_bootstrap_mean(np.full(400, 0.001), 7, 500, 1)
+    assert b["mean"] == pytest.approx(0.001) and b["ci_low"] == pytest.approx(0.001) and b["p"] == 0.0
+    assert stats.block_bootstrap_mean(np.zeros(400), 7, 500, 1)["p"] == 1.0
+    noise = np.random.default_rng(3).normal(0, 0.01, 2000)
+    b = stats.block_bootstrap_mean(noise, 7, 2000, 1)
+    assert b["ci_low"] < 0 < b["ci_high"] and b["p"] > 0.05
+    assert stats.block_bootstrap_mean(noise, 7, 2000, 1) == b  # same seed, same result
+
+
+def test_daily_log_returns_use_last_value_of_each_day():
+    ts = [T0, T0 + timedelta(hours=12), T0 + timedelta(days=1), T0 + timedelta(days=1, hours=1)]
+    days, r = stats.daily_log_returns(ts, [100, 110, 121, 132], 100)
+    assert len(days) == 2 and r == pytest.approx(np.log([1.1, 1.2]))

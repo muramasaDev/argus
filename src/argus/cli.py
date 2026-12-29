@@ -1,0 +1,108 @@
+"""argus command line. Data collection and validation only; nothing here sends orders."""
+from __future__ import annotations
+
+import argparse
+import asyncio
+import json
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
+
+from argus.data import store, upbit
+from argus.data.validate import validate_candles
+
+UTC = timezone.utc
+
+
+def _dt(s: str) -> datetime:
+    d = datetime.fromisoformat(s)
+    return d.replace(tzinfo=UTC) if d.tzinfo is None else d.astimezone(UTC)
+
+
+def cmd_fetch(a: argparse.Namespace) -> int:
+    now = datetime.now(UTC)
+    end = _dt(a.end) if a.end else now
+    for market in a.market:
+        for unit in a.unit:
+            path = store.candle_path(a.data, "upbit", market, unit)
+            old = store.read_candles(path)
+            # Without --start, resume from the last stored candle, or take all history.
+            start = _dt(a.start) if a.start else (old[-1]["ts"] if old else None)
+            new = upbit.backfill(
+                market, unit, start, end, now,
+                progress=lambda oldest, n: print(f"\r{market} {unit}m back to {oldest:%Y-%m-%d %H:%M} ({n} bars)", end="", file=sys.stderr),
+            )
+            print(file=sys.stderr)
+            manifest = store.write_candles(path, store.merge(old, new))
+            print(json.dumps({"market": market, "unit": unit, "fetched": len(new), **manifest}))
+    return 0
+
+
+def cmd_validate(a: argparse.Namespace) -> int:
+    ok = True
+    for market in a.market:
+        for unit in a.unit:
+            path = store.candle_path(a.data, "upbit", market, unit)
+            if not path.exists():
+                print(json.dumps({"market": market, "unit": unit, "ok": False, "errors": [f"no file: {path}"]}))
+                ok = False
+                continue
+            report = validate_candles(store.read_candles(path), unit, max_listed=a.list)
+            path.with_suffix(".validation.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
+            print(json.dumps({"market": market, "unit": unit, **report}, indent=2))
+            ok = ok and report["ok"]
+    return 0 if ok else 1
+
+
+def cmd_stream(a: argparse.Namespace) -> int:
+    from argus.data import stream
+
+    root = Path(a.data) / "raw" / "upbit" / "stream"
+    try:
+        counts = asyncio.run(stream.record(a.market, root, a.depth, a.seconds))
+    except KeyboardInterrupt:
+        return 0
+    print(json.dumps(counts))
+    return 0
+
+
+def cmd_exp001(a: argparse.Namespace) -> int:
+    from argus.experiments import exp001
+
+    segments = ["dev", "val"] + (["final"] if a.final else [])
+    results = exp001.main(a.data, a.out, segments)
+    for v in results["verdicts"]:
+        print(f"{v['market']} {v['comparison']}: {v['verdict']}")
+    print(f"report: {a.out / 'report.md'}")
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    p = argparse.ArgumentParser(prog="argus")
+    p.add_argument("--data", type=Path, default=Path("data"), help="data root (default: ./data)")
+    sub = p.add_subparsers(dest="cmd", required=True)
+    for name, fn in (("fetch", cmd_fetch), ("validate", cmd_validate)):
+        s = sub.add_parser(name)
+        s.add_argument("--market", nargs="+", default=["KRW-BTC", "KRW-ETH"])
+        s.add_argument("--unit", nargs="+", type=int, default=[15, 5], help="candle minutes")
+        s.set_defaults(fn=fn)
+        if name == "fetch":
+            s.add_argument("--start", help="UTC ISO time; default resumes from stored data or takes all history")
+            s.add_argument("--end", help="UTC ISO time (exclusive); default now")
+        else:
+            s.add_argument("--list", type=int, default=10, help="how many gaps and errors to list")
+    s = sub.add_parser("stream", help="record trades and order book until Ctrl+C")
+    s.add_argument("--market", nargs="+", default=["KRW-BTC", "KRW-ETH"])
+    s.add_argument("--depth", type=int, default=15, choices=[1, 5, 15, 30], help="order book levels")
+    s.add_argument("--seconds", type=float, help="stop after this long (default: run until Ctrl+C)")
+    s.set_defaults(fn=cmd_stream)
+    s = sub.add_parser("exp001", help="validate data, run B0-B4, write the report")
+    s.add_argument("--out", type=Path, default=Path("docs/experiments/EXP-001"))
+    s.add_argument("--final", action="store_true", help="also run the held-out final segment (do this once, last)")
+    s.set_defaults(fn=cmd_exp001)
+    a = p.parse_args(argv)
+    return a.fn(a)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

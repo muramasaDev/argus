@@ -1,2 +1,19 @@
 # argus
 Argus(아르고스)는 업비트 기반의 24시간 가상자산 자동매매 시스템입니다. 실시간 시장 분석, 다중 전략, AI 기반 지속 학습과 동적 리스크 관리를 통해 변화하는 시장 환경에 스스로 적응하며 장기적인 자산 성장을 추구합니다.
+
+## 현재 상태
+
+연구 단계입니다. 주문을 보내는 코드는 없습니다.
+
+- 연구 문서: [docs/research](docs/research) (근거, 전략, 실험, 업비트 명세)
+- 실행에는 [uv](https://docs.astral.sh/uv/)가 필요합니다.
+
+```bash
+uv sync
+uv run pytest                 # 네트워크 없이 도는 테스트
+uv run argus fetch            # 업비트 KRW-BTC, KRW-ETH 15분·5분 봉 수집 (이어받기)
+uv run argus validate         # 결측, 중복, 봉 경계, OHLC 검사
+uv run argus stream           # 체결과 호가 기록, Ctrl+C로 종료
+```
+
+데이터는 `data/`에 저장되며 저장소에 올리지 않습니다.
