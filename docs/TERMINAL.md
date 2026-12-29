@@ -11,6 +11,7 @@ uv run argus live                    # http://127.0.0.1:8787 에서 열림
 uv run argus live --seed 5000000     # 새 원장의 가상 시드 (기본 1,000만 원)
 uv run argus live --reset            # 기존 원장을 보관하고 시드부터 다시 시작
 uv run argus live --no-record        # 체결·호가를 디스크에 저장하지 않음
+uv run argus live --no-auto          # 자동 진입을 끈 채로 시작 (A 키로 켤 수 있음)
 ```
 
 이 PC에서만 접속할 수 있다(127.0.0.1). 종료는 Ctrl+C.

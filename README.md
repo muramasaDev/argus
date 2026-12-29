@@ -22,6 +22,8 @@ uv run argus exp005           # 일봉 추세 규칙
 uv run argus exp006           # 이동평균 길이 민감도
 uv run argus exp007 --fetch   # 같은 규칙을 다른 KRW 종목 16개에
 uv run argus hurdle           # 보유 기간별 비용 장벽
+uv run argus spreads          # 전 종목 스프레드 조사 (약 5분)
+uv run argus exp008           # 지정가 왕복을 기록 데이터로 재생
 uv run argus live             # 모의투자 터미널, http://127.0.0.1:8787
 ```
 

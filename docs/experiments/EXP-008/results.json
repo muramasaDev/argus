@@ -1,0 +1,179 @@
+{
+  "config": {
+    "id": "EXP-008",
+    "order_krw": 100000,
+    "grid_s": 10,
+    "entry_wait_s": 60,
+    "exit_wait_s": 300,
+    "gap_s": 30,
+    "fee": 0.0005,
+    "block_s": 300,
+    "bootstrap_n": 2000,
+    "seed": 20261229,
+    "min_round_trips": 300,
+    "min_days": 7,
+    "alpha": 0.05
+  },
+  "markets": {
+    "KRW-BTC": {
+      "attempts": 67,
+      "entry_fills": 43,
+      "aborted": 1,
+      "round_trips": 43,
+      "entry_fill_rate": 0.6417910447761194,
+      "days": 1,
+      "net": {
+        "mean": -0.0008863552028792089,
+        "ci_low": -0.0012279833380007522,
+        "ci_high": -0.0006449043132884134,
+        "p": 0.0,
+        "blocks": 19,
+        "p_holm": 0.0
+      },
+      "limit_share": 0.8372093023255814,
+      "net_limit": -0.0006024084385785418,
+      "net_timeout": -0.002346652847854069,
+      "win_share": 0.09302325581395349,
+      "mean_spread_at_order": 0.00045514258298092624,
+      "mean_mid_move_to_fill": -1.3413731305362108e-05,
+      "median_hold_s": 22.211,
+      "first_ts": 1798549912201,
+      "last_ts": 1798556145792,
+      "events": 62173,
+      "recorded_days": 1,
+      "verdict": "데이터 부족"
+    },
+    "KRW-ETH": {
+      "attempts": 58,
+      "entry_fills": 31,
+      "aborted": 2,
+      "round_trips": 30,
+      "entry_fill_rate": 0.5344827586206896,
+      "days": 1,
+      "net": {
+        "mean": -0.0009677411547363635,
+        "ci_low": -0.001286675644601891,
+        "ci_high": -0.000673111279991395,
+        "p": 0.0,
+        "blocks": 17,
+        "p_holm": 0.0
+      },
+      "limit_share": 0.7333333333333333,
+      "net_limit": -0.00043373008135660836,
+      "net_timeout": -0.0024362716065306897,
+      "win_share": 0.03333333333333333,
+      "mean_spread_at_order": 0.0007023097502671118,
+      "mean_mid_move_to_fill": -0.00011135169663829547,
+      "median_hold_s": 63.147000000000006,
+      "first_ts": 1798549900801,
+      "last_ts": 1798556145674,
+      "events": 46798,
+      "recorded_days": 1,
+      "verdict": "데이터 부족"
+    },
+    "KRW-HOME": {
+      "attempts": 2,
+      "entry_fills": 0,
+      "aborted": 0,
+      "round_trips": 0,
+      "entry_fill_rate": 0.0,
+      "days": 0,
+      "net": {
+        "mean": null,
+        "ci_low": null,
+        "ci_high": null,
+        "p": null
+      },
+      "first_ts": 1798556041859,
+      "last_ts": 1798556148681,
+      "events": 610,
+      "recorded_days": 1,
+      "verdict": "데이터 부족"
+    },
+    "KRW-ICNT": {
+      "attempts": 2,
+      "entry_fills": 1,
+      "aborted": 0,
+      "round_trips": 0,
+      "entry_fill_rate": 0.5,
+      "days": 0,
+      "net": {
+        "mean": null,
+        "ci_low": null,
+        "ci_high": null,
+        "p": null
+      },
+      "first_ts": 1798556045887,
+      "last_ts": 1798556148764,
+      "events": 732,
+      "recorded_days": 1,
+      "verdict": "데이터 부족"
+    },
+    "KRW-POD": {
+      "attempts": 2,
+      "entry_fills": 2,
+      "aborted": 0,
+      "round_trips": 1,
+      "entry_fill_rate": 1.0,
+      "days": 1,
+      "net": {
+        "mean": -0.001,
+        "ci_low": null,
+        "ci_high": null,
+        "p": null,
+        "blocks": 1
+      },
+      "limit_share": 1.0,
+      "net_limit": -0.001,
+      "net_timeout": null,
+      "win_share": 0.0,
+      "mean_spread_at_order": 0.0038910505836575876,
+      "mean_mid_move_to_fill": -0.002912621359223322,
+      "median_hold_s": 19.3,
+      "first_ts": 1798556045598,
+      "last_ts": 1798556143275,
+      "events": 72,
+      "recorded_days": 1,
+      "verdict": "데이터 부족"
+    },
+    "KRW-TRUST": {
+      "attempts": 1,
+      "entry_fills": 1,
+      "aborted": 0,
+      "round_trips": 0,
+      "entry_fill_rate": 1.0,
+      "days": 0,
+      "net": {
+        "mean": null,
+        "ci_low": null,
+        "ci_high": null,
+        "p": null
+      },
+      "first_ts": 1798556030599,
+      "last_ts": 1798556148664,
+      "events": 449,
+      "recorded_days": 1,
+      "verdict": "데이터 부족"
+    },
+    "KRW-ZRX": {
+      "attempts": 1,
+      "entry_fills": 1,
+      "aborted": 0,
+      "round_trips": 0,
+      "entry_fill_rate": 1.0,
+      "days": 0,
+      "net": {
+        "mean": null,
+        "ci_low": null,
+        "ci_high": null,
+        "p": null
+      },
+      "first_ts": 1798555846552,
+      "last_ts": 1798556147774,
+      "events": 80,
+      "recorded_days": 1,
+      "verdict": "데이터 부족"
+    }
+  },
+  "generated_at": "2026-12-29T14:55:39+00:00"
+}

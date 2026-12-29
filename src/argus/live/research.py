@@ -21,9 +21,17 @@ def _rows_exp004(res: dict) -> list[dict]:
     return out
 
 
+def _rows_exp008(res: dict) -> list[dict]:
+    """Passive round trips per market. The number shown is the mean net return per round trip, not an annual figure."""
+    return [{"market": code.replace("KRW-", ""), "rule": "지정가 매수 → 지정가 매도", "kind": "왕복당 순수익률",
+             "val": m["net"]["mean"], "trades": m["round_trips"], "verdict": m["verdict"]} for code, m in res["markets"].items()]
+
+
 def _rows(exp_id: str, res: dict) -> list[dict]:
     if exp_id == "EXP-004":
         return _rows_exp004(res)
+    if exp_id == "EXP-008":
+        return _rows_exp008(res)
     out = []
     for v in res.get("verdicts", []):
         m = res["markets"][v["market"]]
@@ -49,6 +57,7 @@ TITLES = {
     "EXP-003": "돌파 규칙을 1시간·4시간 봉에",
     "EXP-004": "호가 불균형과 체결 흐름의 예측력 (기록 데이터)",
     "EXP-005": "일봉 추세 규칙 (20일 이동평균, 28일 모멘텀)",
+    "EXP-008": "지정가 왕복의 실제 손익 (기록 데이터)",
 }
 
 
