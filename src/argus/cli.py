@@ -77,6 +77,13 @@ def cmd_exp001(a: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_live(a: argparse.Namespace) -> int:
+    from argus.live import engine
+
+    engine.serve(a.market, a.data, a.seed, a.fee, a.port, not a.no_record, a.reset)
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="argus")
     p.add_argument("--data", type=Path, default=Path("data"), help="data root (default: ./data)")
@@ -100,6 +107,14 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--out", type=Path, default=Path("docs/experiments/EXP-001"))
     s.add_argument("--final", action="store_true", help="also run the held-out final segment (do this once, last)")
     s.set_defaults(fn=cmd_exp001)
+    s = sub.add_parser("live", help="paper-trading terminal on live Upbit data (no real orders)")
+    s.add_argument("--market", nargs="+", default=["KRW-BTC", "KRW-ETH"])
+    s.add_argument("--seed", type=float, default=10_000_000, help="paper cash in KRW for a new ledger")
+    s.add_argument("--fee", type=float, default=0.0005, help="fee per side for a new ledger (assumption)")
+    s.add_argument("--port", type=int, default=8787)
+    s.add_argument("--no-record", action="store_true", help="do not record trades and order book to disk")
+    s.add_argument("--reset", action="store_true", help="archive the paper ledger and start from the seed")
+    s.set_defaults(fn=cmd_live)
     a = p.parse_args(argv)
     return a.fn(a)
 

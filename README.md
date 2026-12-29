@@ -14,6 +14,10 @@ uv run pytest                 # 네트워크 없이 도는 테스트
 uv run argus fetch            # 업비트 KRW-BTC, KRW-ETH 15분·5분 봉 수집 (이어받기)
 uv run argus validate         # 결측, 중복, 봉 경계, OHLC 검사
 uv run argus stream           # 체결과 호가 기록, Ctrl+C로 종료
+uv run argus exp001           # 데이터 검증 → EXP-001 실행 → 보고서 생성
+uv run argus live             # 모의투자 터미널, http://127.0.0.1:8787
 ```
+
+모의투자 터미널 설명은 [docs/TERMINAL.md](docs/TERMINAL.md)에 있습니다. 실제 주문은 전송되지 않습니다.
 
 데이터는 `data/`에 저장되며 저장소에 올리지 않습니다.

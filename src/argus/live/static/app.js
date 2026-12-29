@@ -1,0 +1,363 @@
+/* ARGUS terminal client. Renders what the local engine pushes; it holds no trading logic. */
+(() => {
+  "use strict";
+  const $ = (id) => document.getElementById(id);
+  const KST = 9 * 3600;
+  const S = {
+    markets: [], sel: null, fee: 0, strategy: null,
+    books: {}, tickers: {}, candles: {}, trades: {}, logs: [], blotter: [],
+    account: null, status: null, lastMsg: 0,
+  };
+
+  // ---------- formatting ----------
+  const krw = (n) => (n == null ? "–" : Math.round(n).toLocaleString("en-US"));
+  const signed = (n) => (n == null ? "–" : (n > 0 ? "+" : "") + Math.round(n).toLocaleString("en-US"));
+  const pct = (x, d = 2) => (x == null ? "–" : (x > 0 ? "+" : "") + (x * 100).toFixed(d) + "%");
+  const qty = (x) => (x == null ? "–" : x.toFixed(x >= 100 ? 2 : 4));
+  const cls = (x) => (x > 0 ? "up" : x < 0 ? "down" : "");
+  const clock = (ms, tz) => new Date(ms).toLocaleTimeString("en-GB", { hour12: false, timeZone: tz });
+  const setNum = (el, text, sign) => { el.textContent = text; el.className = "num " + (sign === undefined ? "" : cls(sign)); };
+
+  // ---------- charts ----------
+  const LW = window.LightweightCharts;
+  const css = getComputedStyle(document.documentElement);
+  const C = (v) => css.getPropertyValue(v).trim();
+  const chartOpts = {
+    layout: { background: { color: "transparent" }, textColor: C("--muted"), fontFamily: C("--mono"), fontSize: 11 },
+    grid: { vertLines: { color: C("--line-soft") }, horzLines: { color: C("--line-soft") } },
+    rightPriceScale: { borderColor: C("--line") },
+    timeScale: { borderColor: C("--line"), timeVisible: true, secondsVisible: false },
+    crosshair: { mode: 0 },
+    autoSize: true,
+  };
+  const chart = LW.createChart($("chart"), chartOpts);
+  const candle = chart.addCandlestickSeries({
+    upColor: C("--up"), downColor: C("--down"), borderVisible: false, wickUpColor: C("--up"), wickDownColor: C("--down"),
+    priceFormat: { type: "price", precision: 0, minMove: 1 },
+  });
+  const volume = chart.addHistogramSeries({ priceScaleId: "vol", priceFormat: { type: "volume" }, lastValueVisible: false, priceLineVisible: false });
+  chart.priceScale("vol").applyOptions({ scaleMargins: { top: 0.84, bottom: 0 }, visible: false });
+  candle.priceScale().applyOptions({ scaleMargins: { top: 0.06, bottom: 0.2 } });
+
+  const eqChart = LW.createChart($("eq-chart"), {
+    ...chartOpts, handleScroll: false, handleScale: false,
+    layout: { ...chartOpts.layout, attributionLogo: false }, // credited in the footer and on the main chart
+    rightPriceScale: { visible: false }, timeScale: { visible: false }, grid: { vertLines: { visible: false }, horzLines: { visible: false } },
+    crosshair: { vertLine: { visible: false }, horzLine: { visible: false } },
+  });
+  const eqLine = eqChart.addLineSeries({ color: C("--amber"), lineWidth: 1, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false });
+  let eqBase = null;
+
+  const bar = (c) => ({ time: c.time + KST, open: c.open, high: c.high, low: c.low, close: c.close });
+  const vbar = (c) => ({ time: c.time + KST, value: c.volume, color: c.close >= c.open ? "rgba(242,85,78,.45)" : "rgba(79,147,255,.45)" });
+
+  function drawChart() {
+    const cs = S.candles[S.sel] || [];
+    candle.setData(cs.map(bar));
+    volume.setData(cs.map(vbar));
+    drawMarkers();
+  }
+  function drawMarkers() {
+    const first = (S.candles[S.sel] || [])[0];
+    if (!first) return candle.setMarkers([]);
+    const ms = S.logs
+      .filter((l) => l.market === S.sel && (l.kind === "ENTRY" || l.kind === "EXIT") && l.ts / 1000 >= first.time)
+      .map((l) => ({
+        time: Math.floor(l.ts / 60000) * 60 + KST,
+        position: l.kind === "ENTRY" ? "belowBar" : "aboveBar",
+        shape: l.kind === "ENTRY" ? "arrowUp" : "arrowDown",
+        color: C("--amber"),
+        text: l.kind === "ENTRY" ? "매수" : pct(l.ret),
+      }))
+      .sort((a, b) => a.time - b.time);
+    candle.setMarkers(ms);
+  }
+
+  // ---------- order book ----------
+  const N = 15;
+  const mkRows = (host, side) => Array.from({ length: N }, () => {
+    const r = document.createElement("div");
+    r.className = "lv " + side;
+    r.innerHTML = '<i></i><span class="px"></span><span class="sz"></span><span class="amt"></span>';
+    host.appendChild(r);
+    return { r, bar: r.children[0], px: r.children[1], sz: r.children[2], amt: r.children[3] };
+  });
+  const askRows = mkRows($("asks"), "ask");
+  askRows.forEach((o, i) => { o.r.style.order = N - i; }); // best ask sits next to the spread row
+  const bidRows = mkRows($("bids"), "bid");
+
+  function drawBook() {
+    const b = S.books[S.sel];
+    if (!b) return;
+    const prev = (S.tickers[S.sel] || {}).prev;
+    const pos = S.account && S.account.positions.find((p) => p.market === S.sel);
+    const max = Math.max(...b.a.slice(0, N).map((l) => l[1]), ...b.b.slice(0, N).map((l) => l[1]), 1e-9);
+    const fill = (rows, lv, i, best) => {
+      const o = rows[i], l = lv[i];
+      if (!l) { o.r.style.visibility = "hidden"; return; }
+      o.r.style.visibility = "";
+      o.px.textContent = krw(l[0]);
+      o.px.className = "px " + (prev ? cls(l[0] - prev) : "");
+      o.sz.textContent = l[1].toFixed(4);
+      o.amt.textContent = (l[0] * l[1] / 1e6).toFixed(1);
+      o.bar.style.width = Math.min(100, l[1] / max * 100).toFixed(1) + "%";
+      o.r.classList.toggle("best", best);
+    };
+    // asks: best ask sits next to the spread row, so draw them bottom-up
+    for (let i = 0; i < N; i++) { fill(askRows, b.a, i, i === 0); fill(bidRows, b.b, i, i === 0); }
+
+    const ask = b.a[0][0], bid = b.b[0][0];
+    $("mid-spread").textContent = krw(ask - bid) + "원  " + ((ask - bid) / ((ask + bid) / 2) * 100).toFixed(3) + "%";
+    const d = (S.strategy && S.strategy.params.depth) || 5;
+    const sa = b.a.slice(0, d).reduce((s, l) => s + l[1], 0), sb = b.b.slice(0, d).reduce((s, l) => s + l[1], 0);
+    const imb = sa + sb > 0 ? (sb - sa) / (sb + sa) : 0;
+    $("mid-imb").textContent = (sb / (sa + sb) * 100).toFixed(0) + "%";
+    $("imb-bar").style.width = (sb / (sa + sb) * 100).toFixed(1) + "%";
+    setNum($("f-imb"), (imb > 0 ? "+" : "") + imb.toFixed(2) + " / 기준 +" + S.strategy.params.imb_enter.toFixed(2), imb >= S.strategy.params.imb_enter ? 1 : undefined);
+    const cost = 2 * S.fee + (ask - bid) / ((ask + bid) / 2);
+    $("f-cost").textContent = (cost * 100).toFixed(3) + "%";
+    bidRows[0].r.classList.toggle("mine", !!pos);
+    $("book-age").textContent = "";
+  }
+
+  function drawFlow() {
+    if (!S.strategy) return;
+    const w = S.strategy.params.flow_window_s * 1000, now = Date.now();
+    let buy = 0, sell = 0;
+    for (const t of S.trades[S.sel] || []) if (t.ts > now - w - 2000) (t.b ? (buy += t.p * t.v) : (sell += t.p * t.v));
+    const tot = buy + sell, f = tot > 0 ? (buy - sell) / tot : 0;
+    const ok = f >= S.strategy.params.flow_enter && tot >= S.strategy.params.min_flow_krw;
+    setNum($("f-flow"), (f > 0 ? "+" : "") + f.toFixed(2) + " / 기준 +" + S.strategy.params.flow_enter.toFixed(2), ok ? 1 : undefined);
+  }
+
+  // ---------- tape ----------
+  function tapeRow(t, fresh) {
+    const r = document.createElement("div");
+    r.className = "tp" + (fresh ? " new" : "");
+    r.innerHTML = `<span>${clock(t.ts, "Asia/Seoul")}</span><span class="${t.b ? "up" : "down"}">${krw(t.p)}</span><span>${t.v.toFixed(4)}</span><span>${(t.p * t.v / 1e4).toFixed(0)}</span>`;
+    return r;
+  }
+  function drawTape(fresh) {
+    const host = $("tape");
+    if (!fresh) {
+      host.replaceChildren(...(S.trades[S.sel] || []).slice(-60).reverse().map((t) => tapeRow(t, false)));
+      return;
+    }
+    for (const t of fresh) host.prepend(tapeRow(t, true));
+    while (host.children.length > 60) host.lastChild.remove();
+  }
+
+  // ---------- log and blotter ----------
+  const KIND = { ENTRY: "진입", EXIT: "청산", REJECT: "거절", RISK: "위험", WARN: "경고", INFO: "안내" };
+  function logRow(l) {
+    const r = document.createElement("div");
+    r.className = "lg " + l.kind;
+    let extra = "";
+    if (l.kind === "ENTRY") extra = `<small>${krw(l.px)}원 × ${qty(l.qty)} = ${krw(l.value)}원, 수수료 ${krw(l.fee)}원</small>`;
+    if (l.kind === "EXIT") extra = `<small>${krw(l.px)}원, 손익 <b class="${cls(l.pnl)}">${signed(l.pnl)}원 (${pct(l.ret)})</b>, 수수료 ${krw(l.fee)}원</small>`;
+    r.innerHTML = `<span class="t">${clock(l.ts, "Asia/Seoul")}</span><span class="k ${l.kind}">${KIND[l.kind] || l.kind}</span><span class="m">${(l.market || "").replace("KRW-", "")}</span><span class="x"></span>`;
+    r.lastChild.textContent = l.text;
+    r.lastChild.insertAdjacentHTML("beforeend", extra);
+    return r;
+  }
+  function addLogs(ls, reset) {
+    const host = $("log");
+    if (reset) host.replaceChildren();
+    for (const l of ls) host.prepend(logRow(l));
+    while (host.children.length > 300) host.lastChild.remove();
+  }
+  function blotterRow(t) {
+    const r = document.createElement("tr");
+    const hold = Math.round((t.exit_ts - t.entry_ts) / 1000);
+    r.innerHTML = `<td>${clock(t.exit_ts, "Asia/Seoul")}</td><td>${t.market.replace("KRW-", "")}</td><td>${qty(t.qty)}</td><td>${krw(t.entry_px)}</td><td>${krw(t.exit_px)}</td><td>${hold}초</td><td>${krw(t.fees)}</td><td class="${cls(t.pnl)}">${signed(t.pnl)}</td><td class="${cls(t.ret)}">${pct(t.ret)}</td><td class="l"></td>`;
+    r.lastChild.textContent = t.exit_reason;
+    return r;
+  }
+  function addTrades(ts, reset) {
+    const host = $("blotter");
+    if (reset) host.replaceChildren();
+    for (const t of ts) host.prepend(blotterRow(t));
+    $("blotter-empty").hidden = host.children.length > 0;
+  }
+
+  // ---------- account, status ----------
+  function drawAccount() {
+    const a = S.account;
+    if (!a) return;
+    $("a-equity").textContent = krw(a.equity) + "원";
+    setNum($("a-ret"), pct(a.ret), a.ret);
+    $("a-seed").textContent = krw(a.seed);
+    $("a-cash").textContent = krw(a.cash);
+    $("a-pos").textContent = krw(a.position_value);
+    setNum($("a-unreal"), signed(a.unrealized), a.unrealized);
+    setNum($("a-real"), signed(a.realized), a.realized);
+    $("a-fees").textContent = krw(a.fees);
+    $("a-trades").textContent = a.trades;
+    $("a-win").textContent = a.win_rate == null ? "–" : (a.win_rate * 100).toFixed(0) + "%";
+    const body = $("pos");
+    if (!a.positions.length) body.innerHTML = '<tr><td class="none" colspan="5">보유 없음. 전액 현금입니다.</td></tr>';
+    else body.innerHTML = a.positions.map((p) => `<tr><td>${p.market.replace("KRW-", "")}</td><td>${qty(p.qty)}</td><td>${krw(p.avg_cost)}</td><td>${krw(p.value)}</td><td class="${cls(p.ret)}">${pct(p.ret)}</td></tr>`).join("");
+    const r = a.risk;
+    setNum($("r-day"), pct(r.day_pnl), r.day_pnl);
+    $("r-daylim").textContent = "-" + (r.daily_loss * 100).toFixed(1) + "%";
+    $("r-hour").textContent = r.entries_hour + " / " + r.max_trades_per_hour;
+    $("r-frac").textContent = (r.position_frac * 100).toFixed(0) + "%";
+    const kill = $("btn-kill");
+    kill.setAttribute("aria-pressed", r.kill);
+    kill.textContent = r.kill ? "비상 정지 중 (해제)" : "비상 정지";
+  }
+
+  function drawStatus() {
+    const s = S.status;
+    if (!s) return;
+    const live = s.connected && Date.now() - S.lastMsg < 3000;
+    $("st-conn").firstChild.className = "dot " + (live ? "ok" : "bad");
+    $("st-conn-t").textContent = live ? "정상" : s.connected ? "지연" : "끊김";
+    const lag = $("st-lag");
+    lag.textContent = s.lag_ms == null ? "–" : Math.round(s.lag_ms) + " ms";
+    // A negative lag is impossible: it means this PC's clock runs behind the exchange.
+    lag.className = "num" + (s.lag_ms < -100 ? " warn" : "");
+    lag.parentElement.title = s.lag_ms < -100
+      ? "음수 지연은 이 PC 시계가 거래소보다 늦다는 뜻입니다. Windows 시간 동기화를 실행하세요."
+      : "거래소 시각과 이 PC 수신 시각의 차이입니다. PC 시계 오차가 포함됩니다.";
+    $("st-rate").textContent = s.msgs_per_s + " /초";
+    $("st-rec").textContent = s.recording ? "저장 중" : "꺼짐";
+    const auto = $("btn-auto");
+    auto.setAttribute("aria-pressed", s.auto);
+    auto.innerHTML = "자동 진입 <b>" + (s.auto ? "켜짐" : "꺼짐") + "</b>";
+    const stale = s.stale.includes(S.sel);
+    document.body.classList.toggle("stale", stale || !live);
+    const b = $("banner");
+    const kill = S.account && S.account.risk.kill;
+    if (!s.connected) { b.hidden = false; b.className = "banner bad"; b.textContent = "거래소 시세 연결이 끊겼습니다. 자동으로 다시 연결하는 중이며, 그동안 신규 진입은 일어나지 않습니다."; }
+    else if (stale) { b.hidden = false; b.className = "banner warn"; b.textContent = S.sel + " 호가가 3초 넘게 갱신되지 않았습니다. 화면의 호가는 마지막으로 받은 값입니다."; }
+    else if (kill) { b.hidden = false; b.className = "banner warn"; b.textContent = "비상 정지 중입니다. 신규 진입은 막혀 있고, 보유 포지션의 청산 규칙은 계속 작동합니다."; }
+    else b.hidden = true;
+  }
+
+  function drawHeader() {
+    const t = S.tickers[S.sel] || {};
+    $("ch-code").textContent = S.sel;
+    $("book-code").textContent = S.sel;
+    $("tape-code").textContent = S.sel;
+    setNum($("ch-px"), krw(t.price), t.chg);
+    $("ch-px").classList.add("px");
+    setNum($("ch-chg"), t.chg == null ? "–" : pct(t.chg) + "  " + signed(t.chg_abs), t.chg);
+    $("ch-stats").textContent = t.high ? `고 ${krw(t.high)}  저 ${krw(t.low)}  24시간 거래대금 ${(t.val24 / 1e8).toFixed(0)}억` : "";
+    for (const el of document.querySelectorAll(".tab")) {
+      const k = S.tickers[el.dataset.m] || {};
+      el.querySelector(".p").textContent = krw(k.price);
+      el.querySelector(".p").className = "p num " + cls(k.chg);
+      el.querySelector(".c").textContent = pct(k.chg);
+      el.querySelector(".c").className = "c num " + cls(k.chg);
+      el.setAttribute("aria-selected", el.dataset.m === S.sel);
+    }
+  }
+
+  function select(m) {
+    if (!S.markets.includes(m)) return;
+    S.sel = m;
+    drawHeader(); drawBook(); drawTape(); drawChart(); drawFlow(); drawStatus();
+    chart.timeScale().scrollToRealTime();
+  }
+
+  // ---------- socket ----------
+  let ws, retry = 500;
+  const send = (o) => ws && ws.readyState === 1 && ws.send(JSON.stringify(o));
+  function connect() {
+    ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws");
+    ws.onopen = () => { retry = 500; };
+    ws.onclose = () => {
+      const b = $("banner"); b.hidden = false; b.className = "banner bad";
+      b.textContent = "ARGUS 엔진과 연결이 끊겼습니다. 엔진이 실행 중인지 확인하세요. 자동으로 다시 연결합니다.";
+      document.body.classList.add("stale");
+      setTimeout(connect, retry); retry = Math.min(retry * 2, 8000);
+    };
+    ws.onmessage = (ev) => {
+      const m = JSON.parse(ev.data);
+      S.lastMsg = Date.now();
+      if (m.t === "init") return init(m);
+      tick(m);
+    };
+  }
+
+  function init(m) {
+    Object.assign(S, { markets: m.markets, fee: m.fee, strategy: m.strategy, books: m.books, tickers: m.tickers,
+      candles: m.candles, trades: m.trades, logs: m.logs, blotter: m.blotter, account: m.account, status: m.status });
+    $("tabs").replaceChildren(...m.markets.map((code, i) => {
+      const b = document.createElement("button");
+      b.className = "tab"; b.dataset.m = code; b.setAttribute("role", "tab");
+      b.innerHTML = `<span class="code">${code}</span><span class="p num">–</span><span class="c num">–</span><kbd>${i + 1}</kbd>`;
+      b.onclick = () => select(code);
+      return b;
+    }));
+    const p = m.strategy.params;
+    $("s-name").textContent = m.strategy.name;
+    $("s-status").textContent = m.strategy.status;
+    $("f-tp").textContent = `+${(p.tp * 100).toFixed(2)}% / -${(p.sl * 100).toFixed(2)}%`;
+    $("acct-fee").textContent = `수수료 편도 ${(m.fee * 100).toFixed(2)}% (가정)`;
+    $("ft-fee").textContent = `편도 ${(m.fee * 100).toFixed(2)}%`;
+    $("imb-th").style.left = ((1 + p.imb_enter) / 2 * 100) + "%";
+    addLogs(m.logs, true);
+    addTrades(m.blotter, true);
+    eqBase = m.account.seed;
+    eqLine.setData(m.equity.map(([t, v]) => ({ time: t + KST, value: v })));
+    eqChart.timeScale().fitContent();
+    drawAccount();
+    select(S.sel && m.markets.includes(S.sel) ? S.sel : m.markets[0]);
+  }
+
+  function tick(m) {
+    S.status = m.status; S.account = m.account;
+    if (m.tickers) Object.assign(S.tickers, m.tickers);
+    if (m.books) Object.assign(S.books, m.books);
+    if (m.trades) for (const [c, ts] of Object.entries(m.trades)) {
+      (S.trades[c] = S.trades[c] || []).push(...ts);
+      if (S.trades[c].length > 400) S.trades[c].splice(0, S.trades[c].length - 400);
+      if (c === S.sel) drawTape(ts);
+    }
+    if (m.candles) for (const [c, k] of Object.entries(m.candles)) {
+      const cs = (S.candles[c] = S.candles[c] || []);
+      if (cs.length && cs[cs.length - 1].time === k.time) cs[cs.length - 1] = k; else cs.push(k);
+      if (c === S.sel) { candle.update(bar(k)); volume.update(vbar(k)); }
+    }
+    if (m.logs) {
+      S.logs.push(...m.logs);
+      addLogs(m.logs);
+      const done = m.logs.filter((l) => l.kind === "EXIT" && l.trade).map((l) => l.trade);
+      if (done.length) addTrades(done);
+      if (m.logs.some((l) => l.kind === "ENTRY" || l.kind === "EXIT")) drawMarkers();
+    }
+    if (m.eq) { eqLine.update({ time: m.eq[0] + KST, value: m.eq[1] }); eqChart.timeScale().fitContent(); }
+    if (m.books && m.books[S.sel]) drawBook();
+    if (m.tickers) drawHeader();
+    drawAccount(); drawStatus();
+  }
+
+  // ---------- controls ----------
+  $("btn-auto").onclick = () => send({ cmd: "auto", on: !(S.status && S.status.auto) });
+  $("btn-kill").onclick = () => send({ cmd: "kill", on: !(S.account && S.account.risk.kill) });
+  let flatArmed = 0;
+  $("btn-flat").onclick = (e) => {
+    const b = e.currentTarget;
+    if (Date.now() < flatArmed) { send({ cmd: "flatten" }); flatArmed = 0; b.classList.remove("confirm"); b.textContent = "전량 청산"; return; }
+    flatArmed = Date.now() + 3000; b.classList.add("confirm"); b.textContent = "한 번 더 눌러 청산";
+    setTimeout(() => { if (Date.now() >= flatArmed) { b.classList.remove("confirm"); b.textContent = "전량 청산"; } }, 3100);
+  };
+  addEventListener("keydown", (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey || /INPUT|TEXTAREA/.test(e.target.tagName)) return;
+    const k = e.key.toLowerCase();
+    if (k >= "1" && k <= "9") select(S.markets[+k - 1]);
+    else if (k === "k") $("btn-kill").click();
+    else if (k === "a") $("btn-auto").click();
+  });
+
+  setInterval(() => {
+    const now = Date.now();
+    $("st-kst").textContent = clock(now, "Asia/Seoul");
+    $("st-utc").textContent = clock(now, "UTC");
+    drawFlow(); drawStatus();
+  }, 500);
+
+  connect();
+})();

@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ARGUS 터미널 (모의투자)</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">ARGUS</div>
+  <div class="mode" title="실제 주문은 전송되지 않습니다. 체결은 실시간 호가에 대한 가상 체결입니다.">모의투자</div>
+  <nav class="tabs" id="tabs" aria-label="종목"></nav>
+  <div class="spacer"></div>
+  <dl class="feed" id="feed">
+    <div><dt>시세</dt><dd id="st-conn"><span class="dot"></span><span id="st-conn-t">연결 중</span></dd></div>
+    <div title="거래소 시각과 이 PC 수신 시각의 차이입니다. PC 시계 오차가 포함됩니다."><dt>수신 지연</dt><dd id="st-lag" class="num">–</dd></div>
+    <div><dt>메시지</dt><dd id="st-rate" class="num">–</dd></div>
+    <div><dt>기록</dt><dd id="st-rec">–</dd></div>
+    <div><dt>KST</dt><dd id="st-kst" class="num">–</dd></div>
+    <div><dt>UTC</dt><dd id="st-utc" class="num">–</dd></div>
+  </dl>
+  <div class="controls">
+    <button id="btn-auto" class="btn" aria-pressed="true" title="단축키 A">자동 진입 <b>켜짐</b></button>
+    <button id="btn-flat" class="btn" title="보유 중인 모의 포지션을 현재 매수 호가에 모두 청산합니다">전량 청산</button>
+    <button id="btn-kill" class="btn danger" aria-pressed="false" title="단축키 K. 신규 진입만 막습니다. 청산 규칙은 계속 작동합니다.">비상 정지</button>
+  </div>
+</header>
+
+<div class="banner" id="banner" hidden></div>
+
+<main class="grid">
+  <section class="panel book" aria-label="호가">
+    <h2>호가 <span class="sub" id="book-code"></span><span class="right sub" id="book-age"></span></h2>
+    <div class="book-head"><span>가격 (KRW)</span><span>잔량</span><span>금액 (백만)</span></div>
+    <div class="ladder" id="asks"></div>
+    <div class="mid" id="mid">
+      <div class="mid-row"><span class="lbl">스프레드</span><span class="num" id="mid-spread">–</span></div>
+      <div class="mid-row"><span class="lbl">매수 잔량 비중 (5단계)</span><span class="num" id="mid-imb">–</span></div>
+      <div class="imb"><i id="imb-bar"></i><b id="imb-th" title="진입 기준"></b></div>
+    </div>
+    <div class="ladder" id="bids"></div>
+  </section>
+
+  <section class="panel chart" aria-label="차트">
+    <h2><span id="ch-code"></span> <span class="px num" id="ch-px">–</span> <span class="num" id="ch-chg">–</span>
+      <span class="right sub" id="ch-stats"></span></h2>
+    <div id="chart" class="chart-box"></div>
+    <div class="chart-note">1분 봉, KST. ▲ 모의 매수, ▼ 모의 매도.</div>
+  </section>
+
+  <aside class="side">
+    <section class="panel acct" aria-label="계좌">
+      <h2>모의 계좌 <span class="right sub" id="acct-fee"></span></h2>
+      <div class="equity"><span class="lbl">평가자산</span><span class="num big" id="a-equity">–</span><span class="num" id="a-ret">–</span></div>
+      <div id="eq-chart" class="eq-box"></div>
+      <dl class="kv">
+        <div><dt>시드</dt><dd class="num" id="a-seed">–</dd></div>
+        <div><dt>현금</dt><dd class="num" id="a-cash">–</dd></div>
+        <div><dt>매매 중인 금액</dt><dd class="num" id="a-pos">–</dd></div>
+        <div><dt>미실현 손익</dt><dd class="num" id="a-unreal">–</dd></div>
+        <div><dt>실현 손익</dt><dd class="num" id="a-real">–</dd></div>
+        <div><dt>누적 수수료</dt><dd class="num" id="a-fees">–</dd></div>
+        <div><dt>청산 거래</dt><dd class="num" id="a-trades">–</dd></div>
+        <div><dt>승률</dt><dd class="num" id="a-win">–</dd></div>
+      </dl>
+      <table class="tbl pos" id="pos-tbl">
+        <thead><tr><th>보유</th><th>수량</th><th>평균 단가</th><th>평가액</th><th>청산 시 수익률</th></tr></thead>
+        <tbody id="pos"></tbody>
+      </table>
+    </section>
+
+    <section class="panel strat" aria-label="전략과 위험 한도">
+      <h2>전략 <span class="sub" id="s-name"></span><span class="tag warn" id="s-status"></span></h2>
+      <dl class="kv sig">
+        <div><dt>호가 불균형</dt><dd><span class="num" id="f-imb">–</dd></div>
+        <div><dt>체결 흐름 (10초)</dt><dd><span class="num" id="f-flow">–</dd></div>
+        <div><dt>왕복 비용</dt><dd class="num" id="f-cost">–</dd></div>
+        <div><dt>목표 / 손절</dt><dd class="num" id="f-tp">–</dd></div>
+      </dl>
+      <h3>위험 한도</h3>
+      <dl class="kv">
+        <div><dt>오늘 손익</dt><dd class="num" id="r-day">–</dd></div>
+        <div><dt>일 손실 한도</dt><dd class="num" id="r-daylim">–</dd></div>
+        <div><dt>시간당 진입</dt><dd class="num" id="r-hour">–</dd></div>
+        <div><dt>1회 진입 비중</dt><dd class="num" id="r-frac">–</dd></div>
+      </dl>
+    </section>
+
+    <section class="panel tape" aria-label="체결">
+      <h2>체결 <span class="sub" id="tape-code"></span></h2>
+      <div class="tape-head"><span>시각</span><span>가격</span><span>수량</span><span>금액 (만)</span></div>
+      <div class="tape-body" id="tape"></div>
+    </section>
+  </aside>
+
+  <div class="lower">
+  <section class="panel log" aria-label="판단 기록">
+    <h2>판단 기록 <span class="sub">전략이 내린 결정과 거절 사유</span></h2>
+    <div class="scroll" id="log"></div>
+  </section>
+
+  <section class="panel blotter" aria-label="거래 내역">
+    <h2>거래 내역 <span class="sub">수수료 차감 후 기준</span></h2>
+    <div class="scroll">
+      <table class="tbl">
+        <thead><tr><th>청산 시각</th><th>종목</th><th>수량</th><th>진입가</th><th>청산가</th><th>보유</th><th>수수료</th><th>손익 (원)</th><th>순수익률</th><th class="l">청산 사유</th></tr></thead>
+        <tbody id="blotter"></tbody>
+      </table>
+      <p class="empty" id="blotter-empty">아직 청산된 거래가 없습니다. 전략이 진입 조건을 만족해 매수하고 청산하면, 거래마다 수수료를 뺀 손익과 수익률이 여기에 쌓입니다.</p>
+    </div>
+  </section>
+  </div>
+</main>
+
+<footer class="foot">
+  <span>실제 주문은 전송되지 않습니다. 수수료 <span id="ft-fee">–</span>는 가정값이며, 표시된 손익은 실시간 호가에 대한 가상 체결 결과입니다.</span>
+  <span class="right">차트 <a href="https://www.tradingview.com/" target="_blank" rel="noopener">TradingView Lightweight Charts</a></span>
+</footer>
+
+<script src="/static/vendor/lightweight-charts.js"></script>
+<script src="/static/app.js"></script>
+</body>
+</html>
