@@ -330,6 +330,11 @@ class Engine:
 
 async def ws_handler(request: web.Request) -> web.WebSocketResponse:
     engine: Engine = request.app["engine"]
+    # Only pages served by this terminal may connect. Without this, any web page open in the
+    # browser could reach ws://127.0.0.1 and send commands. A fixed allowlist, not the Host
+    # header, so DNS rebinding does not get through.
+    if request.headers.get("Origin") not in request.app["allowed_origins"]:
+        raise web.HTTPForbidden(text="origin not allowed")
     ws = web.WebSocketResponse(heartbeat=20)
     await ws.prepare(request)
     await ws.send_str(json.dumps(engine.init_payload(), separators=(",", ":"), ensure_ascii=False))
@@ -337,7 +342,12 @@ async def ws_handler(request: web.Request) -> web.WebSocketResponse:
     try:
         async for msg in ws:
             if msg.type == WSMsgType.TEXT:
-                engine.command(json.loads(msg.data))
+                try:
+                    cmd = json.loads(msg.data)
+                except ValueError:
+                    continue
+                if isinstance(cmd, dict):
+                    engine.command(cmd)
     finally:
         engine.clients.discard(ws)
     return ws
@@ -360,9 +370,10 @@ async def _stop(app: web.Application) -> None:
         e._writer.close()
 
 
-def make_app(engine: Engine) -> web.Application:
+def make_app(engine: Engine, port: int) -> web.Application:
     app = web.Application()
     app["engine"] = engine
+    app["allowed_origins"] = {f"http://127.0.0.1:{port}", f"http://localhost:{port}"}
     app.router.add_get("/", index)
     app.router.add_get("/ws", ws_handler)
     app.router.add_static("/static", STATIC)
@@ -380,4 +391,4 @@ def serve(markets: list[str], data: Path, seed: float, fee: float, port: int, re
     if broker.fills:
         engine.log("INFO", "", f"원장 복구: 체결 {len(broker.fills)}건, 현금 {broker.cash:,.0f}원")
     print(f"ARGUS terminal (PAPER): http://127.0.0.1:{port}")
-    web.run_app(make_app(engine), host="127.0.0.1", port=port, print=None)
+    web.run_app(make_app(engine, port), host="127.0.0.1", port=port, print=None)

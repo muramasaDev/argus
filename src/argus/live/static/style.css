@@ -26,7 +26,7 @@ html, body { height: 100%; }
 body {
   margin: 0; background: var(--bg); color: var(--text);
   font: 12px/1.45 var(--sans);
-  display: grid; grid-template-rows: 44px auto minmax(0, 1fr) 24px;
+  display: flex; flex-direction: column; height: 100vh;
   min-width: 1280px; overflow: hidden;
 }
 ::selection { background: var(--amber); color: #111; }
@@ -45,6 +45,7 @@ a:hover { color: var(--text); }
 
 /* ---- top bar ---- */
 .top {
+  flex: none; height: 44px;
   display: flex; align-items: center; gap: 14px; padding: 0 12px;
   background: var(--panel); border-bottom: 1px solid var(--line);
 }
@@ -87,12 +88,13 @@ a:hover { color: var(--text); }
 .btn.danger:hover { border-color: var(--up); }
 .btn.danger[aria-pressed="true"] { background: var(--up); border-color: var(--up); color: #140606; font-weight: 600; }
 
-.banner { padding: 5px 12px; font-weight: 600; border-bottom: 1px solid var(--line); }
+.banner { flex: none; padding: 5px 12px; font-weight: 600; border-bottom: 1px solid var(--line); }
 .banner.bad { background: var(--up-bg); color: #ffb3af; }
 .banner.warn { background: var(--amber-bg); color: var(--amber); }
 
 /* ---- layout ---- */
 .grid {
+  flex: 1;
   display: grid; gap: 1px; background: var(--line); min-height: 0;
   grid-template-columns: 306px minmax(0, 1fr) 352px;
   grid-template-rows: minmax(0, 1fr) 248px;
@@ -192,7 +194,7 @@ a:hover { color: var(--text); }
 .k.INFO { color: var(--muted); }
 .lg.REJECT .x { color: var(--muted); }
 
-.foot { display: flex; align-items: center; gap: 12px; padding: 0 12px; color: var(--faint); font-size: 11px; background: var(--panel); border-top: 1px solid var(--line); white-space: nowrap; }
+.foot { flex: none; height: 24px; display: flex; align-items: center; gap: 12px; padding: 0 12px; color: var(--faint); font-size: 11px; background: var(--panel); border-top: 1px solid var(--line); white-space: nowrap; }
 
 .stale .ladder, .stale .mid { opacity: 0.45; }
 

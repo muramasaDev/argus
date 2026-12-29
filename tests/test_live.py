@@ -178,3 +178,31 @@ def test_engine_builds_minute_candles_from_trades():
     c = e.markets["KRW-X"].candles
     assert c[0] == {"time": 60, "open": 100.0, "high": 105.0, "low": 95.0, "close": 95.0, "volume": 6.0}
     assert c[1]["time"] == 120 and c[1]["open"] == 101.0
+
+
+def test_websocket_rejects_foreign_origins():
+    import asyncio
+
+    from aiohttp import web
+    from aiohttp.test_utils import TestClient, TestServer
+
+    from argus.live.engine import ws_handler
+
+    async def run():
+        app = web.Application()
+        app["engine"] = Engine(["KRW-X"], PaperBroker(1e7, 0.0005), None)
+        app["allowed_origins"] = {"http://127.0.0.1:8787"}
+        app.router.add_get("/ws", ws_handler)
+        async with TestClient(TestServer(app)) as c:
+            for origin in ({"Origin": "https://evil.example"}, {}):  # foreign page, and no Origin at all
+                r = await c.get("/ws", headers={"Upgrade": "websocket", "Connection": "Upgrade", **origin})
+                assert r.status == 403
+            ws = await c.ws_connect("/ws", headers={"Origin": "http://127.0.0.1:8787"})
+            assert (await ws.receive_json())["t"] == "init"
+            await ws.send_str("not json")  # ignored, connection stays usable
+            await ws.send_json({"cmd": "kill", "on": True})
+            await asyncio.sleep(0.05)
+            assert app["engine"].risk.kill is True
+            await ws.close()
+
+    asyncio.run(run())
