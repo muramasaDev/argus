@@ -1,0 +1,569 @@
+{
+  "config": {
+    "exchange": "upbit",
+    "markets": [
+      "KRW-BTC",
+      "KRW-ETH"
+    ],
+    "fee": 0.0005,
+    "slip": 0.0005,
+    "cash": 10000000.0,
+    "min_order": 5000.0,
+    "segments": {
+      "dev": [
+        "2018-01-01",
+        "2024-01-01"
+      ],
+      "val": [
+        "2024-01-01",
+        "2026-01-01"
+      ],
+      "final": [
+        "2026-01-01",
+        "2026-12-29"
+      ]
+    },
+    "bootstrap": {
+      "block_days": 7,
+      "n": 5000,
+      "seed": 20261229
+    },
+    "alpha": 0.05,
+    "id": "EXP-002",
+    "unit": 5,
+    "ema": [
+      20,
+      50,
+      100
+    ],
+    "roi": [
+      [
+        0,
+        0.05
+      ],
+      [
+        20,
+        0.04
+      ],
+      [
+        30,
+        0.03
+      ],
+      [
+        60,
+        0.01
+      ]
+    ],
+    "stop": -0.1,
+    "min_trades": 100
+  },
+  "segments_run": [
+    "dev",
+    "val"
+  ],
+  "markets": {
+    "KRW-BTC": {
+      "sha256": "4efeb2e30b083a9d8fcc2416e024479d95815b40296ab0dd695b03dbd430e3c3",
+      "rows": 970996,
+      "segments": {
+        "dev": {
+          "bars": 629173,
+          "missing_bars": 1835,
+          "ready_ratio": 0.9847800207574069,
+          "exit_signals": 68,
+          "runs": {
+            "B0": {
+              "bars": 629173,
+              "final_equity": 29705496.776453644,
+              "net_return": 1.9705496776453644,
+              "max_drawdown": 0.876519267111183,
+              "longest_underwater_days": 1085.795138888889,
+              "underwater_at_end": true,
+              "trades": 0,
+              "open_at_end": true,
+              "win_rate": null,
+              "avg_trade_return": null,
+              "avg_hold_hours": null,
+              "exposure": 0.9999984106120257,
+              "turnover_per_year": 0.1188489852144137,
+              "cost_paid": 9992.504946361125,
+              "liquidation_cost": 29705.496725900004,
+              "sharpe": 0.6080173225795952,
+              "ann_log": 0.18137501574782428
+            },
+            "S-002a": {
+              "bars": 629173,
+              "final_equity": 403159.093930184,
+              "net_return": -0.9596840906069816,
+              "max_drawdown": 0.9751323509588237,
+              "longest_underwater_days": 2184.5486111111113,
+              "underwater_at_end": true,
+              "trades": 1057,
+              "open_at_end": true,
+              "win_rate": 0.8826868495742668,
+              "avg_trade_return": -0.0022834473866369057,
+              "avg_hold_hours": 39.53878902554399,
+              "exposure": 0.806275857355608,
+              "turnover_per_year": 467.78260437742,
+              "cost_paid": 0.0,
+              "liquidation_cost": 0.0,
+              "sharpe": -0.863958815709137,
+              "signals": 6946,
+              "reasons": {
+                "roi": {
+                  "n": 933,
+                  "avg_ret": 0.010774645714392144
+                },
+                "stop": {
+                  "n": 123,
+                  "avg_ret": -0.1013497257383087
+                },
+                "signal": {
+                  "n": 1,
+                  "avg_ret": -0.0003320733911087448
+                }
+              },
+              "ambiguous_bars": 0,
+              "ann_log": -0.5349239281505538,
+              "ci_low": -0.9861248573459341,
+              "ci_high": -0.1159664593478203,
+              "p": 0.0168,
+              "ann_log_0x_cost": -0.242759181329941,
+              "ann_log_2x_cost": -0.7247419878482837,
+              "ann_log_roi_first": -0.5349239281505538,
+              "p_holm": 0.0308
+            },
+            "S-002b": {
+              "bars": 629173,
+              "final_equity": 408628.7887244067,
+              "net_return": -0.9591371211275593,
+              "max_drawdown": 0.9757402056007408,
+              "longest_underwater_days": 2184.5486111111113,
+              "underwater_at_end": true,
+              "trades": 1025,
+              "open_at_end": true,
+              "win_rate": 0.8829268292682927,
+              "avg_trade_return": -0.0023596228830117774,
+              "avg_hold_hours": 40.096991869918696,
+              "exposure": 0.7930616857366733,
+              "turnover_per_year": 457.5276719718308,
+              "cost_paid": 0.0,
+              "liquidation_cost": 0.0,
+              "sharpe": -0.8890078482119913,
+              "signals": 6070,
+              "reasons": {
+                "roi": {
+                  "n": 905,
+                  "avg_ret": 0.010766138684392901
+                },
+                "stop": {
+                  "n": 120,
+                  "avg_ret": -0.10134974137052206
+                },
+                "signal": {
+                  "n": 0,
+                  "avg_ret": null
+                }
+              },
+              "ambiguous_bars": 0,
+              "ann_log": -0.5326789734401728,
+              "ci_low": -0.9738979928556101,
+              "ci_high": -0.1235979441962722,
+              "p": 0.0154,
+              "ann_log_0x_cost": -0.2771514012933513,
+              "ann_log_2x_cost": -0.7408024561193512,
+              "ann_log_roi_first": -0.5326789734401728,
+              "p_holm": 0.0308
+            }
+          },
+          "ha_effect": {
+            "ann_log_diff": 0.002244954710381042,
+            "ci_low": -0.054804738888342114,
+            "ci_high": 0.06746282540222702,
+            "p": 0.9396
+          }
+        },
+        "val": {
+          "bars": 209994,
+          "missing_bars": 534,
+          "ready_ratio": 0.9948665199958094,
+          "exit_signals": 22,
+          "runs": {
+            "B0": {
+              "bars": 209994,
+              "final_equity": 22375568.404193006,
+              "net_return": 1.2375568404193005,
+              "max_drawdown": 0.3227462263777513,
+              "longest_underwater_days": 239.13888888888889,
+              "underwater_at_end": true,
+              "trades": 0,
+              "open_at_end": true,
+              "win_rate": null,
+              "avg_trade_return": null,
+              "avg_hold_hours": null,
+              "exposure": 0.9999952379591798,
+              "turnover_per_year": 0.23906351936135029,
+              "cost_paid": 9992.504436993815,
+              "liquidation_cost": 22375.56784389,
+              "sharpe": 1.1733049516440992,
+              "ann_log": 0.4021414085499305
+            },
+            "S-002a": {
+              "bars": 209994,
+              "final_equity": 6488921.347283288,
+              "net_return": -0.35110786527167126,
+              "max_drawdown": 0.44527048264096636,
+              "longest_underwater_days": 657.7048611111111,
+              "underwater_at_end": true,
+              "trades": 220,
+              "open_at_end": true,
+              "win_rate": 0.9,
+              "avg_trade_return": -0.0009903145348707483,
+              "avg_hold_hours": 65.96098484848484,
+              "exposure": 0.8659247407068773,
+              "turnover_per_year": 226.19384034560073,
+              "cost_paid": 0.0,
+              "liquidation_cost": 0.0,
+              "sharpe": -0.4560650855413487,
+              "signals": 2281,
+              "reasons": {
+                "roi": {
+                  "n": 198,
+                  "avg_ret": 0.010160661677896385
+                },
+                "stop": {
+                  "n": 22,
+                  "avg_ret": -0.10134910044977495
+                },
+                "signal": {
+                  "n": 0,
+                  "avg_ret": null
+                }
+              },
+              "ambiguous_bars": 0,
+              "ann_log": -0.21594856922154929,
+              "ci_low": -0.7151017743774303,
+              "ci_high": 0.27788232299784976,
+              "p": 0.3926,
+              "ann_log_0x_cost": -0.042576245728822217,
+              "ann_log_2x_cost": -0.3098681196878285,
+              "ann_log_roi_first": -0.21594856922154929,
+              "p_holm": 0.714
+            },
+            "S-002b": {
+              "bars": 209994,
+              "final_equity": 6317182.499798734,
+              "net_return": -0.36828175002012664,
+              "max_drawdown": 0.45620085655063825,
+              "longest_underwater_days": 657.7048611111111,
+              "underwater_at_end": true,
+              "trades": 217,
+              "open_at_end": true,
+              "win_rate": 0.8986175115207373,
+              "avg_trade_return": -0.0011281387543041247,
+              "avg_hold_hours": 66.01036866359448,
+              "exposure": 0.8552291970246769,
+              "turnover_per_year": 223.0202513266752,
+              "cost_paid": 0.0,
+              "liquidation_cost": 0.0,
+              "sharpe": -0.5002333188066905,
+              "signals": 2010,
+              "reasons": {
+                "roi": {
+                  "n": 195,
+                  "avg_ret": 0.010178841539543864
+                },
+                "stop": {
+                  "n": 22,
+                  "avg_ret": -0.10134910044977494
+                },
+                "signal": {
+                  "n": 0,
+                  "avg_ret": null
+                }
+              },
+              "ambiguous_bars": 0,
+              "ann_log": -0.22934172886344859,
+              "ci_low": -0.718378790337594,
+              "ci_high": 0.25895200496862836,
+              "p": 0.357,
+              "ann_log_0x_cost": -0.07584280409632567,
+              "ann_log_2x_cost": -0.3140454521279255,
+              "ann_log_roi_first": -0.22934172886344859,
+              "p_holm": 0.714
+            }
+          },
+          "ha_effect": {
+            "ann_log_diff": -0.013393159641899256,
+            "ci_low": -0.05755753010063684,
+            "ci_high": 0.033009896982314144,
+            "p": 0.552
+          }
+        }
+      }
+    },
+    "KRW-ETH": {
+      "sha256": "d9b2f1c0ec7327aad9f58ce0778d0ac77dc1d979f0c58181ab5a1d02f0381764",
+      "rows": 967779,
+      "segments": {
+        "dev": {
+          "bars": 627939,
+          "missing_bars": 3069,
+          "ready_ratio": 0.9222249294915589,
+          "exit_signals": 64,
+          "runs": {
+            "B0": {
+              "bars": 627939,
+              "final_equity": 30334190.23297948,
+              "net_return": 2.033419023297948,
+              "max_drawdown": 0.9614743854138943,
+              "longest_underwater_days": 1177.451388888889,
+              "underwater_at_end": true,
+              "trades": 0,
+              "open_at_end": true,
+              "win_rate": null,
+              "avg_trade_return": null,
+              "avg_hold_hours": null,
+              "exposure": 0.9999984074886255,
+              "turnover_per_year": 0.1078650229377219,
+              "cost_paid": 9992.504990522164,
+              "liquidation_cost": 30334.190226620005,
+              "sharpe": 0.6437857255062018,
+              "ann_log": 0.18486398287152797
+            },
+            "S-002a": {
+              "bars": 627939,
+              "final_equity": 90142.48162846535,
+              "net_return": -0.9909857518371534,
+              "max_drawdown": 0.9935921499121407,
+              "longest_underwater_days": 2181.4930555555557,
+              "underwater_at_end": true,
+              "trades": 1439,
+              "open_at_end": true,
+              "win_rate": 0.8783877692842251,
+              "avg_trade_return": -0.0025221461365975465,
+              "avg_hold_hours": 26.258512856150105,
+              "exposure": 0.7191908768208377,
+              "turnover_per_year": 681.1140639863107,
+              "cost_paid": 0.0,
+              "liquidation_cost": 0.0,
+              "sharpe": -1.1025583765441793,
+              "signals": 6192,
+              "reasons": {
+                "roi": {
+                  "n": 1263,
+                  "avg_ret": 0.011168137255945986
+                },
+                "stop": {
+                  "n": 175,
+                  "avg_ret": -0.10135156250248963
+                },
+                "signal": {
+                  "n": 1,
+                  "avg_ret": 0.001797793112032986
+                }
+              },
+              "ambiguous_bars": 0,
+              "ann_log": -0.7844666001177986,
+              "ci_low": -1.2786158107597045,
+              "ci_high": -0.3173165783639099,
+              "p": 0.0016,
+              "ann_log_0x_cost": -0.5059478941915629,
+              "ann_log_2x_cost": -1.1098807881042965,
+              "ann_log_roi_first": -0.7844666001177986,
+              "p_holm": 0.0048000000000000004
+            },
+            "S-002b": {
+              "bars": 627939,
+              "final_equity": 80762.84340247451,
+              "net_return": -0.9919237156597526,
+              "max_drawdown": 0.9942589088648055,
+              "longest_underwater_days": 2181.4930555555557,
+              "underwater_at_end": true,
+              "trades": 1374,
+              "open_at_end": true,
+              "win_rate": 0.8770014556040757,
+              "avg_trade_return": -0.0027503868928758224,
+              "avg_hold_hours": 27.00115235322659,
+              "exposure": 0.7061227284815882,
+              "turnover_per_year": 646.9213352066272,
+              "cost_paid": 0.0,
+              "liquidation_cost": 0.0,
+              "sharpe": -1.1420698556568232,
+              "signals": 5394,
+              "reasons": {
+                "roi": {
+                  "n": 1204,
+                  "avg_ret": 0.011086046055908324
+                },
+                "stop": {
+                  "n": 169,
+                  "avg_ret": -0.10135164991264517
+                },
+                "signal": {
+                  "n": 1,
+                  "avg_ret": 0.001797793112032986
+                }
+              },
+              "ambiguous_bars": 0,
+              "ann_log": -0.8027706665679488,
+              "ci_low": -1.2872983464813679,
+              "ci_high": -0.33759460470733366,
+              "p": 0.0012,
+              "ann_log_0x_cost": -0.4735476532476953,
+              "ann_log_2x_cost": -1.121244643484396,
+              "ann_log_roi_first": -0.8027706665679488,
+              "p_holm": 0.0048
+            }
+          },
+          "ha_effect": {
+            "ann_log_diff": -0.01830406645015035,
+            "ci_low": -0.10741778300301338,
+            "ci_high": 0.08069740290055025,
+            "p": 0.7052
+          }
+        },
+        "val": {
+          "bars": 209992,
+          "missing_bars": 536,
+          "ready_ratio": 0.9943950245723646,
+          "exit_signals": 22,
+          "runs": {
+            "B0": {
+              "bars": 209992,
+              "final_equity": 14010573.435364837,
+              "net_return": 0.4010573435364837,
+              "max_drawdown": 0.6406117246661173,
+              "longest_underwater_days": 278.3645833333333,
+              "underwater_at_end": true,
+              "trades": 0,
+              "open_at_end": true,
+              "win_rate": null,
+              "avg_trade_return": null,
+              "avg_hold_hours": null,
+              "exposure": 0.9999952379138253,
+              "turnover_per_year": 0.3551418444905655,
+              "cost_paid": 9992.504995163323,
+              "liquidation_cost": 14010.57343365,
+              "sharpe": 0.5773681228950281,
+              "ann_log": 0.16838293691764597
+            },
+            "S-002a": {
+              "bars": 209992,
+              "final_equity": 2749033.011069331,
+              "net_return": -0.7250966988930669,
+              "max_drawdown": 0.8061366113063728,
+              "longest_underwater_days": 657.9826388888889,
+              "underwater_at_end": true,
+              "trades": 403,
+              "open_at_end": true,
+              "win_rate": 0.8808933002481389,
+              "avg_trade_return": -0.0024516769643980548,
+              "avg_hold_hours": 32.76840363937138,
+              "exposure": 0.7637719532172654,
+              "turnover_per_year": 402.5193768302483,
+              "cost_paid": 0.0,
+              "liquidation_cost": 0.0,
+              "sharpe": -1.0773968453519638,
+              "signals": 2189,
+              "reasons": {
+                "roi": {
+                  "n": 355,
+                  "avg_ret": 0.010636755078268053
+                },
+                "stop": {
+                  "n": 47,
+                  "avg_ret": -0.10134910044977491
+                },
+                "signal": {
+                  "n": 1,
+                  "avg_ret": -0.0006661482981541456
+                }
+              },
+              "ambiguous_bars": 0,
+              "ann_log": -0.6447846710728671,
+              "ci_low": -1.3123563385883945,
+              "ci_high": -0.001624404575117564,
+              "p": 0.0526,
+              "ann_log_0x_cost": -0.2562206184307121,
+              "ann_log_2x_cost": -0.9808709355358745,
+              "ann_log_roi_first": -0.6447846710728671,
+              "p_holm": 0.2104
+            },
+            "S-002b": {
+              "bars": 209992,
+              "final_equity": 2866817.0847257674,
+              "net_return": -0.7133182915274232,
+              "max_drawdown": 0.798697699592837,
+              "longest_underwater_days": 657.9826388888889,
+              "underwater_at_end": true,
+              "trades": 396,
+              "open_at_end": true,
+              "win_rate": 0.8813131313131313,
+              "avg_trade_return": -0.002416142210036961,
+              "avg_hold_hours": 32.55513468013468,
+              "exposure": 0.7455236389957712,
+              "turnover_per_year": 395.7417897612374,
+              "cost_paid": 0.0,
+              "liquidation_cost": 0.0,
+              "sharpe": -1.0689829052629798,
+              "signals": 1888,
+              "reasons": {
+                "roi": {
+                  "n": 349,
+                  "avg_ret": 0.01061871763270248
+                },
+                "stop": {
+                  "n": 46,
+                  "avg_ret": -0.10134910044977496
+                },
+                "signal": {
+                  "n": 1,
+                  "avg_ret": -0.0006661482981540345
+                }
+              },
+              "ambiguous_bars": 0,
+              "ann_log": -0.6238367832456994,
+              "ci_low": -1.2760546419562218,
+              "ci_high": 0.0013833205664243256,
+              "p": 0.055,
+              "ann_log_0x_cost": -0.26587213994870157,
+              "ann_log_2x_cost": -0.8786400163158375,
+              "ann_log_roi_first": -0.6238367832456994,
+              "p_holm": 0.2104
+            }
+          },
+          "ha_effect": {
+            "ann_log_diff": 0.02094788782716775,
+            "ci_low": -0.08797054087102549,
+            "ci_high": 0.16429447416574008,
+            "p": 0.7454
+          }
+        }
+      }
+    }
+  },
+  "generated_at": "2026-12-29T14:19:23+00:00",
+  "verdicts": [
+    {
+      "market": "KRW-BTC",
+      "variant": "S-002a",
+      "verdict": "기각"
+    },
+    {
+      "market": "KRW-BTC",
+      "variant": "S-002b",
+      "verdict": "기각"
+    },
+    {
+      "market": "KRW-ETH",
+      "variant": "S-002a",
+      "verdict": "기각"
+    },
+    {
+      "market": "KRW-ETH",
+      "variant": "S-002b",
+      "verdict": "기각"
+    }
+  ]
+}

@@ -15,6 +15,8 @@ uv run argus fetch            # 업비트 KRW-BTC, KRW-ETH 15분·5분 봉 수�
 uv run argus validate         # 결측, 중복, 봉 경계, OHLC 검사
 uv run argus stream           # 체결과 호가 기록, Ctrl+C로 종료
 uv run argus exp001           # 데이터 검증 → EXP-001 실행 → 보고서 생성
+uv run argus exp002           # Strategy001 규칙 재구현 (5분 봉)
+uv run argus exp003           # 돌파 규칙을 1시간·4시간 봉에
 uv run argus live             # 모의투자 터미널, http://127.0.0.1:8787
 ```
 
