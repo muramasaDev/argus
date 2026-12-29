@@ -164,7 +164,7 @@ class Engine:
                 self._reject(m.code, why)
             return
         equity = b.equity(self.bids())
-        self.risk.roll_day(datetime.fromtimestamp(t / 1000, UTC).date(), equity)
+        self._roll_day(datetime.fromtimestamp(t / 1000, UTC).date(), equity)
         backlog_ms = (time.monotonic() - m.book_seen) * 1000  # how long this update waited inside the engine
         ok, block = self.risk.check_entry(t, equity, feats["spread"], backlog_ms)
         if not ok:
@@ -244,10 +244,24 @@ class Engine:
             "recording": self._writer is not None,
         }
 
+    def _roll_day(self, day, equity: float) -> None:
+        """Start a new risk day. Profit already realised today is taken back out, so that a
+        restart in the middle of a losing day does not hand the strategy a fresh loss allowance."""
+        if self.risk._day == day:
+            return
+        today = sum(t["pnl"] for t in self.broker.closed if datetime.fromtimestamp(t["exit_ts"] / 1000, UTC).date() == day)
+        self.risk.roll_day(day, equity - today)
+
+    def restore_risk(self, now: int) -> None:
+        """Re-count the entries of the last hour from the ledger after a restart."""
+        for f in self.broker.fills:
+            if f["side"] == "buy" and f["ts"] > now - 3_600_000:
+                self.risk.note_entry(f["ts"])
+
     def account(self) -> dict:
         bids = self.bids()
         acct = self.broker.summary(bids)
-        self.risk.roll_day(datetime.now(UTC).date(), acct["equity"])
+        self._roll_day(datetime.now(UTC).date(), acct["equity"])
         acct["risk"] = self.risk.state(acct["equity"])
         return acct
 
@@ -370,12 +384,19 @@ async def _stop(app: web.Application) -> None:
         e._writer.close()
 
 
+async def research_handler(request: web.Request) -> web.Response:
+    from argus.live import research
+
+    return web.json_response(research.summary(Path("docs/experiments")), dumps=lambda o: json.dumps(o, ensure_ascii=False))
+
+
 def make_app(engine: Engine, port: int) -> web.Application:
     app = web.Application()
     app["engine"] = engine
     app["allowed_origins"] = {f"http://127.0.0.1:{port}", f"http://localhost:{port}"}
     app.router.add_get("/", index)
     app.router.add_get("/ws", ws_handler)
+    app.router.add_get("/api/research", research_handler)
     app.router.add_static("/static", STATIC)
     app.on_startup.append(_start)
     app.on_cleanup.append(_stop)
@@ -388,6 +409,7 @@ def serve(markets: list[str], data: Path, seed: float, fee: float, port: int, re
         ledger.rename(ledger.with_name(f"ledger.{datetime.now():%Y%m%d-%H%M%S}.jsonl"))
     broker = PaperBroker.restore(ledger) if ledger.exists() else PaperBroker(seed, fee, ledger)
     engine = Engine(markets, broker, Path(data) / "raw" / "upbit" / "stream" if record else None)
+    engine.restore_risk(now_ms())
     if broker.fills:
         engine.log("INFO", "", f"원장 복구: 체결 {len(broker.fills)}건, 현금 {broker.cash:,.0f}원")
     print(f"ARGUS terminal (PAPER): http://127.0.0.1:{port}")

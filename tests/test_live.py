@@ -206,3 +206,55 @@ def test_websocket_rejects_foreign_origins():
             await ws.close()
 
     asyncio.run(run())
+
+
+def test_research_summary_reads_result_files(tmp_path):
+    import json
+
+    from argus.live import research
+
+    d = tmp_path / "EXP-003"
+    d.mkdir()
+    run = {"ann_log": -0.04, "trades": 226}
+    (d / "results.json").write_text(json.dumps({
+        "config": {"id": "EXP-003"}, "segments_run": ["dev", "val"], "generated_at": "2026-12-29T00:00:00+00:00",
+        "verdicts": [{"market": "KRW-BTC", "unit": 60, "variant": "B1", "verdict": "기각"}],
+        "markets": {"KRW-BTC": {"units": {"60": {"val": {"runs": {"B1": run}}}}}},
+    }), encoding="utf-8")
+    (tmp_path / "EXP-009").mkdir()
+    (tmp_path / "EXP-009" / "results.json").write_text("{broken", encoding="utf-8")
+    (s,) = research.summary(tmp_path)
+    assert s["id"] == "EXP-003" and s["counts"] == {"기각": 1} and s["final_run"] is False
+    assert s["rows"] == [{"market": "KRW-BTC", "rule": "1시간 봉, B1", "kind": "전략 수익", "val": -0.04, "trades": 226, "verdict": "기각"}]
+
+
+def test_research_summary_parses_the_committed_results():
+    from pathlib import Path
+
+    from argus.live import research
+
+    out = research.summary(Path(__file__).resolve().parents[1] / "docs" / "experiments")
+    assert [x["id"] for x in out] == ["EXP-001", "EXP-002", "EXP-003"]
+    assert [len(x["rows"]) for x in out] == [8, 4, 16]
+    assert all(r["val"] is not None for x in out for r in x["rows"])
+
+
+def test_restart_keeps_the_daily_loss_and_hourly_entry_counts(tmp_path):
+    from datetime import datetime, timezone
+
+    ledger = tmp_path / "ledger.jsonl"
+    t0 = int(datetime(2026, 12, 29, 12, 0, tzinfo=timezone.utc).timestamp() * 1000)
+    b = PaperBroker(10_000_000, 0.0005, ledger)
+    b.buy("KRW-X", 1_000_000, [(100.0, 1e9)], t0, "in")
+    b.sell("KRW-X", [(70.0, 1e9)], t0 + 1000, "out")  # about -30% on a tenth of the account: a -3% day
+    again = PaperBroker.restore(ledger)
+    e = Engine(["KRW-X"], again, None)
+    e.restore_risk(t0 + 2000)
+    equity = again.equity({})
+    e._roll_day(datetime(2026, 12, 29, tzinfo=timezone.utc).date(), equity)
+    assert abs(e.risk.day_pnl(equity) - (equity / 10_000_000 - 1)) < 1e-9
+    ok, why = e.risk.check_entry(t0 + 2000, equity, 0.0001, 0)
+    assert not ok and "일 손실 한도" in why
+    assert e.risk.state(equity)["entries_hour"] == 1
+    e._roll_day(datetime(2026, 12, 30, tzinfo=timezone.utc).date(), equity)  # next day starts clean
+    assert e.risk.day_pnl(equity) == 0.0

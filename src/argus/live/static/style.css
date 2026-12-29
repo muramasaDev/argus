@@ -204,3 +204,21 @@ a:hover { color: var(--text); }
 @media (prefers-reduced-motion: reduce) {
   * { animation: none !important; transition: none !important; }
 }
+
+/* lower-right panel: trade blotter or research verdicts */
+.seg { gap: 2px; padding-left: 4px; }
+.segb { font: 600 12px var(--sans); color: var(--muted); background: none; border: 0; border-bottom: 2px solid transparent; height: 100%; padding: 0 8px; cursor: pointer; }
+.segb:hover { color: var(--text); }
+.segb[aria-selected="true"] { color: var(--text); border-bottom-color: var(--amber); }
+.segb:focus-visible { outline: 1px solid var(--amber); outline-offset: -2px; }
+.seg .sub { margin-left: 8px; }
+.exp { padding: 8px 12px 2px; display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.exp b { font: 600 12px var(--mono); }
+.exp span { color: var(--muted); }
+.exp small { color: var(--faint); font-size: 11px; margin-left: auto; }
+.vd { font: 600 11px var(--sans); }
+.tbl td.vd.rej { color: var(--muted); }
+.tbl td.vd.weak, .tbl td.vd.thin { color: var(--amber); }
+.tbl td.vd.pass { color: var(--up); }
+#research .tbl { margin-bottom: 6px; }
+.empty code { font: 11.5px var(--mono); color: var(--text); }

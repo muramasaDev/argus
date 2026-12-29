@@ -73,8 +73,8 @@
     <section class="panel strat" aria-label="전략과 위험 한도">
       <h2>전략 <span class="sub" id="s-name"></span><span class="tag warn" id="s-status"></span></h2>
       <dl class="kv sig">
-        <div><dt>호가 불균형</dt><dd><span class="num" id="f-imb">–</dd></div>
-        <div><dt>체결 흐름 (10초)</dt><dd><span class="num" id="f-flow">–</dd></div>
+        <div><dt>호가 불균형</dt><dd class="num" id="f-imb">–</dd></div>
+        <div><dt>체결 흐름 (10초)</dt><dd class="num" id="f-flow">–</dd></div>
         <div><dt>왕복 비용</dt><dd class="num" id="f-cost">–</dd></div>
         <div><dt>목표 / 손절</dt><dd class="num" id="f-tp">–</dd></div>
       </dl>
@@ -101,8 +101,15 @@
   </section>
 
   <section class="panel blotter" aria-label="거래 내역">
-    <h2>거래 내역 <span class="sub">수수료 차감 후 기준</span></h2>
-    <div class="scroll">
+    <h2 class="seg" role="tablist">
+      <button class="segb" id="tab-blotter" role="tab" aria-selected="true" aria-controls="view-blotter">거래 내역</button>
+      <button class="segb" id="tab-research" role="tab" aria-selected="false" aria-controls="view-research">전략 검증 <span class="num" id="research-n"></span></button>
+      <span class="sub" id="lower-sub">수수료 차감 후 기준</span></h2>
+    <div class="scroll" id="view-research" role="tabpanel" hidden>
+      <p class="empty" id="research-empty">실험 결과 파일이 없습니다. <code>uv run argus exp001</code>처럼 실험을 실행하면 판정이 여기에 표시됩니다.</p>
+      <div id="research"></div>
+    </div>
+    <div class="scroll" id="view-blotter" role="tabpanel">
       <table class="tbl">
         <thead><tr><th>청산 시각</th><th>종목</th><th>수량</th><th>진입가</th><th>청산가</th><th>보유</th><th>수수료</th><th>손익 (원)</th><th>순수익률</th><th class="l">청산 사유</th></tr></thead>
         <tbody id="blotter"></tbody>

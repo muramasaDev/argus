@@ -147,6 +147,51 @@
     while (host.children.length > 60) host.lastChild.remove();
   }
 
+  // ---------- research verdicts ----------
+  const VD = { "기각": "rej", "근거 부족": "weak", "데이터 부족": "thin", "모의투자 후보": "pass" };
+  function td(text, klass) { const e = document.createElement("td"); e.textContent = text; if (klass) e.className = klass; return e; }
+  function drawResearch(exps) {
+    const host = $("research");
+    host.textContent = "";
+    let passed = 0, total = 0;
+    for (const x of exps) {
+      const head = document.createElement("div");
+      head.className = "exp";
+      const id = document.createElement("b"); id.textContent = x.id;
+      const title = document.createElement("span"); title.textContent = x.title;
+      const sum = document.createElement("small");
+      sum.textContent = Object.entries(x.counts).map(([k, n]) => k + " " + n).join(" · ") + (x.final_run ? "" : " · 최종 구간 미실행");
+      head.append(id, title, sum);
+      const tbl = document.createElement("table");
+      tbl.className = "tbl";
+      tbl.innerHTML = "<thead><tr><th>종목</th><th class='l'>규칙</th><th class='l'>보는 것</th><th>검증 구간 연율</th><th>검증 거래 수</th><th class='l'>판정</th></tr></thead>";
+      const body = document.createElement("tbody");
+      for (const r of x.rows) {
+        const tr = document.createElement("tr");
+        tr.append(td(r.market.replace("KRW-", "")), td(r.rule, "l"), td(r.kind, "l"), td(pct(r.val, 1), cls(r.val)),
+          td(r.trades == null ? "–" : r.trades.toLocaleString("en-US")), td(r.verdict, "l vd " + (VD[r.verdict] || "")));
+        body.append(tr);
+        total++; if (r.verdict === "모의투자 후보") passed++;
+      }
+      tbl.append(body);
+      host.append(head, tbl);
+    }
+    $("research-empty").hidden = exps.length > 0;
+    $("research-n").textContent = total ? passed + "/" + total : "";
+    $("tab-research").title = total ? "사전 기준을 통과한 건수 / 판정한 건수" : "";
+  }
+  const SUBS = { blotter: "수수료 차감 후 기준", research: "과거 데이터 실험의 사전 기준 판정. 연율은 로그수익률" };
+  function showLower(which) {
+    for (const k of ["blotter", "research"]) {
+      $("view-" + k).hidden = k !== which;
+      $("tab-" + k).setAttribute("aria-selected", String(k === which));
+    }
+    $("lower-sub").textContent = SUBS[which];
+  }
+  $("tab-blotter").onclick = () => showLower("blotter");
+  $("tab-research").onclick = () => showLower("research");
+  fetch("/api/research").then((r) => r.json()).then(drawResearch).catch(() => drawResearch([]));
+
   // ---------- log and blotter ----------
   const KIND = { ENTRY: "진입", EXIT: "청산", REJECT: "거절", RISK: "위험", WARN: "경고", INFO: "안내" };
   function logRow(l) {
