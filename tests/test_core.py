@@ -148,3 +148,23 @@ def test_daily_log_returns_use_last_value_of_each_day():
     ts = [T0, T0 + timedelta(hours=12), T0 + timedelta(days=1), T0 + timedelta(days=1, hours=1)]
     days, r = stats.daily_log_returns(ts, [100, 110, 121, 132], 100)
     assert len(days) == 2 and r == pytest.approx(np.log([1.1, 1.2]))
+
+
+def test_resample_needs_every_source_bar():
+    from datetime import datetime, timedelta, timezone
+
+    from argus import indicators as ind
+
+    t0 = datetime(2024, 1, 1, 0, 15, tzinfo=timezone.utc)  # data starts mid-hour
+    ts = [t0 + timedelta(minutes=15 * i) for i in range(11)]  # 00:15 .. 02:45
+    o = [float(i) for i in range(11)]
+    c = [i + 0.5 for i in range(11)]
+    h = [i + 1.0 for i in range(11)]
+    l = [i - 1.0 for i in range(11)]
+    v = [1.0] * 11
+    o[5] = h[5] = l[5] = c[5] = v[5] = None  # 01:30 is missing
+    grid, (O, H, L, C, V) = ind.resample(ts, 15, 4, o, h, l, c, v)
+    assert [g.hour for g in grid] == [0, 1, 2]
+    assert C[0] is None  # 00:00 bar lacks its first 15 minutes
+    assert C[1] is None  # 01:00 bar has a hole
+    assert (O[2], H[2], L[2], C[2], V[2]) == (7.0, 11.0, 6.0, 10.5, 4.0)

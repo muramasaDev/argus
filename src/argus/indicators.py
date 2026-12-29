@@ -82,3 +82,34 @@ def prev_min_existing(x: Series, n: int) -> Series:
         if v is not None:
             last.append(v)
     return out
+
+
+def resample(ts: list[datetime], unit: int, factor: int, open_: Series, high: Series, low: Series,
+             close: Series, volume: Series) -> tuple[list[datetime], list[Series]]:
+    """Merge `factor` grid bars into one, on boundaries aligned to the UTC epoch.
+
+    A merged bar is None unless every one of its `factor` source bars exists, so
+    a partly observed period is never passed off as a complete bar.
+    """
+    big = unit * factor * 60
+    first = int(ts[0].timestamp()) // big
+    n = int(ts[-1].timestamp()) // big - first + 1
+    step = timedelta(seconds=big)
+    start = datetime.fromtimestamp(first * big, tz=ts[0].tzinfo)
+    grid = [start + step * i for i in range(n)]
+    o: Series = [None] * n
+    h: Series = [None] * n
+    l: Series = [None] * n
+    c: Series = [None] * n
+    v: Series = [None] * n
+    offset = int((ts[0] - start).total_seconds()) // (unit * 60)  # slots of the first bucket that precede the data
+    for b in range(n):
+        lo = b * factor - offset
+        if lo < 0 or lo + factor > len(ts):
+            continue
+        if None in close[lo : lo + factor]:
+            continue
+        o[b], c[b] = open_[lo], close[lo + factor - 1]
+        h[b], l[b] = max(high[lo : lo + factor]), min(low[lo : lo + factor])
+        v[b] = sum(volume[lo : lo + factor])
+    return grid, [o, h, l, c, v]

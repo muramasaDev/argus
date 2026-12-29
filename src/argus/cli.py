@@ -66,6 +66,16 @@ def cmd_stream(a: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_exp003(a: argparse.Namespace) -> int:
+    from argus.experiments import exp003
+
+    results = exp003.main(a.data, a.out, ["dev", "val"] + (["final"] if a.final else []))
+    for v in results["verdicts"]:
+        print(f"{v['market']} {v['unit']}m {v['variant']}: {v['verdict']}")
+    print(f"report: {a.out / 'report.md'}")
+    return 0
+
+
 def cmd_exp001(a: argparse.Namespace) -> int:
     from argus.experiments import exp001
 
@@ -107,6 +117,10 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--out", type=Path, default=Path("docs/experiments/EXP-001"))
     s.add_argument("--final", action="store_true", help="also run the held-out final segment (do this once, last)")
     s.set_defaults(fn=cmd_exp001)
+    s = sub.add_parser("exp003", help="EXP-001 breakout rules on 1h and 4h bars")
+    s.add_argument("--out", type=Path, default=Path("docs/experiments/EXP-003"))
+    s.add_argument("--final", action="store_true", help="also run the held-out final segment (do this once, last)")
+    s.set_defaults(fn=cmd_exp003)
     s = sub.add_parser("live", help="paper-trading terminal on live Upbit data (no real orders)")
     s.add_argument("--market", nargs="+", default=["KRW-BTC", "KRW-ETH"])
     s.add_argument("--seed", type=float, default=10_000_000, help="paper cash in KRW for a new ledger")
