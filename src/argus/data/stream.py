@@ -16,6 +16,8 @@ from pathlib import Path
 
 import websockets
 
+from argus import clock
+
 URL = "wss://api.upbit.com/websocket/v1"
 UTC = timezone.utc
 BOOK_KEYS = ("orderbook_units", "total_ask_size", "total_bid_size")
@@ -98,6 +100,8 @@ async def record(markets: list[str], root: Path, depth: int = 15, seconds: float
     deadline = time.monotonic() + seconds if seconds else None
     backoff, last_flush = 1.0, time.monotonic()
     _event(root, "start", f"markets={markets} depth={depth}")
+    # recv_ts stays the raw PC time. The measured NTP offset is logged beside the data so it can be applied later.
+    clock_task = asyncio.create_task(clock.keep_measuring(root.parent / "clock"))
     try:
         while deadline is None or time.monotonic() < deadline:
             try:
@@ -136,6 +140,7 @@ async def record(markets: list[str], root: Path, depth: int = 15, seconds: float
                 await asyncio.sleep(backoff)
                 backoff = min(backoff * 2, 60)
     finally:
+        clock_task.cancel()
         writer.close()
         _event(root, "stop", json.dumps(counts))
     return counts

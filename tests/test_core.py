@@ -426,3 +426,36 @@ def test_momentum_costs_and_small_universe():
     assert abs(r["final"] / 10_000_000 - 1 / 1.001) < 1e-9  # one purchase, then nothing left to rebalance
     small = _panel([0.001 * i for i in range(9)])
     assert exp009.simulate(small, 40, 80, 28, "W", 0.001)["final"] == 10_000_000
+
+
+def test_ntp_reply_parsing_and_rejections():
+    import struct
+    from argus import clock
+
+    def reply(t2, t3, mode=4, stratum=2, leap=0):
+        b = bytearray(48)
+        b[0], b[1] = (leap << 6) | (4 << 3) | mode, stratum
+        for off, t in ((32, t2), (40, t3)):
+            sec = int(t)
+            b[off:off + 8] = struct.pack("!II", sec + clock.NTP_EPOCH, int((t - sec) * 2**32))
+        return bytes(b)
+
+    off, delay = clock.parse(reply(1002.25, 1002.26), 1000.0, 1000.05)  # server 2.235 s ahead, 40 ms round trip
+    assert abs(off - 2.23) < 1e-6 and abs(delay - 0.04) < 1e-6
+    assert clock.parse(reply(1, 1, mode=3), 0, 0) is None       # not a server reply
+    assert clock.parse(reply(1, 1, stratum=0), 0, 0) is None    # kiss-of-death
+    assert clock.parse(reply(1, 1, leap=3), 0, 0) is None       # server not synchronised
+    assert clock.parse(b"short", 0, 0) is None
+
+
+def test_ntp_measure_needs_agreeing_servers(monkeypatch):
+    from argus import clock
+
+    monkeypatch.setattr(clock, "offset_ms", 0.0)
+    monkeypatch.setattr(clock, "query", lambda s, timeout=2.0: {"a": (2.0, 0.01), "b": (2.1, 0.02), "c": None, "d": (2.05, 0.9)}[s])
+    m = clock.measure(("a", "b", "c", "d"))
+    assert m["offset_ms"] == 2050.0 and set(m["servers"]) == {"a", "b"}  # c did not answer, d was too slow
+    monkeypatch.setattr(clock, "query", lambda s, timeout=2.0: {"a": (2.0, 0.01), "b": (5.0, 0.01)}[s])
+    assert clock.measure(("a", "b")) is None and clock.offset_ms == 2050.0  # disagreement: keep the last value
+    monkeypatch.setattr(clock, "query", lambda s, timeout=2.0: (1.0, 0.01) if s == "a" else None)
+    assert clock.measure(("a", "b")) is None

@@ -1,0 +1,12 @@
+{
+  "name": "ARGUS 터미널",
+  "short_name": "ARGUS",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#131619",
+  "theme_color": "#131619",
+  "icons": [
+    {"src": "/static/brand/web/app-dark.png", "sizes": "any", "type": "image/png", "purpose": "any"},
+    {"src": "/static/brand/svg/argus-app-dark.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any"}
+  ]
+}

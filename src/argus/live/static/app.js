@@ -263,8 +263,10 @@
     // A negative lag is impossible: it means this PC's clock runs behind the exchange.
     lag.className = "num" + (s.lag_ms < -100 ? " warn" : "");
     lag.parentElement.title = s.lag_ms < -100
-      ? "음수 지연은 이 PC 시계가 거래소보다 늦다는 뜻입니다. Windows 시간 동기화를 실행하세요."
-      : "거래소 시각과 이 PC 수신 시각의 차이입니다. PC 시계 오차가 포함됩니다.";
+      ? "음수 지연은 이 PC 시계가 거래소보다 늦다는 뜻입니다. NTP 보정이 아직 적용되지 않았습니다."
+      : s.clock_offset_ms == null
+        ? "거래소 시각과 이 PC 수신 시각의 차이입니다. NTP 측정 전이라 PC 시계 오차가 포함됩니다."
+        : "거래소 시각과 수신 시각의 차이입니다. PC 시계를 NTP 기준으로 " + s.clock_offset_ms + " ms 보정했습니다.";
     $("st-rate").textContent = s.msgs_per_s + " /초";
     $("st-rec").textContent = s.recording ? "저장 중" : "꺼짐";
     const auto = $("btn-auto");

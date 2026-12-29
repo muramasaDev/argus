@@ -1,3 +1,10 @@
+<p>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="src/argus/live/static/brand/svg/argus-original-dark.svg">
+    <img src="src/argus/live/static/brand/svg/argus-original-light.svg" width="252" height="60" alt="ARGUS">
+  </picture>
+</p>
+
 # argus
 Argus(아르고스)는 업비트 기반의 24시간 가상자산 자동매매 시스템입니다. 실시간 시장 분석, 다중 전략, AI 기반 지속 학습과 동적 리스크 관리를 통해 변화하는 시장 환경에 스스로 적응하며 장기적인 자산 성장을 추구합니다.
 

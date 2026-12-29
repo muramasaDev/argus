@@ -17,6 +17,7 @@ from pathlib import Path
 import websockets
 from aiohttp import WSMsgType, web
 
+from argus import clock
 from argus.data import upbit
 from argus.data.stream import BookDedup, HourlyWriter
 from argus.live.paper import PaperBroker
@@ -28,7 +29,7 @@ UTC = timezone.utc
 
 
 def now_ms() -> int:
-    return int(time.time() * 1000)
+    return clock.now_ms()  # PC time corrected by the measured NTP offset
 
 
 class Market:
@@ -242,6 +243,7 @@ class Engine:
             "lag_ms": lag[len(lag) // 2] if lag else None,
             "uptime_s": (t - self.started) // 1000, "auto": self.auto, "now": t,
             "recording": self._writer is not None,
+            "clock_offset_ms": round(clock.offset_ms) if clock.measured_at else None,
         }
 
     def _roll_day(self, day, equity: float) -> None:
@@ -373,7 +375,8 @@ async def index(_: web.Request) -> web.FileResponse:
 
 async def _start(app: web.Application) -> None:
     e: Engine = app["engine"]
-    app["tasks"] = [asyncio.create_task(e.feed()), asyncio.create_task(e.broadcast()), asyncio.create_task(e.seed_candles())]
+    app["tasks"] = [asyncio.create_task(e.feed()), asyncio.create_task(e.broadcast()), asyncio.create_task(e.seed_candles()),
+                        asyncio.create_task(clock.keep_measuring())]
 
 
 async def _stop(app: web.Application) -> None:
