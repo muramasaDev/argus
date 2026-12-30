@@ -87,7 +87,7 @@ def load_grid(data: Path, market: str) -> dict | None:
     if not path.exists():
         return None
     t = pq.read_table(path, columns=["ts", "open", "high", "low", "close", "value"])
-    sec = t.column("ts").cast("timestamp[s, tz=UTC]").cast("int64").to_numpy()
+    sec = t.column("ts").cast("int64").to_numpy() // 1000        # stored as milliseconds since the epoch, UTC
     i = (sec - T0) // BAR
     keep = (sec >= T0) & (sec < T1) & ((sec - T0) % BAR == 0)
     g = {k: np.full(SLOTS, np.nan) for k in ("open", "high", "low", "close", "value")}

@@ -547,3 +547,23 @@ def test_exp013_signal_needs_a_full_lookback_and_trades_exit_by_time_or_stop():
     assert [t["market"] for t in took] == ["F", "E", "D", "C", "B", "A"]   # five slots by value multiple; F is not doubled; A re-enters later; Z is not in the pool
     b = x.day_boot(np.array([0.01, 0.03, -0.02, 0.02]), np.array([1, 1, 2, 3]), cfg)
     assert b["mean"] == pytest.approx(0.01) and b["days"] == 3
+
+
+def test_exp013_load_grid_places_bars_by_time_and_leaves_gaps_empty(tmp_path):
+    from datetime import datetime, timedelta, timezone
+
+    from argus.data import store
+    from argus.experiments import exp013 as x
+
+    t0 = datetime(2018, 1, 1, tzinfo=timezone.utc)
+    bar = lambda ts, c: {"market": "KRW-AAA", "unit": 15, "ts": ts, "open": c, "high": c + 1, "low": c - 1, "close": c,
+                         "volume": 1.0, "value": c * 2.0, "last_trade_ts": ts}
+    rows = [bar(t0 - timedelta(minutes=15), 9.0),              # before the grid: ignored
+            bar(t0, 10.0), bar(t0 + timedelta(minutes=45), 13.0),   # slots 0 and 3; 1 and 2 had no trades
+            bar(datetime(2026, 1, 1, tzinfo=timezone.utc), 99.0)]   # 2026 is never read
+    store.write_candles(store.candle_path(tmp_path, "upbit", "KRW-AAA", 15), rows)
+    g = x.load_grid(tmp_path, "KRW-AAA")
+    assert g["close"][0] == 10.0 and g["close"][3] == 13.0 and g["value"][3] == 26.0
+    assert np.isnan(g["close"][1]) and np.isnan(g["close"][2])
+    assert int(np.isfinite(g["close"]).sum()) == 2
+    assert x.load_grid(tmp_path, "KRW-NONE") is None
