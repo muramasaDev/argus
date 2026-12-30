@@ -1,0 +1,163 @@
+"""Derivatives context from Bybit USDT perpetuals: funding, open interest, account long/short ratio, liquidations.
+
+Upbit lists spot only, so none of this is Upbit data. It describes leveraged positioning on another venue
+in another currency and is shown as context, not as a signal: no rule built on it has been tested here.
+
+Liquidations are the venue's own prints received over its public stream from the moment this process
+started. Nothing earlier is available without a paid source, and nothing is estimated.
+"""
+from __future__ import annotations
+
+import asyncio
+import json
+import re
+import time
+from collections import deque
+from urllib.parse import urlencode
+from urllib.request import Request, urlopen
+
+import aiohttp
+from aiohttp import web
+
+REST = "https://api.bybit.com/v5/market"
+STREAM = "wss://stream.bybit.com/v5/public/linear"
+SYMBOL_RE = re.compile(r"^[A-Z0-9]{2,15}USDT$")
+SYMBOLS = ("BTCUSDT", "ETHUSDT", "XRPUSDT", "SOLUSDT", "DOGEUSDT")
+KEEP = 5000
+TTL_S = {"summary": 5.0, "oi": 60.0, "funding": 300.0, "ratio": 60.0}
+
+
+def _get(path: str, params: dict) -> dict:
+    req = Request(f"{REST}/{path}?{urlencode(params)}", headers={"accept": "application/json", "user-agent": "argus-research"})
+    with urlopen(req, timeout=10) as r:
+        body = json.loads(r.read())
+    if body.get("retCode") != 0:
+        raise RuntimeError(f"Bybit {path}: {body.get('retMsg')}")
+    return body["result"]
+
+
+def parse_summary(result: dict) -> dict:
+    t = result["list"][0]
+    f = lambda k: float(t[k]) if t.get(k) not in (None, "") else None
+    return {"symbol": t["symbol"], "last": f("lastPrice"), "mark": f("markPrice"), "index": f("indexPrice"),
+            "change_24h": f("price24hPcnt"), "funding_rate": f("fundingRate"),
+            "next_funding_ms": int(t["nextFundingTime"]) if t.get("nextFundingTime") else None,
+            "open_interest": f("openInterest"), "open_interest_usd": f("openInterestValue"), "turnover_24h_usd": f("turnover24h")}
+
+
+def parse_series(kind: str, result: dict) -> list[list[float]]:
+    """[[time in UTC seconds, value], ...] oldest first. ratio is the share of accounts that are net long."""
+    key, ts = {"oi": ("openInterest", "timestamp"), "funding": ("fundingRate", "fundingRateTimestamp"), "ratio": ("buyRatio", "timestamp")}[kind]
+    return sorted([int(r[ts]) // 1000, float(r[key])] for r in result["list"])
+
+
+def parse_liquidations(msg: dict) -> list[dict]:
+    """Rows from one allLiquidation push. side is the side of the position that was closed out:
+    the stream's S is "Buy" when a long was liquidated."""
+    if not str(msg.get("topic", "")).startswith("allLiquidation."):
+        return []
+    return [{"ts": int(d["T"]), "symbol": d["s"], "side": "long" if d["S"] == "Buy" else "short",
+             "qty": float(d["v"]), "price": float(d["p"]), "usd": float(d["v"]) * float(d["p"])} for d in msg.get("data", [])]
+
+
+def price_buckets(rows: list[dict], bins: int = 24) -> dict:
+    """Liquidated notional by price range, longs and shorts apart. Real prints only."""
+    if not rows:
+        return {"edges": [], "long_usd": [], "short_usd": []}
+    lo, hi = min(r["price"] for r in rows), max(r["price"] for r in rows)
+    if hi == lo:
+        hi = lo * 1.0001 if lo else 1.0
+    width = (hi - lo) / bins
+    long_usd, short_usd = [0.0] * bins, [0.0] * bins
+    for r in rows:
+        i = min(int((r["price"] - lo) / width), bins - 1)
+        (long_usd if r["side"] == "long" else short_usd)[i] += r["usd"]
+    return {"edges": [lo + width * i for i in range(bins + 1)], "long_usd": long_usd, "short_usd": short_usd}
+
+
+class Derivs:
+    def __init__(self, symbols=SYMBOLS, get=_get, clock=time.monotonic):
+        self.symbols, self._get, self._clock = tuple(symbols), get, clock
+        self._cache: dict[tuple, tuple[float, object]] = {}
+        self.liquidations: deque[dict] = deque(maxlen=KEEP)
+        self.stream_since_ms: int | None = None      # start of the current uninterrupted collection
+        self.stream_state = "연결 전"
+
+    def _cached(self, key: tuple, ttl: float, make):
+        hit = self._cache.get(key)
+        if hit and self._clock() - hit[0] < ttl:
+            return hit[1]
+        value = make()
+        self._cache[key] = (self._clock(), value)
+        return value
+
+    def summary(self, symbol: str) -> dict:
+        return self._cached(("summary", symbol), TTL_S["summary"],
+                            lambda: parse_summary(self._get("tickers", {"category": "linear", "symbol": symbol})))
+
+    def series(self, symbol: str, kind: str) -> list[list[float]]:
+        path, params = {
+            "oi": ("open-interest", {"intervalTime": "1h", "limit": 200}),
+            "funding": ("funding/history", {"limit": 200}),
+            "ratio": ("account-ratio", {"period": "1h", "limit": 200}),
+        }[kind]
+        return self._cached((kind, symbol), TTL_S[kind],
+                            lambda: parse_series(kind, self._get(path, {"category": "linear", "symbol": symbol, **params})))
+
+    async def keep_streaming(self) -> None:
+        """Collect liquidation prints until cancelled; reconnect with a growing pause after a drop."""
+        pause = 1.0
+        while True:
+            try:
+                async with aiohttp.ClientSession() as session, session.ws_connect(STREAM, heartbeat=20) as ws:
+                    await ws.send_json({"op": "subscribe", "args": [f"allLiquidation.{s}" for s in self.symbols]})
+                    self.stream_since_ms, self.stream_state, pause = int(time.time() * 1000), "수신 중", 1.0
+                    async for m in ws:
+                        if m.type != aiohttp.WSMsgType.TEXT:
+                            break
+                        self.liquidations.extend(parse_liquidations(json.loads(m.data)))
+                self.stream_state = "끊김, 재연결 대기"
+            except asyncio.CancelledError:
+                raise
+            except Exception as e:
+                self.stream_state = f"오류: {type(e).__name__}"
+            self.stream_since_ms = None          # a gap: totals before and after it must not be read as one period
+            await asyncio.sleep(pause)
+            pause = min(pause * 2, 60.0)
+
+
+def _symbol(request: web.Request) -> str:
+    s = request.query.get("symbol", "")
+    if not SYMBOL_RE.match(s):
+        raise web.HTTPBadRequest(text="symbol은 BTCUSDT 형식이어야 합니다")
+    return s
+
+
+def _json(o) -> web.Response:
+    return web.json_response(o, dumps=lambda x: json.dumps(x, ensure_ascii=False))
+
+
+async def summary_handler(request: web.Request) -> web.Response:
+    d: Derivs = request.app["derivs"]
+    symbol = _symbol(request)
+    try:
+        body = {"summary": await asyncio.to_thread(d.summary, symbol)}
+        for kind in ("oi", "funding", "ratio"):
+            body[kind] = await asyncio.to_thread(d.series, symbol, kind)
+    except Exception as e:
+        raise web.HTTPBadGateway(text=f"바이비트 조회 실패: {type(e).__name__}") from None
+    return _json({"venue": "Bybit USDT 무기한", "symbols": list(d.symbols), **body})
+
+
+async def liquidations_handler(request: web.Request) -> web.Response:
+    d: Derivs = request.app["derivs"]
+    symbol = _symbol(request)
+    rows = [r for r in d.liquidations if r["symbol"] == symbol]
+    return _json({"symbol": symbol, "state": d.stream_state, "since_ms": d.stream_since_ms, "tracked": symbol in d.symbols,
+                  "count": len(rows), "long_usd": sum(r["usd"] for r in rows if r["side"] == "long"),
+                  "short_usd": sum(r["usd"] for r in rows if r["side"] == "short"),
+                  "buckets": price_buckets(rows), "recent": rows[-200:]})
+
+
+def routes() -> list[tuple[str, str, object]]:
+    return [("GET", "/api/derivs/summary", summary_handler), ("GET", "/api/derivs/liquidations", liquidations_handler)]
