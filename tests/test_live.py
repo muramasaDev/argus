@@ -263,3 +263,35 @@ def test_restart_keeps_the_daily_loss_and_hourly_entry_counts(tmp_path):
     assert e.risk.state(equity)["entries_hour"] == 1
     e._roll_day(datetime(2026, 12, 30, tzinfo=timezone.utc).date(), equity)  # next day starts clean
     assert e.risk.day_pnl(equity) == 0.0
+
+
+def test_risk_blocks_entries_in_recently_listed_markets_and_when_the_age_is_unknown():
+    from argus.live.strategy import Risk
+
+    r = Risk()
+    assert r.check_entry(0, 1e7, 0.0005, 10) == (True, "")                                   # no age given: an older market
+    ok, why = r.check_entry(0, 1e7, 0.0005, 10, listed_days=40)
+    assert not ok and "상장 40일째" in why and "180일" in why
+    assert r.check_entry(0, 1e7, 0.0005, 10, listed_days=180) == (True, "")                  # the limit itself is allowed
+    ok, why = r.check_entry(0, 1e7, 0.0005, 10, listing_known=False)
+    assert not ok and why == "상장일 확인 전"
+    assert r.state(1e7)["min_listed_days"] == 180
+
+
+def test_market_data_reports_listing_age_and_looks_up_traded_markets_first():
+    from argus.live import market_api as m
+
+    def get(path, params):
+        if path == "market/all":
+            return [{"market": "KRW-AAA", "korean_name": "a"}, {"market": "KRW-ZZZ", "korean_name": "z"}]
+        return [{}] * (31 if params["market"] == "KRW-ZZZ" else m.YOUNG_DAYS + 1)
+
+    md = m.MarketData(get=get, clock=lambda: 0.0)
+    md.listing()
+    md.priority = ["KRW-ZZZ"]
+    assert md.listing_age("KRW-ZZZ") == (False, None)                 # not looked up yet
+    assert md.next_listing_check() == "KRW-ZZZ"                       # ahead of the alphabet
+    md.check_listing_age("KRW-ZZZ")
+    assert md.listing_age("KRW-ZZZ") == (True, 30)
+    md.check_listing_age("KRW-AAA")
+    assert md.listing_age("KRW-AAA") == (True, None)

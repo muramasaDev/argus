@@ -100,6 +100,7 @@ class RiskLimits:
     max_trades_per_hour: int = 30
     stale_ms: int = 3000  # no order book update for this long means the data is stale
     max_spread: float = 0.0015
+    min_listed_days: int = 180  # no entry in a market listed more recently than this (EXP-018, EXP-020)
 
 
 class Risk:
@@ -119,10 +120,16 @@ class Risk:
         if day != self._day:
             self._day, self._day_start = day, equity
 
-    def check_entry(self, now_ms: int, equity: float, spread: float, book_age_ms: float) -> tuple[bool, str]:
+    def check_entry(self, now_ms: int, equity: float, spread: float, book_age_ms: float,
+                    listed_days: int | None = None, listing_known: bool = True) -> tuple[bool, str]:
+        """listed_days is the age of a recently listed market, None for an older one. An age not yet looked up blocks the entry."""
         L = self.limits
         if self.kill:
             return False, "비상 정지 켜짐"
+        if not listing_known:
+            return False, "상장일 확인 전"
+        if listed_days is not None and listed_days < L.min_listed_days:
+            return False, f"상장 {listed_days}일째: {L.min_listed_days}일 이내 종목은 진입하지 않음"
         if book_age_ms > L.stale_ms:
             return False, f"호가 데이터 지연 {book_age_ms:.0f}ms"
         if self._day_start and equity / self._day_start - 1 <= -L.daily_loss:
@@ -148,5 +155,6 @@ class Risk:
             "max_trades_per_hour": L.max_trades_per_hour,
             "position_frac": L.position_frac,
             "max_spread": L.max_spread,
+            "min_listed_days": L.min_listed_days,
             "stale_ms": L.stale_ms,
         }

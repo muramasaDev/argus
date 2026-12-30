@@ -78,6 +78,7 @@ class Engine:
         self.strategy = ObiScalp()
         self.risk = Risk()
         self.auto = True
+        self.listing_age = None      # market -> (looked up, days since a recent listing); set when the market overview is attached
         self.depth = depth
         self.connected = False
         self.reconnects = 0
@@ -171,7 +172,8 @@ class Engine:
         equity = b.equity(self.bids())
         self._roll_day(datetime.fromtimestamp(t / 1000, UTC).date(), equity)
         backlog_ms = (time.monotonic() - m.book_seen) * 1000  # how long this update waited inside the engine
-        ok, block = self.risk.check_entry(t, equity, feats["spread"], backlog_ms)
+        known, listed = self.listing_age(m.code) if self.listing_age else (True, None)
+        ok, block = self.risk.check_entry(t, equity, feats["spread"], backlog_ms, listed, known)
         if not ok:
             self._reject(m.code, block)
             return
@@ -457,6 +459,8 @@ def make_app(engine: Engine, port: int, account=None, liquidation_dir: Path | No
     from argus.live import market_api
 
     app["market_data"] = market_api.MarketData()
+    app["market_data"].priority = list(engine.markets)
+    engine.listing_age = app["market_data"].listing_age
     from argus.analysis import api as analysis_api
 
     from argus.live import derivs
