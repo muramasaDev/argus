@@ -189,6 +189,16 @@ def cmd_exp027(a: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_exp028(a: argparse.Namespace) -> int:
+    from argus.experiments import exp028
+
+    res = exp028.main(Path(a.data), a.out, download=not a.no_fetch)
+    for c in res["cells"]:
+        print(f"{c['asset']} {c['horizon']}d: {c['verdict']}")
+    print(f"report: {a.out / 'report.md'}")
+    return 0
+
+
 def cmd_exp025(a: argparse.Namespace) -> int:
     from argus.experiments import exp025
 
@@ -583,6 +593,10 @@ def main(argv: list[str] | None = None) -> int:
     s = sub.add_parser("exp027", help="a combined score of fourteen indicator and pattern votes")
     s.add_argument("--out", type=Path, default=Path("docs/experiments/EXP-027"))
     s.set_defaults(fn=cmd_exp027)
+    s = sub.add_parser("exp028", help="does the quarterly futures basis predict the next one and three months of spot returns")
+    s.add_argument("--no-fetch", action="store_true", help="use only the Binance files already on disk")
+    s.add_argument("--out", type=Path, default=Path("docs/experiments/EXP-028"))
+    s.set_defaults(fn=cmd_exp028)
     s = sub.add_parser("exp025", help="forward record of the listing short on 2027 listings; counts only until 100 events")
     s.add_argument("--fetch", action="store_true", help="read the site's file names and download the 2027+ files of new listings first")
     s.add_argument("--out", type=Path, default=Path("docs/experiments/EXP-025"))
