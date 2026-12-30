@@ -168,6 +168,16 @@ def cmd_exp014(a: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_exp020(a: argparse.Namespace) -> int:
+    from argus.experiments import exp020
+
+    res = exp020.main(Path(a.data), a.out)
+    for c in res["cells"]:
+        print(f"{c['window']}: validation events {c['val']['events']}, {c['verdict']}")
+    print(f"report: {a.out / 'report.md'}")
+    return 0
+
+
 def cmd_exp019(a: argparse.Namespace) -> int:
     from argus.experiments import exp019
 
@@ -485,6 +495,9 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--out", type=Path, default=Path("docs/experiments/EXP-014"))
     s.add_argument("--fetch", action="store_true", help="download the Binance files that are not on disk yet")
     s.set_defaults(fn=cmd_exp014)
+    s = sub.add_parser("exp020", help="when the weakness after a KRW listing ends, against seasoned markets (predictor study)")
+    s.add_argument("--out", type=Path, default=Path("docs/experiments/EXP-020"))
+    s.set_defaults(fn=cmd_exp020)
     s = sub.add_parser("exp019", help="Upbit returns after an extreme kimchi premium (predictor study)")
     s.add_argument("--fetch", action="store_true", help="download Binance daily klines and the FRED won/dollar rate first (never 2026)")
     s.add_argument("--out", type=Path, default=Path("docs/experiments/EXP-019"))
