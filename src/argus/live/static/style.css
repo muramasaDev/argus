@@ -525,11 +525,13 @@ section.view { display: flex; flex-direction: column; }
 
 /* position status over the order chart */
 .chart { position: relative; }
-.ch-pos { position: absolute; left: 8px; top: 36px; z-index: 3; display: flex; gap: 12px; margin: 0; padding: 4px 8px;
+/* one line per reading, label left and figure right: a held position with resting orders has five or more */
+.ch-pos { position: absolute; left: 8px; top: 36px; z-index: 3; display: grid; grid-template-columns: auto auto; gap: 2px 12px; margin: 0; padding: 4px 8px;
   background: var(--veil); border: 1px solid var(--line-soft); pointer-events: none; font-size: 12px; }
-.ch-pos div { display: flex; gap: 4px; align-items: baseline; }
+.ch-pos div { display: contents; }
+.ch-pos dt, .ch-pos dd { white-space: nowrap; }
 .ch-pos dt { color: var(--faint); }
-.ch-pos dd { margin: 0; color: var(--ink); }
+.ch-pos dd { margin: 0; color: var(--ink); text-align: right; }
 .ch-pos dd.gain { color: var(--gain); }
 .ch-pos dd.loss { color: var(--loss); }
 .dv-caveat { margin: 0 16px 8px; color: var(--faint); font-size: 12px; line-height: 1.5; }

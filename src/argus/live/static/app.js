@@ -33,9 +33,19 @@
     autoSize: true,
   };
   const chart = LW.createChart($("chart"), chartOpts);
+  const LEVEL_REACH = 0.5;      // a level within half the visible price range beyond its edge is pulled into view
+  let levelPrices = [];
   const candle = chart.addCandlestickSeries({
     upColor: C("--up"), downColor: C("--down"), borderVisible: false, wickUpColor: C("--up"), wickDownColor: C("--down"),
     priceFormat: { type: "price", precision: 0, minMove: 1 },
+    // A resting order or an exit level close to the visible bars stays on the scale; one far away does not flatten the candles.
+    autoscaleInfoProvider: (original) => {
+      const r = original();
+      if (!r || !r.priceRange) return r;
+      const { minValue: lo, maxValue: hi } = r.priceRange, reach = (hi - lo) * LEVEL_REACH;
+      const near = levelPrices.filter((x) => x >= lo - reach && x <= hi + reach);
+      return { ...r, priceRange: { minValue: Math.min(lo, ...near), maxValue: Math.max(hi, ...near) } };
+    },
   });
   const volume = chart.addHistogramSeries({ priceScaleId: "vol", priceFormat: { type: "volume" }, lastValueVisible: false, priceLineVisible: false });
   chart.priceScale("vol").applyOptions({ scaleMargins: { top: 0.84, bottom: 0 }, visible: false });
@@ -191,8 +201,8 @@
     if (key === levelKey) return;
     levelKey = key;
     for (const l of levelLines) candle.removePriceLine(l);
-    levelLines = [];
-    const add = (price, title, color, style) => levelLines.push(candle.createPriceLine({ price, title, color, lineWidth: 1, lineStyle: style, axisLabelVisible: true }));
+    levelLines = []; levelPrices = [];
+    const add = (price, title, color, style) => levelPrices.push(price) && levelLines.push(candle.createPriceLine({ price, title, color, lineWidth: 1, lineStyle: style, axisLabelVisible: true }));
     for (const o of resting) add(o.price, o.side === "buy" ? "매수 대기" : "매도 대기", C(o.side === "buy" ? "--up" : "--down"), 1);
     if (!p) return;
     add(entry, "매수 평단", C("--amber"), 0);

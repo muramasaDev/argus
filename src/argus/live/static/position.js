@@ -11,7 +11,7 @@
   function orderItems(orders) {
     return (orders || []).map((o) => [
       o.side === "buy" ? "매수 대기" : "매도 대기",
-      `${o.price.toLocaleString("en-US")} × ${qty(o.qty - o.filled)} · 앞 물량 ${qty(o.queue)}`, ""]);
+      `${o.price.toLocaleString("en-US")} × ${qty(o.qty - o.filled)}, 앞 물량 ${qty(o.queue)}`, ""]);
   }
 
   function positionItems(position, market, fee, params, autoOn, orders) {
