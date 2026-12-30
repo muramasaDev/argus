@@ -168,6 +168,16 @@ def cmd_exp014(a: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_exp021(a: argparse.Namespace) -> int:
+    from argus.experiments import exp021
+
+    res = exp021.main(Path(a.data), a.out)
+    for sym, s in res["symbols"].items():
+        print(f"{sym}: {s['all']['days']} days, annual on notional {s['all']['annual']:+.2%}, positive days {s['all']['positive_share']:.0%}")
+    print(f"report: {a.out / 'report.md'}")
+    return 0
+
+
 def cmd_exp020(a: argparse.Namespace) -> int:
     from argus.experiments import exp020
 
@@ -495,6 +505,9 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--out", type=Path, default=Path("docs/experiments/EXP-014"))
     s.add_argument("--fetch", action="store_true", help="download the Binance files that are not on disk yet")
     s.set_defaults(fn=cmd_exp014)
+    s = sub.add_parser("exp021", help="daily distribution of funding received by spot long + perpetual short (descriptive)")
+    s.add_argument("--out", type=Path, default=Path("docs/experiments/EXP-021"))
+    s.set_defaults(fn=cmd_exp021)
     s = sub.add_parser("exp020", help="when the weakness after a KRW listing ends, against seasoned markets (predictor study)")
     s.add_argument("--out", type=Path, default=Path("docs/experiments/EXP-020"))
     s.set_defaults(fn=cmd_exp020)
