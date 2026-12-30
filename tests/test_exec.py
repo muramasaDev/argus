@@ -293,3 +293,20 @@ def test_terminal_refuses_requests_addressed_to_another_host_name():
     for bad in ("evil.example:8787", "127.0.0.1:9999", "127.0.0.1"):
         with pytest.raises(web.HTTPForbidden):
             asyncio.run(call(bad))
+
+
+def test_live_fill_records_exchange_delay_and_slippage_against_the_quote(tmp_path, monkeypatch):
+    monkeypatch.setitem(gate.APPROVED, "S-X", True)
+    ledger = tmp_path / "ledger.jsonl"
+    ex = FakeExchange(trades=[{"volume": "0.00015", "funds": "8990"}])              # average price 59,933,333
+    b = LiveBroker(upbit.UpbitPrivate("a", "s", ex), gate.Gate(_cfg(), "S-X", tmp_path, ENV_OK), 100_000, 0.0005, ledger, sleep=lambda s: None)
+    f = b.buy("KRW-BTC", 9000, [[59_900_000.0, 1.0]], 1)
+    assert f["expected_px"] == 59_900_000.0 and f["slip_bp"] == pytest.approx(5.56, abs=0.01)   # paid more than quoted: positive
+    assert 0 <= f["ack_ms"] <= f["done_ms"]
+    ex.trades = [{"volume": "0.00015", "funds": "8985"}]                            # average price 59,900,000
+    s = b.sell("KRW-BTC", [[59_930_000.0, 1.0]], 2)
+    assert s["slip_bp"] == pytest.approx(5.01, abs=0.01)                             # sold for less than quoted: positive
+    rows = [json.loads(x) for x in ledger.read_text(encoding="utf-8").splitlines()]
+    assert all("slip_bp" in r and "done_ms" in r for r in rows if r["type"] == "fill")
+    assert LiveBroker.restore_live(upbit.UpbitPrivate("a", "s", ex), gate.Gate(_cfg(), "S-X", tmp_path, ENV_OK), ledger).cash == pytest.approx(b.cash)
+    assert "slip_bp" not in b.buy("KRW-BTC", 9000, [], 3)                             # no quote given: no slippage claimed

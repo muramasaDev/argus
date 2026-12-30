@@ -23,7 +23,7 @@ if (Test-Path $keyFile) {
 }
 while ($true) {
     "$(Get-Date -Format o) start" | Out-File -Append -Encoding utf8 $log
-    & uv run argus live --port 8787 --no-record --no-auto @account *>> $log
+    & uv run argus live --market KRW-BTC KRW-ETH KRW-XRP KRW-HOME KRW-ICNT KRW-TRUST KRW-NEAR KRW-ZRX --port 8787 --no-record --no-auto @account *>> $log
     "$(Get-Date -Format o) exited with code $LASTEXITCODE; restarting in 10 s" | Out-File -Append -Encoding utf8 $log
     Start-Sleep -Seconds 10
 }
