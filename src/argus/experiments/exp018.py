@@ -83,7 +83,7 @@ def month_boot(x: np.ndarray, month: np.ndarray, cfg: dict = CONFIG) -> dict:
     idx = np.random.default_rng(cfg["seed"]).integers(0, k, size=(cfg["bootstrap_n"], k))
     means = sums[idx].sum(axis=1) / cnt[idx].sum(axis=1)
     lo, hi = np.percentile(means, [2.5, 97.5])
-    return {"mean": obs, "ci_low": float(lo), "ci_high": float(hi), "p": float((np.abs(means - obs) >= abs(obs) - 1e-18).mean()), "months": k}
+    return {"mean": obs, "ci_low": float(lo), "ci_high": float(hi), "p": float(((np.abs(means - obs) >= abs(obs) - 1e-18).sum() + 1) / (len(means) + 1)), "months": k}      # +1: a resampled p is never exactly 0
 
 
 def summarise(rows: list[tuple[float, int]], dropped: int, cfg: dict = CONFIG) -> dict:
