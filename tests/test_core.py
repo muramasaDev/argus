@@ -888,3 +888,20 @@ def test_exp018_month_blocks_and_verdict():
     assert exp018.verdict({**good, "p_holm": 0.06}, s) == "근거 부족"
     assert exp018.verdict({**good, "events": 29}, s) == "데이터 부족"
     assert exp018.summarise([], 2) == {"events": 0, "dropped": 2}
+
+
+def test_exp018_peer_excess_uses_only_markets_seasoned_by_the_event_day():
+    from argus.experiments import exp018
+
+    days = 300
+    o = np.full((days, 4), np.nan)
+    o[:, 0] = 100.0                                            # benchmark, flat
+    o[:, 1] = 10.0 * 1.001 ** np.arange(days)                  # seasoned peer, rises 0.1% a day
+    o[150:, 2] = 5.0 * 0.99 ** np.arange(150)                  # listed on day 150: too young to be a peer on day 200
+    o[200:, 3] = 1.0                                           # the event
+    seen = np.isfinite(o)
+    firsts = np.where(seen.any(axis=0), seen.argmax(axis=0), -1)
+    got = exp018.peer_excess({"open": o}, 200, 1, 31, 0, firsts)
+    assert got == pytest.approx(1.001 ** 30 - 1)               # only market 1 counts; the benchmark is not its own peer
+    assert exp018.peer_excess({"open": o}, 200, 31, 161, 0, firsts) is None      # past the data
+    assert exp018.peer_excess({"open": o}, 100, 1, 31, 0, firsts) is None        # no market had 180 days of history by day 100

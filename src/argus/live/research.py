@@ -58,6 +58,7 @@ def _rows_exp014(res: dict) -> list[dict]:
 EVENT = {"fomc": "FOMC", "cpi": "CPI"}
 PATTERN = {"H": "하모닉 상승형", "D": "이중 바닥", "I": "역헤드앤숄더"}
 GROUP = {"top": "거래대금 1~20위", "lower": "거래대금 21~60위"}
+WINDOW = {"d1_7": "상장 다음 날부터 7일", "d1_30": "상장 다음 날부터 30일", "d31_61": "상장 31일째부터 30일"}
 SIDE = {"reversal": "전일 하락 5분의 1 매수", "momentum": "전일 상승 5분의 1 매수"}
 
 
@@ -81,6 +82,8 @@ def _rows_cells(exp_id: str, res: dict) -> list[dict]:
         elif exp_id == "EXP-017":
             row = {"market": c["market"].replace("KRW-", ""), "rule": f"펀딩비 {'상위' if c['side'] == 'high' else '하위'} 10%인 날, {c['horizon_days']}일 뒤",
                    "kind": "나머지 날과의 수익률 차이", "val": v.get("diff"), "trades": v.get("flagged")}
+        elif exp_id == "EXP-018":
+            row = {"market": "KRW 신규 상장", "rule": WINDOW[c["window"]], "kind": "BTC 대비 초과 수익률", "val": v.get("mean"), "trades": v.get("events")}
         else:  # EXP-016
             row = {"market": GROUP[c["group"]], "rule": SIDE[c["side"]], "kind": "하루 평균 순수익률", "val": _mean(v), "trades": v.get("days")}
         out.append({**row, "verdict": c["verdict"]})
@@ -94,7 +97,7 @@ def _rows(exp_id: str, res: dict) -> list[dict]:
         return _rows_exp010(res)
     if exp_id == "EXP-014":
         return _rows_exp014(res)
-    if exp_id in ("EXP-011", "EXP-012", "EXP-013", "EXP-015", "EXP-016", "EXP-017"):
+    if exp_id in ("EXP-011", "EXP-012", "EXP-013", "EXP-015", "EXP-016", "EXP-017", "EXP-018"):
         return _rows_cells(exp_id, res)
     if exp_id == "EXP-008":
         return _rows_exp008(res)
@@ -137,6 +140,7 @@ TITLES = {
     "EXP-015": "차트 패턴 뒤의 손익",
     "EXP-016": "알트코인 일간 반전과 모멘텀 (유동성 그룹별)",
     "EXP-017": "선물 펀딩비 극단 뒤의 현물 수익률 (예측 연구)",
+    "EXP-018": "원화 시장 신규 상장 직후의 수익률 (예측 연구)",
 }
 
 

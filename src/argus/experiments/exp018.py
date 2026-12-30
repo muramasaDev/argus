@@ -54,6 +54,24 @@ def excess(p: dict, j: int, first: int, a: int, b: int, bench: int) -> float | N
     return float(vals[1] / vals[0] - vals[3] / vals[2])
 
 
+def peer_excess(p: dict, first: int, a: int, b: int, bench: int, firsts: np.ndarray, seasoned_days: int = 180) -> float | None:
+    """Mean excess return, over the same days, of the markets that had been listed at least `seasoned_days` by the event day.
+
+    Added after the registered run as a check that the result is not just altcoins lagging BTC in general.
+    """
+    o = p["open"]
+    i0, i1 = first + a, first + b
+    if i1 >= len(o):
+        return None
+    peers = np.flatnonzero((firsts >= 0) & (firsts <= first - seasoned_days))
+    peers = peers[peers != bench]
+    r = o[i1, peers] / o[i0, peers]
+    r = r[np.isfinite(r)]
+    if not len(r) or not np.isfinite(o[i0, bench]) or not np.isfinite(o[i1, bench]):
+        return None
+    return float(r.mean() - o[i1, bench] / o[i0, bench])
+
+
 def month_boot(x: np.ndarray, month: np.ndarray, cfg: dict = CONFIG) -> dict:
     """Mean with all listings of one calendar month resampled together."""
     obs = float(x.mean())
@@ -92,7 +110,9 @@ def run(data: Path) -> dict:
     bench = p["markets"].index(cfg["benchmark"])
     seg = {k: (date.fromisoformat(a), date.fromisoformat(b)) for k, (a, b) in cfg["segments"].items()}
     events = listings(p, cfg)
-    res = {"config": cfg, "listings": len(events), "cells": [], "generated_at": datetime.now(UTC).isoformat(timespec="seconds")}
+    res = {"config": cfg, "listings": len(events), "cells": [], "peer_check": [], "generated_at": datetime.now(UTC).isoformat(timespec="seconds")}
+    seen = np.isfinite(p["open"])
+    firsts = np.where(seen.any(axis=0), seen.argmax(axis=0), -1)
     for name, (a, b) in cfg["windows"].items():
         cell = {"window": name}
         for k, (lo, hi) in seg.items():
@@ -108,6 +128,19 @@ def run(data: Path) -> dict:
                     rows.append((e, d0.year * 12 + d0.month))
             cell[k] = summarise(rows, dropped, cfg)
         res["cells"].append(cell)
+        check = {"window": name}
+        for k, (lo, hi) in seg.items():
+            rows = []
+            for j, first in events:
+                d0 = dates[first]
+                e = excess(p, j, first, a, b, bench) if lo <= d0 < hi else None
+                peer = peer_excess(p, first, a, b, bench, firsts) if e is not None else None
+                if peer is not None:
+                    rows.append((e - peer, d0.year * 12 + d0.month, peer))
+            s = summarise([r[:2] for r in rows], 0, cfg)
+            s["peer_mean"] = float(np.mean([r[2] for r in rows])) if rows else None
+            check[k] = s
+        res["peer_check"].append(check)
     vals = [c["val"] for c in res["cells"]]
     ps = [1.0 if v.get("p") is None else v["p"] for v in vals]
     for v, adj in zip(vals, stats.holm(ps)):
@@ -138,6 +171,16 @@ def render(res: dict) -> str:
             p = "–" if s["p"] is None else f"{s['p']:.3f}" + (f" ({s['p_holm']:.3f})" if "p_holm" in s else "")
             L.append(head + f"| {_pc(s['mean'])} | {_pc(s['ci_low'])} ~ {_pc(s['ci_high'])} | {p} | {_pc(s['median'])} | {_pc(s['q25'])} / {_pc(s['q75'])} | "
                      f"{s['negative_share']:.0%} | {c['verdict'] if k == 'val' else ''} |")
+    L += ["", "## 등록 뒤에 더한 점검: 상장 180일이 지난 종목들과의 비교 (판정 없음)", "",
+          "알트코인이 전반적으로 BTC보다 약했던 기간이라면 위 수치는 신규 상장과 무관할 수 있다. 같은 날짜에 상장 180일이 지난 종목 전체의 평균 초과 수익률을 빼고 다시 봤다. 결과를 본 뒤에 더한 것이므로 판정에 쓰지 않는다.", "",
+          "| 기간 | 구간 | 사건 | 기존 종목의 평균 초과 수익률 | 신규 − 기존 | 95% 구간 | p | 음수 비율 |", "|---|---|---|---|---|---|---|---|"]
+    for c in res["peer_check"]:
+        for k in ("dev", "val"):
+            s = c[k]
+            if "mean" not in s:
+                continue
+            L.append(f"| {WINDOW_KO[c['window']]} | {'개발' if k == 'dev' else '검증'} | {s['events']:,} | {_pc(s['peer_mean'])} | {_pc(s['mean'])} | "
+                     f"{_pc(s['ci_low'])} ~ {_pc(s['ci_high'])} | {'–' if s['p'] is None else format(s['p'], '.3f')} | {s['negative_share']:.0%} |")
     L += ["", "같은 달에 상장한 종목은 함께 움직이므로 상장 월 단위로 재표집했다. 빠진 사건은 필요한 날의 시가가 없거나 2025-12-31을 넘는 경우다.", ""]
     return "\n".join(L)
 
