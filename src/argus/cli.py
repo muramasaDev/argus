@@ -165,6 +165,16 @@ def cmd_exp014(a: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_exp015(a: argparse.Namespace) -> int:
+    from argus.experiments import exp015
+
+    res = exp015.main(Path(a.data), a.out)
+    for c in res["cells"]:
+        print(f"{c['timeframe']} {c['cell']}: validation trades {c['val']['trades']}, {c['verdict']}")
+    print(f"report: {a.out / 'report.md'}")
+    return 0
+
+
 def cmd_exp013(a: argparse.Namespace) -> int:
     from argus.experiments import exp013
 
@@ -432,6 +442,9 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--out", type=Path, default=Path("docs/experiments/EXP-014"))
     s.add_argument("--fetch", action="store_true", help="download the Binance files that are not on disk yet")
     s.set_defaults(fn=cmd_exp014)
+    s = sub.add_parser("exp015", help="returns after bullish chart patterns on 15m and 60m bars")
+    s.add_argument("--out", type=Path, default=Path("docs/experiments/EXP-015"))
+    s.set_defaults(fn=cmd_exp015)
     s = sub.add_parser("exp013", help="altcoin volume-surge breakout on 15m bars")
     s.add_argument("--out", type=Path, default=Path("docs/experiments/EXP-013"))
     s.set_defaults(fn=cmd_exp013)
