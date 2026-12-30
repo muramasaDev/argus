@@ -198,7 +198,7 @@ export function mount(el) {
       <section class="panel dp-side" aria-label="큰 호가">
         <div class="ph"><h2 class="ttl">큰 호가</h2><span class="sub">지금 호가창에서 금액이 큰 순</span></div>
         <div class="mk-scroll"><table class="tbl dp-walls"><thead><tr><th class="l">구분</th><th>가격</th><th>잔량 금액</th><th>중간가 대비</th></tr></thead><tbody></tbody></table></div>
-        <p class="an-note">이력은 터미널 메모리에만 있고 최대 30분입니다. 터미널을 다시 켜면 처음부터 쌓입니다. 큰 호가는 체결 전에 취소될 수 있어 지지나 저항의 근거가 되지 않습니다.</p>
+        <p class="an-note" title="이력은 터미널 메모리에만 있고 최대 30분입니다. 터미널을 다시 켜면 처음부터 쌓입니다. 큰 호가는 체결 전에 취소될 수 있어 지지나 저항의 근거가 되지 않습니다.">최근 30분 이력, 큰 호가는 지지·저항의 근거 아님</p>
       </section>
     </div>`;
   canvas = el.querySelector("canvas");

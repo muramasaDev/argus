@@ -140,7 +140,7 @@ async function drawPatterns(my) {
   const keep = found[picked];
   found = state.kinds.length ? d.patterns : [];
   picked = keep ? found.findIndex((p) => p.name === keep.name && p.confirmed_time === keep.confirmed_time) : -1;
-  root.querySelector(".an-note").textContent = d.note_ko;
+  const note = root.querySelector(".an-note"); note.textContent = "기계적 탐지, 예측 아님 (EXP-015 기각)"; note.title = d.note_ko;
   drawList(); drawPicked();
 }
 
