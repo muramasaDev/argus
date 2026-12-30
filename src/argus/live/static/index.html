@@ -10,7 +10,7 @@
 <link rel="apple-touch-icon" href="/static/brand/web/app-dark.png">
 <link rel="manifest" href="/static/brand/manifest.webmanifest">
 <meta name="theme-color" content="#000000">
-<link rel="stylesheet" href="/static/style.css?v=65">
+<link rel="stylesheet" href="/static/style.css?v=67">
 </head>
 <body>
 <header class="top">
@@ -160,6 +160,14 @@
       </dl>
       <h3 id="votes-h" hidden>판단 근거 <span class="sub" id="votes-day"></span></h3>
       <div class="votes" id="votes" hidden></div>
+      <h3 id="ctx-h" hidden title="선물 시장과 호가에서 읽은 참고값입니다. 점수와 매매 판단에는 쓰지 않습니다: 단독 시험에서 근거가 부족했거나 확인한 연구가 없습니다">시장 상황 <span class="sub" id="ctx-sub">점수 미반영</span></h3>
+      <dl class="kv ctx" id="ctx" hidden>
+        <div title="Bybit USDT 무기한의 최근 8시간 펀딩비. 양수면 매수 쪽이 매도 쪽에 낸다. 극단값 뒤의 현물 수익률은 EXP-017에서 근거 부족"><dt>펀딩비 (8시간)</dt><dd class="num" id="cx-fund">–</dd></div>
+        <div title="Bybit 미결제약정(달러)과 24시간 전 대비 변화. 수익률 예측을 확인한 연구 없음"><dt>미결제약정</dt><dd class="num" id="cx-oi">–</dd></div>
+        <div title="Bybit에서 순매수 포지션인 계정의 비율(1시간 단위). 수익률 예측을 확인한 연구 없음"><dt>매수 계정 비율</dt><dd class="num" id="cx-ratio">–</dd></div>
+        <div title="이 터미널이 수신을 시작한 뒤 Bybit에서 강제 청산된 금액. 매수 포지션 청산 / 매도 포지션 청산"><dt>청산 (매수 / 매도)</dt><dd class="num" id="cx-liq">–</dd></div>
+        <div title="업비트 원화 가격과 Bybit 달러 가격 × 업비트 USDT 가격의 차이. 극단값 뒤의 수익률은 EXP-019에서 근거 부족"><dt>업비트 프리미엄</dt><dd class="num" id="cx-gap">–</dd></div>
+      </dl>
       <h3>위험 한도</h3>
       <dl class="kv">
         <div><dt>오늘 손익</dt><dd class="num" id="r-day">–</dd></div>
@@ -287,7 +295,7 @@
 
 <script src="/static/vendor/lightweight-charts.js"></script>
 <script src="/static/position.js?v=2"></script>
-<script src="/static/app.js?v=47"></script>
+<script src="/static/app.js?v=48"></script>
 <!-- No version query here: the views import this module by its plain address, and a second address would load it twice. The server sends no-cache for every static file. -->
 <script type="module" src="/static/shell.js"></script>
 </body>

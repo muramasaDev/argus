@@ -807,3 +807,8 @@ section.view { display: flex; flex-direction: column; }
 .ch-legend span::before { content: ""; width: 8px; height: 2px; }
 .ch-legend .off { color: var(--faint); text-decoration: line-through; }
 
+/* ---- market context under the votes: reference readings, quieter than the votes ---- */
+.kv.ctx[hidden] { display: none; }
+.kv.ctx { grid-template-columns: 1fr; }
+.kv.ctx dd { color: var(--text); }
+

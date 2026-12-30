@@ -344,6 +344,33 @@
     }
   }
 
+  // ---------- market context beside the votes ----------
+  // Readings from the futures market for the selected coin, shown for reference only: none of them enters the score.
+  const CTX = { symbols: null, seq: 0 };
+  const usd = (x) => (x >= 1e9 ? (x / 1e9).toFixed(2) + "B" : x >= 1e6 ? (x / 1e6).toFixed(1) + "M" : x >= 1e3 ? (x / 1e3).toFixed(1) + "K" : x.toFixed(0)) + " USD";
+  async function drawContext() {
+    const seq = ++CTX.seq, sym = S.sel ? S.sel.slice(4) + "USDT" : "";
+    const show = (on) => { $("ctx").hidden = $("ctx-h").hidden = !on; };
+    if (!sym || (CTX.symbols && !CTX.symbols.includes(sym))) return show(false);
+    let d, liq;
+    try {
+      [d, liq] = await Promise.all([`${API}/derivs/summary?symbol=${sym}`, `${API}/derivs/liquidations?symbol=${sym}`].map((u) => fetch(u).then((r) => (r.ok ? r.json() : null))));
+    } catch { d = null; }
+    if (seq !== CTX.seq) return;                                         // another market was chosen meanwhile
+    if (!d || !d.summary) return show(false);
+    CTX.symbols = d.symbols;
+    const m = d.summary, oi = d.oi || [], ratio = d.ratio || [];
+    $("cx-fund").textContent = pct(m.funding_rate, 4);                  // no rise or fall colour: these are readings, not verdicts
+    const then = oi.length > 24 ? oi[oi.length - 25][1] : null, now = oi.length ? oi[oi.length - 1][1] : null;
+    const chg = then ? now / then - 1 : null;
+    $("cx-oi").textContent = usd(m.open_interest_usd) + (chg === null ? "" : " (" + pct(chg) + ")");
+    $("cx-ratio").textContent = ratio.length ? (ratio[ratio.length - 1][1] * 100).toFixed(1) + "%" : "–";
+    $("cx-liq").textContent = liq && liq.tracked ? usd(liq.long_usd) + " / " + usd(liq.short_usd) : "수신 안 함";
+    $("cx-gap").textContent = d.upbit && d.upbit.gap != null ? pct(d.upbit.gap) : "–";
+    show(true);
+  }
+  setInterval(() => { if (document.body.dataset.view === "trade") drawContext(); }, 30000);
+
   // How old the visible book is. Past one second it turns amber: the numbers may no longer be the market.
   function drawAge() {
     const at = S.bookAt[S.sel], el = $("book-age");
@@ -719,7 +746,7 @@
     S.sel = m;
     delete S.lastPx[m];
     drawHeader(); drawBook(); drawTape(); drawChart(); drawFlow(); drawStatus(); drawPosition(); drawTicket();
-    drawInd();
+    drawInd(); drawContext();
     chart.timeScale().scrollToRealTime();
   }
 
