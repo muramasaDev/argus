@@ -6,7 +6,7 @@
   const S = {
     markets: [], sel: null, fee: 0, strategy: null,
     books: {}, tickers: {}, candles: {}, trades: {}, logs: [], blotter: [],
-    account: null, status: null, lastMsg: 0,
+    account: null, status: null, lastMsg: 0, bookAt: {}, lastPx: {},
   };
 
   // ---------- formatting ----------
@@ -45,11 +45,11 @@
     rightPriceScale: { visible: false }, timeScale: { visible: false }, grid: { vertLines: { visible: false }, horzLines: { visible: false } },
     crosshair: { vertLine: { visible: false }, horzLine: { visible: false } },
   });
-  const eqLine = eqChart.addLineSeries({ color: C("--amber"), lineWidth: 1, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false });
+  const eqLine = eqChart.addLineSeries({ color: C("--ink"), lineWidth: 1, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false });
   let eqBase = null;
 
   const bar = (c) => ({ time: c.time + KST, open: c.open, high: c.high, low: c.low, close: c.close });
-  const vbar = (c) => ({ time: c.time + KST, value: c.volume, color: c.close >= c.open ? "rgba(242,85,78,.45)" : "rgba(79,147,255,.45)" });
+  const vbar = (c) => ({ time: c.time + KST, value: c.volume, color: c.close >= c.open ? "rgba(255,90,82,.5)" : "rgba(88,166,255,.5)" });
 
   function drawChart() {
     const cs = S.candles[S.sel] || [];
@@ -117,7 +117,14 @@
     const cost = 2 * S.fee + (ask - bid) / ((ask + bid) / 2);
     $("f-cost").textContent = (cost * 100).toFixed(3) + "%";
     bidRows[0].r.classList.toggle("mine", !!pos);
-    $("book-age").textContent = "";
+  }
+  // How old the visible book is. Past one second it turns amber: the numbers may no longer be the market.
+  function drawAge() {
+    const at = S.bookAt[S.sel], el = $("book-age");
+    if (!at) { el.textContent = ""; return; }
+    const age = (Date.now() - at) / 1000;
+    el.textContent = age < 1 ? "방금 갱신" : age.toFixed(0) + "초 전 갱신";
+    el.classList.toggle("old", age >= 1);
   }
 
   function drawFlow() {
@@ -268,7 +275,7 @@
     $("r-frac").textContent = (r.position_frac * 100).toFixed(0) + "%";
     const kill = $("btn-kill");
     kill.setAttribute("aria-pressed", r.kill);
-    kill.textContent = r.kill ? "비상 정지 중 (해제)" : "비상 정지";
+    kill.innerHTML = (r.kill ? "정지 중 (해제)" : "비상 정지") + " <kbd>K</kbd>";
   }
 
   function drawStatus() {
@@ -289,13 +296,16 @@
     if (s.live && $("mode").textContent !== "실거래") {
       $("mode").textContent = "실거래"; $("mode").classList.add("real");
       $("mode").title = "실제 주문이 거래소로 전송됩니다.";
+      document.body.classList.add("real");
+      $("acct-ttl").textContent = "실거래 계좌";
+      $("ft-note").textContent = "실거래: 실제 주문이 전송됩니다";
       document.title = "ARGUS 터미널 (실거래)";
     }
     $("st-rate").textContent = s.msgs_per_s + " /초";
     $("st-rec").textContent = s.recording ? "저장 중" : "꺼짐";
     const auto = $("btn-auto");
     auto.setAttribute("aria-pressed", s.auto);
-    auto.innerHTML = "자동 진입 <b>" + (s.auto ? "켜짐" : "꺼짐") + "</b>";
+    auto.innerHTML = "자동 진입 <b>" + (s.auto ? "켜짐" : "꺼짐") + "</b> <kbd>A</kbd>";
     const stale = s.stale.includes(S.sel);
     document.body.classList.toggle("stale", stale || !live);
     const b = $("banner");
@@ -313,6 +323,14 @@
     $("tape-code").textContent = S.sel;
     setNum($("ch-px"), krw(t.price), t.chg);
     $("ch-px").classList.add("px");
+    // A changed number that does not move is easy to miss, so the last price flashes in its direction.
+    const was = S.lastPx[S.sel];
+    if (was != null && t.price != null && t.price !== was) {
+      const el = $("ch-px");
+      el.classList.add(t.price > was ? "tick-up" : "tick-down");
+      setTimeout(() => el.classList.remove("tick-up", "tick-down"), 500);
+    }
+    if (t.price != null) S.lastPx[S.sel] = t.price;
     setNum($("ch-chg"), t.chg == null ? "–" : pct(t.chg) + "  " + signed(t.chg_abs), t.chg);
     $("ch-stats").textContent = t.high ? `고 ${krw(t.high)}  저 ${krw(t.low)}  24시간 거래대금 ${(t.val24 / 1e8).toFixed(0)}억` : "";
     for (const el of document.querySelectorAll(".tab")) {
@@ -328,6 +346,7 @@
   function select(m) {
     if (!S.markets.includes(m)) return;
     S.sel = m;
+    delete S.lastPx[m];
     drawHeader(); drawBook(); drawTape(); drawChart(); drawFlow(); drawStatus();
     chart.timeScale().scrollToRealTime();
   }
@@ -355,6 +374,7 @@
   function init(m) {
     Object.assign(S, { markets: m.markets, fee: m.fee, strategy: m.strategy, books: m.books, tickers: m.tickers,
       candles: m.candles, trades: m.trades, logs: m.logs, blotter: m.blotter, account: m.account, status: m.status });
+    for (const c of Object.keys(m.books || {})) S.bookAt[c] = Date.now();
     $("tabs").replaceChildren(...m.markets.map((code, i) => {
       const b = document.createElement("button");
       b.className = "tab"; b.dataset.m = code; b.setAttribute("role", "tab");
@@ -381,7 +401,7 @@
   function tick(m) {
     S.status = m.status; S.account = m.account;
     if (m.tickers) Object.assign(S.tickers, m.tickers);
-    if (m.books) Object.assign(S.books, m.books);
+    if (m.books) { Object.assign(S.books, m.books); for (const c of Object.keys(m.books)) S.bookAt[c] = Date.now(); }
     if (m.trades) for (const [c, ts] of Object.entries(m.trades)) {
       (S.trades[c] = S.trades[c] || []).push(...ts);
       if (S.trades[c].length > 400) S.trades[c].splice(0, S.trades[c].length - 400);
@@ -415,19 +435,88 @@
     flatArmed = Date.now() + 3000; b.classList.add("confirm"); b.textContent = "한 번 더 눌러 청산";
     setTimeout(() => { if (Date.now() >= flatArmed) { b.classList.remove("confirm"); b.textContent = "전량 청산"; } }, 3100);
   };
+  // ---------- command line ----------
+  // Every control is also a typed command, so the keyboard alone runs the terminal.
+  const LOWER = { trades: "blotter", "거래": "blotter", research: "research", "검증": "research", ready: "ready", "준비": "ready" };
+  const WORDS = ["auto on", "auto off", "kill", "kill off", "flat", "trades", "research", "ready", "help"];
+  const say = (text, kind) => { const o = $("cmd-out"); o.textContent = text; o.className = "out " + (kind || ""); };
+  const toggleHelp = (on) => { const h = $("help"); h.hidden = on === undefined ? !h.hidden : !on; };
+  const findMarket = (w) => {
+    if (/^[1-9]$/.test(w)) return S.markets[+w - 1];
+    const u = w.toUpperCase();
+    return S.markets.find((m) => m === u || m === "KRW-" + u) || S.markets.find((m) => m.replace("KRW-", "").startsWith(u));
+  };
+  const candidates = (text) => {
+    const t = text.trim().toLowerCase();
+    if (!t) return [];
+    const codes = S.markets.map((m) => m.replace("KRW-", "").toLowerCase());
+    return [...WORDS, ...codes].filter((w) => w.startsWith(t) && w !== t).slice(0, 6);
+  };
+  let cmdFlat = 0;
+  function run(text) {
+    const t = text.trim().toLowerCase().replace(/\s+/g, " ");
+    if (!t) return;
+    if (t !== "flat") cmdFlat = 0;
+    if (t === "help" || t === "?") { toggleHelp(true); return say("도움말을 열었습니다. Esc로 닫습니다."); }
+    if (t === "auto on" || t === "auto off") { send({ cmd: "auto", on: t === "auto on" }); return say("자동 진입 " + (t === "auto on" ? "켜기" : "끄기") + " 요청을 보냈습니다.", "done"); }
+    if (t === "kill" || t === "kill on" || t === "kill off") {
+      send({ cmd: "kill", on: t !== "kill off" });
+      return say(t === "kill off" ? "비상 정지 해제 요청을 보냈습니다." : "비상 정지 요청을 보냈습니다. 신규 진입이 막힙니다.", "done");
+    }
+    if (t === "flat") {
+      if (Date.now() < cmdFlat) { cmdFlat = 0; send({ cmd: "flatten" }); return say("전량 청산 요청을 보냈습니다.", "done"); }
+      cmdFlat = Date.now() + 5000;
+      return say("보유분을 모두 청산합니다. 실행하려면 5초 안에 flat을 한 번 더 입력하세요.", "err");
+    }
+    if (LOWER[t]) { showLower(LOWER[t]); return say("아래 표: " + $("tab-" + LOWER[t]).textContent.trim(), "done"); }
+    const m = findMarket(t);
+    if (m) { select(m); return say(m, "done"); }
+    const near = candidates(t.slice(0, 2));
+    say("'" + text.trim() + "'은(는) 없는 명령입니다." + (near.length ? " 비슷한 명령: " + near.join(", ") + "." : "") + " help로 전체 목록을 봅니다.", "err");
+  }
+  const cmd = $("cmd"), hist = [];
+  let histAt = 0;
+  const suggest = () => {
+    const c = candidates(cmd.value), host = $("cmd-sug");
+    host.textContent = "";
+    if (!c.length) return;
+    host.append("Tab: ");
+    c.forEach((w, i) => { const b = document.createElement(i ? "span" : "b"); b.textContent = w + (i < c.length - 1 ? "  " : ""); host.append(b); });
+  };
+  cmd.addEventListener("input", suggest);
+  cmd.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      if (cmd.value.trim()) { hist.push(cmd.value.trim()); if (hist.length > 50) hist.shift(); }
+      histAt = hist.length;
+      run(cmd.value); cmd.value = ""; suggest();
+    } else if (e.key === "Tab") {
+      const c = candidates(cmd.value);
+      if (c.length) { e.preventDefault(); cmd.value = c[0]; suggest(); }
+    } else if (e.key === "ArrowUp" && hist.length) {
+      e.preventDefault(); histAt = Math.max(0, histAt - 1); cmd.value = hist[histAt]; suggest();
+    } else if (e.key === "ArrowDown" && hist.length) {
+      e.preventDefault(); histAt = Math.min(hist.length, histAt + 1); cmd.value = hist[histAt] || ""; suggest();
+    } else if (e.key === "Escape") {
+      if (!$("help").hidden) toggleHelp(false); else { cmd.value = ""; suggest(); cmd.blur(); }
+    }
+  });
   addEventListener("keydown", (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey || /INPUT|TEXTAREA/.test(e.target.tagName)) return;
     const k = e.key.toLowerCase();
     if (k >= "1" && k <= "9") select(S.markets[+k - 1]);
     else if (k === "k") $("btn-kill").click();
     else if (k === "a") $("btn-auto").click();
+    else if (k === "/" || k === ":") { e.preventDefault(); cmd.focus(); }
+    else if (k === "?") toggleHelp();
+    else if (k === "escape") toggleHelp(false);
   });
+  addEventListener("pointerdown", (e) => { if (!$("help").hidden && !$("help").contains(e.target)) toggleHelp(false); });
 
   setInterval(() => {
     const now = Date.now();
     $("st-kst").textContent = clock(now, "Asia/Seoul");
     $("st-utc").textContent = clock(now, "UTC");
-    drawFlow(); drawStatus();
+    drawFlow(); drawStatus(); drawAge();
   }, 500);
 
   connect();
