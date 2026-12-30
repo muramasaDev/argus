@@ -25,7 +25,7 @@ function cellEl(i) {
   el.innerHTML = `
     <header class="mc-head">
       <select class="mc-market" aria-label="종목"></select>
-      <span class="num mc-px">–</span><span class="num mc-chg">–</span>
+      <span class="num mc-px">–</span><span class="num mc-chg">–</span><span class="tag warn mc-young" hidden></span>
       <div class="sgroup mc-units" role="group" aria-label="봉 주기"></div>
       <button class="chip mc-ma" aria-pressed="${cfg.ma}" title="종가 이동평균 20, 60">이평</button>
       <div class="sgroup mc-tools" role="group" aria-label="작도">
@@ -76,6 +76,9 @@ function cellEl(i) {
       const px = el.querySelector(".mc-px"), chg = el.querySelector(".mc-chg");
       px.textContent = fmtPrice(m.price); px.className = "num mc-px " + signClass(m.change);
       chg.textContent = fmtPct(m.change); chg.className = "num mc-chg " + signClass(m.change);
+      const young = el.querySelector(".mc-young");       // EXP-018: new listings lagged BTC for at least a month
+      young.hidden = m.young_days == null;
+      if (m.young_days != null) { young.textContent = `상장 ${m.young_days}일`; young.title = "상장 60일 이내 종목은 과거에 BTC보다 크게 약했습니다 (EXP-018)"; }
     },
     // full: load the whole window again (market or timeframe changed). Otherwise fetch only the newest bars and merge them.
     async reload(full) {
