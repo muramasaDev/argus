@@ -196,3 +196,29 @@ def test_pattern_watch_query_is_validated():
     for bad in ({"unit": "1"}, {"top": "31"}, {"top": "x"}, {"threshold": "0.2"}):
         with pytest.raises(web.HTTPBadRequest):
             m.parse_scan_query(bad)
+
+
+def test_depth_history_keeps_one_book_a_second_and_serves_only_newer_rows():
+    from collections import deque
+
+    from aiohttp import web
+
+    from argus.live import depth_api as d
+
+    hist = deque(maxlen=3)
+    a1, b1 = [(101.0, 2.0), (102.0, 1.0)], [(100.0, 3.0), (99.0, 4.0)]
+    assert d.sample(hist, 5_000, a1, b1) and not d.sample(hist, 5_900, [(1.0, 1.0)], [(1.0, 1.0)])   # same second: the first book stays
+    assert not d.sample(hist, 4_000, a1, b1)                                                           # an older message is not inserted
+    for sec in (6, 8, 9):                                                                              # second 7 had no message: no row is made for it
+        d.sample(hist, sec * 1000 + 10, a1, b1)
+    assert [r[0] for r in hist] == [6, 8, 9]                                                           # the oldest fell off the 3-row ring
+    rows = d.rows_since(hist, 6, 10)
+    assert [r[0] for r in rows] == [8, 9] and rows[0][1:] == [[101.0, 102.0], [2.0, 1.0], [100.0, 99.0], [3.0, 4.0]]
+    assert [r[0] for r in d.rows_since(hist, 0, 1)] == [9]
+    w = d.walls(a1, b1, n=2)
+    assert [(x["side"], x["price"]) for x in w] == [("bid", 99.0), ("bid", 100.0)] and w[0]["krw"] == 396.0
+    assert w[0]["gap"] == pytest.approx(99.0 / 100.5 - 1) and d.walls([], b1) == []
+    assert d.parse_query({"market": "KRW-BTC"}) == ("KRW-BTC", 0, 900)
+    for bad in ({}, {"market": "BTC"}, {"market": "KRW-BTC", "since": "x"}, {"market": "KRW-BTC", "limit": "0"}, {"market": "KRW-BTC", "limit": "99999"}):
+        with pytest.raises(web.HTTPBadRequest):
+            d.parse_query(bad)
