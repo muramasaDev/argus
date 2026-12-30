@@ -95,7 +95,7 @@ def diff_boot(ret: np.ndarray, flag: np.ndarray, day_index: np.ndarray, cfg: dic
         d = sf[idx].sum(axis=1) / nf[idx].sum(axis=1) - so[idx].sum(axis=1) / no[idx].sum(axis=1)
     d = d[np.isfinite(d)]
     lo, hi = np.percentile(d, [2.5, 97.5])
-    return {"diff": obs, "ci_low": float(lo), "ci_high": float(hi), "p": float((np.abs(d - obs) >= abs(obs) - 1e-18).mean())}
+    return {"diff": obs, "ci_low": float(lo), "ci_high": float(hi), "p": float(((np.abs(d - obs) >= abs(obs) - 1e-18).sum() + 1) / (len(d) + 1))}      # +1: a resampled p is never exactly 0
 
 
 def runs(flag: np.ndarray, day_index: np.ndarray) -> int:
