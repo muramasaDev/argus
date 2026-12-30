@@ -349,3 +349,14 @@ def test_gate_limits_survive_a_restart_and_reset_only_on_a_new_kst_day(tmp_path,
     bad = gate.Gate(cfg, "S-X", tmp_path, ENV_OK)
     assert "읽을 수 없음" in ask(bad, day1)[1]                 # an unreadable file halts new entries instead of resetting the limits
     assert bad.permit("KRW-BTC", "ask", "market", 0.1, None, 0.0, 9000.0, closing=True)[0] is not None
+
+
+def test_readiness_says_what_clears_an_open_item_and_takes_a_known_clock_offset(tmp_path):
+    from argus import readiness
+
+    items = {c["name"]: c for c in readiness.checks(tmp_path, env={}, measure_clock=False)}
+    assert items["실거래 승인 전략"]["next"].startswith("사용자 결정") and items["실거래 승인 전략"]["blocking"]
+    assert items["시계 오차 측정"]["ok"] is False and items["시계 오차 측정"]["blocking"] is False
+    assert all(c["next"] == "" for c in items.values() if c["ok"]) and all(c["next"] for c in items.values() if not c["ok"])
+    known = {c["name"]: c for c in readiness.checks(tmp_path, env={}, measure_clock=False, clock_offset_ms=595.0)}
+    assert known["시계 오차 측정"]["ok"] and "-595 ms" in known["시계 오차 측정"]["detail"]

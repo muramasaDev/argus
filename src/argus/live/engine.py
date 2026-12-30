@@ -419,7 +419,7 @@ async def trades_handler(request: web.Request) -> web.Response:
 async def readiness_handler(request: web.Request) -> web.Response:
     from argus import readiness
 
-    items = await asyncio.to_thread(readiness.checks, Path("."), None, False)
+    items = await asyncio.to_thread(readiness.checks, Path("."), None, False, clock.offset_ms if clock.measured_at else None)
     return web.json_response(items, dumps=lambda o: json.dumps(o, ensure_ascii=False))
 
 

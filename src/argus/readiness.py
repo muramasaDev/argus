@@ -28,12 +28,31 @@ def _recorder(root: Path) -> tuple[bool, str, int]:
     return age < 120, f"마지막 기록 {age:.0f}초 전, 기록한 날 {len(days)}일", len(days)
 
 
-def checks(root: Path, env: dict | None = None, measure_clock: bool = True) -> list[dict]:
+# What clears each open item, and who does it. Shown next to the item so the list reads as a to-do, not a dump of settings.
+NEXT = {
+    "사전 기준을 통과한 전략": "연구: 등록한 기준을 통과하는 전략이 나와야 함",
+    "실거래 승인 전략": "사용자 결정: 통과한 전략을 검토하고 승인",
+    "실거래 설정 enabled": "사용자 설정: 승인 뒤 config/live.toml에서 켬",
+    "설정에 전략 등록": "사용자 설정: 승인한 전략 이름을 config/live.toml에 적음",
+    "설정에 종목 등록": "사용자 설정: 거래할 종목을 config/live.toml에 적음",
+    "확인 문구 환경 변수": "사용자 설정: 실거래를 시작할 때 직접 입력",
+    "API 키 환경 변수": "사용자 설정: scripts/set-keys.ps1로 키 등록",
+    "비상 정지 파일 없음": "사용자 조치: 원인을 확인한 뒤 data/KILL 파일 삭제",
+    "기록기 동작": "자동: 기록기 작업이 다시 시작함. 계속 멈춰 있으면 로그 확인",
+    "시계 오차 측정": "자동: 다음 측정에서 다시 시도",
+    "결과 미확인 주문 없음": "사용자 조치: 거래소 주문 내역과 대조",
+    "실제 거래소 주문 시험": "사용자 조치: 최소 금액 연결 시험 1회",
+}
+
+
+def checks(root: Path, env: dict | None = None, measure_clock: bool = True, clock_offset_ms: float | None = None) -> list[dict]:
+    """Every condition for real orders. A caller that already keeps the clock offset passes it instead of measuring again."""
     root = Path(root)
     out: list[dict] = []
 
     def add(group: str, name: str, ok: bool, detail: str, blocking: bool = True) -> None:
-        out.append({"group": group, "name": name, "ok": bool(ok), "detail": detail, "blocking": blocking})
+        nxt = "" if ok else NEXT.get(name, "기록이 쌓이면 자동으로 충족" if name.startswith("호가·체결 기록") else "")
+        out.append({"group": group, "name": name, "ok": bool(ok), "detail": detail, "blocking": blocking, "next": nxt})
 
     exps = research.summary(root / "docs" / "experiments")
     rows = [r for x in exps for r in x["rows"]]
@@ -53,7 +72,7 @@ def checks(root: Path, env: dict | None = None, measure_clock: bool = True) -> l
     ok, detail, days = _recorder(root)
     add("운영", "기록기 동작", ok, detail, blocking=False)
     add("운영", f"호가·체결 기록 {MIN_RECORDED_DAYS}일", days >= MIN_RECORDED_DAYS, f"{days}일 / {MIN_RECORDED_DAYS}일 (EXP-004, EXP-008 판정 조건)", blocking=False)
-    m = clock.measure() if measure_clock else None
+    m = clock.measure() if measure_clock else ({"offset_ms": clock_offset_ms} if clock_offset_ms is not None else None)
     if m:
         add("운영", "시계 오차 측정", True, f"PC 시계가 NTP보다 {-m['offset_ms']:+.0f} ms. 프로그램 안에서 보정 중", blocking=False)
     else:

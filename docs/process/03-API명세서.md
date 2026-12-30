@@ -25,7 +25,7 @@
 | `/` | GET | 없음 | `static/index.html` | – |
 | `/static/*` | GET | 없음 | 정적 파일(스크립트, 스타일, 글꼴, 차트 라이브러리, 로고) | – |
 | `/api/research` | GET | 없음 | 실험 요약 배열 | `docs/experiments` 아래 결과 파일을 읽는다. 현재 작업 디렉터리 기준 상대 경로다 |
-| `/api/readiness` | GET | 없음 | 점검 항목 배열 | 시계 측정은 생략하고 계산한다 |
+| `/api/readiness` | GET | 없음 | 점검 항목 배열. 항목마다 `group`, `name`, `ok`, `detail`, `blocking`(실주문을 막는지), `next`(충족하려면 누가 무엇을 하는지, 충족이면 빈 문자열) | 시계는 새로 재지 않고 터미널이 갖고 있는 보정값을 쓴다 |
 | `/api/account` | GET | 없음 | 실계좌 잔고 스냅샷 | 키 없이 시작했으면 `{"linked": false}` |
 | `/api/markets` | GET | 없음 | 전 KRW 종목 시세 스냅샷 | 서버가 5초마다 받아 둔 값을 그대로 준다 |
 | `/api/candles` | GET | 쿼리 `market`, `unit`, `count` | 봉 배열 | 요청 시 거래소에서 받는다. 같은 요청은 2초 동안 캐시 |
