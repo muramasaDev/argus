@@ -47,6 +47,13 @@ def verdict(s: dict, cfg: dict = CONFIG) -> str:
     return "모의투자 후보" if s["p"] is not None and s["p"] < 0.05 and s["mean_slip2"] > 0 else "근거 부족"
 
 
+def ask_again(data: Path, symbol: str, months: list[str]) -> None:
+    """Forget 'not on the site' marks. A forward month may simply not have been published yet when it was first asked for."""
+    for month in months:
+        for p in (binance.um_daily_path(data, symbol, month), binance.funding_path(data, symbol, month)):
+            p.with_suffix(".missing").unlink(missing_ok=True)
+
+
 def fetch(data: Path, today: str, log=print) -> dict:
     """File names of every symbol (2026 names included, to find the first month), then the 2027+ files of forward listings."""
     cfg = CONFIG
@@ -58,12 +65,14 @@ def fetch(data: Path, today: str, log=print) -> dict:
             known[sym] = binance.um_months(sym, with_2026=True)
             if is_forward(known[sym], cfg):
                 months = [m for m in known[sym] if m <= last]
+                ask_again(data, sym, months)
                 binance.fetch_um_daily(data, sym, months)
                 binance.fetch_funding(data, [sym], months, pause_s=0.05, log=lambda *_: None)
     manifest.parent.mkdir(parents=True, exist_ok=True)
     manifest.write_text(json.dumps(known), encoding="utf-8")
     if last >= cfg["listed_from"][:7]:
         span = months_from(cfg["listed_from"], last)
+        ask_again(data, cfg["hedge"], span)
         binance.fetch_um_daily(data, cfg["hedge"], span)
         binance.fetch_funding(data, [cfg["hedge"]], span, pause_s=0.05, log=lambda *_: None)
     log(f"forward listings on the site: {sum(is_forward(v, cfg) for v in known.values())}", flush=True)

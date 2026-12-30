@@ -31,7 +31,7 @@ def daily_sums(rows: list[tuple[int, float]]) -> tuple[list[str], np.ndarray, np
     total, count = defaultdict(float), defaultdict(int)
     for ts, rate in rows:
         day = datetime.fromtimestamp(ts / 1000, UTC).strftime("%Y-%m-%d")
-        if day < "2026":
+        if day[:4] != "2026":
             total[day] += rate
             count[day] += 1
     days = sorted(total)

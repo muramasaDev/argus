@@ -1138,3 +1138,37 @@ def test_binance_refuses_2026_and_allows_later(tmp_path):
     p.parent.mkdir(parents=True)
     p.with_suffix(".missing").write_text("404", encoding="utf-8")
     assert binance.fetch_um_daily(tmp_path, "ADAUSDT", ["2027-01"]) == {"downloaded": 0, "already_there": 1, "missing": 0}   # reaches the cache, no refusal
+
+
+def test_exp025_counts_a_2027_listing_end_to_end(tmp_path):
+    """Bars and funding of 2027 on disk must reach the event: a year filter once dropped everything after 2025."""
+    import io, json, zipfile
+    from datetime import UTC
+    from argus.data import binance
+    from argus.experiments import exp021, exp025
+
+    def put(path, text):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as z:
+            z.writestr("x.csv", text)
+        path.write_bytes(buf.getvalue())
+
+    ms = lambda day, hour=0: int(datetime.fromisoformat(day).replace(tzinfo=UTC, hour=hour).timestamp() * 1000)
+    days = lambda month, n: [f"{month}-{d:02d}" for d in range(1, n + 1)]
+    for month, n in (("2027-01", 31), ("2027-02", 28)):
+        put(binance.um_daily_path(tmp_path, "BTCUSDT", month), "\n".join(f"{ms(d)},100,101,99,100" for d in days(month, n)))
+        put(binance.funding_path(tmp_path, "BTCUSDT", month), "\n".join(f"{ms(d, 8)},8,0.0001" for d in days(month, n)))
+        put(binance.um_daily_path(tmp_path, "NEWUSDT", month), "\n".join(f"{ms(d)},10,10.5,9.5,10" for d in days(month, n) if d >= "2027-01-05"))
+        put(binance.funding_path(tmp_path, "NEWUSDT", month), "\n".join(f"{ms(d, 8)},8,0.0005" for d in days(month, n) if d >= "2027-01-05"))
+    manifest = tmp_path / "external" / "binance" / "um_daily" / "_listing_forward.json"
+    manifest.write_text(json.dumps({"NEWUSDT": ["2027-01", "2027-02"], "OLDUSDT": ["2026-12", "2027-01"]}), encoding="utf-8")
+    assert exp021.daily_sums([(ms("2027-01-05", 8), 0.001), (ms("2026-06-01", 8), 0.001)])[0] == ["2027-01-05"]
+    res = exp025.run(tmp_path, today="2027-03-02")
+    assert (res["events"], res["pending"], res["dropped"]) == (1, 0, 0) and "summary" not in res and res["last_data_day"] == "2027-02-28"
+    early = exp025.run(tmp_path, today="2027-01-20")                      # asked before the 30 days exist: pending, never dropped
+    assert (early["events"], early["dropped"]) in {(1, 0), (0, 0)}
+    mark = binance.um_daily_path(tmp_path, "NEWUSDT", "2027-03").with_suffix(".missing")
+    mark.write_text("404", encoding="utf-8")
+    exp025.ask_again(tmp_path, "NEWUSDT", ["2027-03"])
+    assert not mark.exists()

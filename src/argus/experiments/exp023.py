@@ -72,7 +72,7 @@ def event(alt: dict, hedge: dict, alt_fund: dict, hedge_fund: dict, first_day: s
     r_alt, r_hedge = exit_px / entry - 1, h_exit / h_entry - 1
     funding = sum(alt_fund[d] for d in held) - sum(hedge_fund[d] for d in held)
     gross = -r_alt + r_hedge + funding
-    return {"first_day": first_day, "pnl": gross - cost(cfg), "gross": gross, "funding": funding, "unhedged": -r_alt + sum(alt_fund[d] for d in held) - cost(cfg) / 2,
+    return {"first_day": first_day, "pnl": gross - cost(cfg), "gross": gross, "funding": funding, "unhedged": -r_alt + sum(alt_fund[d] for d in held) - 2 * (cfg["fee"] + cfg["slip_alt"]),
             "mae": max(alt[d][1] for d in held) / entry - 1, "stopped": stopped, "days_held": len(held)}, ""
 
 
