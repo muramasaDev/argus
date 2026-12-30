@@ -981,3 +981,27 @@ def test_exp021_daily_sums_and_description():
     assert d["annual_after_one_entry"] == pytest.approx(0.1095 - 0.0041) and d["annual_after_monthly"] == pytest.approx(0.1095 - 12 * 0.0041)
     assert d["worst_30d"] == pytest.approx(0.009) and d["longest_negative_run"] == 0
     assert exp021.describe(np.array([])) == {"days": 0}
+
+
+# ---- EXP-022 ----
+
+def test_exp022_picks_by_last_month_and_charges_turnover():
+    from argus.experiments import exp022
+
+    cfg = {**exp022.CONFIG, "top": 1, "min_pool": 2, "bootstrap": 200}
+    assert exp022.prev_month("2024-01") == "2023-12" and exp022.prev_month("2024-03") == "2024-02"
+    def month(m, v):                                         # two days with the same rate
+        return {m: {f"{m}-01": v, f"{m}-02": v}}
+    daily = {"AUSDT": {**month("2023-12", 0.002), **month("2024-01", 0.001), **month("2024-02", 0.003)},
+             "BUSDT": {**month("2023-12", 0.001), **month("2024-01", 0.004), **month("2024-02", -0.001)},
+             "CUSDT": {**month("2024-02", 0.009)}}           # no earlier month: never in the pool
+    elig = {"2024-01": {"AUSDT", "BUSDT"}, "2024-02": {"AUSDT", "BUSDT", "CUSDT"}}
+    rows = exp022.simulate(daily, elig, ["2024-01", "2024-02"], cfg)
+    assert [r["picks"] for r in rows] == [["AUSDT"], ["BUSDT"]] and [r["pool"] for r in rows] == [2, 2]
+    assert rows[0]["gross"] == pytest.approx(0.002) and rows[0]["turnover"] == 1.0
+    assert rows[0]["net"] == pytest.approx(0.002 - 0.0061) and rows[0]["pool_mean"] == pytest.approx(0.005)
+    assert rows[1]["gross"] == pytest.approx(-0.002) and rows[1]["day_ret"] == pytest.approx([-0.001, -0.001])
+    s = exp022.summarise(rows, cfg)
+    assert s["months"] == 2 and s["verdict"] == "근거 부족" and s["negative_months"] == 2 and s["mean_turnover"] == 1.0
+    assert exp022.summarise([], cfg)["verdict"] == "데이터 부족"
+    assert exp022.spearman([1, 2, 3], [10, 20, 30]) == pytest.approx(1.0) and exp022.spearman([1, 2], [2, 1]) is None
