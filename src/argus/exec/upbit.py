@@ -152,4 +152,6 @@ class UpbitPrivate:
         return self._call("POST", "/v1/orders", p)
 
     def cancel(self, uuid_: str) -> dict:
+        """Cancel a resting order. Takes no permit on purpose: a cancel can only remove exposure,
+        and it has to keep working when the kill switch or a loss limit blocks new orders."""
         return self._call("DELETE", "/v1/order", {"uuid": uuid_})
