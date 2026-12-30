@@ -1,4 +1,6 @@
 """Offline tests with small hand-checked fixtures. No network."""
+import pytest
+
 from datetime import datetime, timedelta, timezone
 
 from argus.data import store, upbit
@@ -197,3 +199,33 @@ def test_daily_grid_keeps_missing_days_empty():
     d = daily.to_grid(rows)
     assert [t.day for t in d["ts"]] == [1, 2, 3]
     assert d["close"] == [1.5, None, 2.5] and d["open"][1] is None
+
+
+def test_tardis_free_days_loader_and_the_2026_refusal(tmp_path):
+    import gzip
+
+    from argus.data import tardis
+
+    assert tardis.first_days((2021, 11), (2022, 2)) == ["2021-11-01", "2021-12-01", "2022-01-01", "2022-02-01"]
+    with pytest.raises(ValueError):
+        tardis.fetch(tmp_path, ["KRW-BTC"], ["2026-01-01"])          # the held-out year is never fetched
+    assert tardis.load_day(tmp_path, "KRW-BTC", "2024-01-01") is None  # absent files are not invented
+
+    head = "exchange,symbol,timestamp,local_timestamp," + ",".join(
+        f"asks[{i}].price,asks[{i}].amount,bids[{i}].price,bids[{i}].amount" for i in range(5))
+    def book(ts, bid, ask):
+        lv = ",".join(f"{ask + i},{1 + i},{bid - i},{2 + i}" for i in range(5))
+        return f"upbit,KRW-BTC,{ts},{ts + 5},{lv}"
+    bp = tardis.path(tmp_path, "book_snapshot_5", "2024-01-01", "KRW-BTC")
+    bp.parent.mkdir(parents=True)
+    bp.write_bytes(gzip.compress("\n".join([head, book(1_000_000, 100, 101), book(1_000_400, 100, 101), book(3_000_000, 101, 102)]).encode()))
+    tp = tardis.path(tmp_path, "trades", "2024-01-01", "KRW-BTC")
+    tp.parent.mkdir(parents=True)
+    tp.write_bytes(gzip.compress(b"exchange,symbol,timestamp,local_timestamp,id,side,price,amount\n"
+                                 b"upbit,KRW-BTC,2000000,2000009,7,buy,101,0.5\nupbit,KRW-BTC,2000000,2000009,8,sell,100,0.25\n"))
+    d = tardis.load_day(tmp_path, "KRW-BTC", "2024-01-01")
+    assert d["book_ts"] == [1000, 3000]                               # microseconds to milliseconds, one book per millisecond
+    assert d["book"][0] == (100.0, 101.0, 2 + 3 + 4 + 5 + 6, 1 + 2 + 3 + 4 + 5)
+    assert d["trades"] == [(2000, 101.0, 50.5, True), (2000, 100.0, 25.0, False)]
+    assert [e[:2] for e in d["events"]] == [(1000, 0), (2000, 1), (2000, 1), (3000, 0)]
+    assert d["events"][0][2][0] == (100.0, 2.0) and d["events"][0][3][0] == (101.0, 1.0)

@@ -120,6 +120,19 @@ def cmd_exp009(a: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_exp010(a: argparse.Namespace) -> int:
+    from argus.data import tardis
+    from argus.experiments import exp010
+
+    if a.fetch:
+        print(tardis.fetch(Path(a.data), exp010.CONFIG["markets"], exp010.days("dev") + exp010.days("val")))
+    res = exp010.main(Path(a.data), a.out)
+    for mk, m in res["passive"].items():
+        print(f"{mk}: validation round trips {m['val']['round_trips']}, {m['verdict']}")
+    print(f"signal entry rule: {res['signal_verdicts']['entry_rule']}; report: {a.out / 'report.md'}")
+    return 0
+
+
 def cmd_ready(a: argparse.Namespace) -> int:
     from argus import readiness
 
@@ -338,6 +351,10 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--out", type=Path, default=Path("docs/experiments/EXP-009"))
     s.add_argument("--fetch", action="store_true", help="download daily candles for every KRW market first")
     s.set_defaults(fn=cmd_exp009)
+    s = sub.add_parser("exp010", help="EXP-004 and EXP-008 rules on Tardis free first-of-month days")
+    s.add_argument("--out", type=Path, default=Path("docs/experiments/EXP-010"))
+    s.add_argument("--fetch", action="store_true", help="download the free files first (no key, 2026 is never fetched)")
+    s.set_defaults(fn=cmd_exp010)
     s = sub.add_parser("ready", help="checklist of what still blocks real trading (read-only)")
     s.set_defaults(fn=cmd_ready)
     s = sub.add_parser("keycheck", help="read-only check of the API keys, balance and fee rates (sends no order)")
