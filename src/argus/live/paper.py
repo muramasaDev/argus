@@ -92,6 +92,27 @@ class PaperBroker:
         return self._commit({"type": "fill", "side": "sell", "market": market, "qty": sold, "value": value,
                              "fee": value * self.fee, "ts": ts, "reason": reason})
 
+    def fill_at(self, market: str, side: str, qty: float, price: float, ts: int, reason: str = "") -> dict | None:
+        """Book a fill of a resting limit order at its own price (argus.live.limit decides when and how much).
+
+        A part fill may be smaller than the minimum order: the exchange's minimum applies to the order, not to its fills.
+        """
+        qty = floor8(qty)
+        if qty <= 0 or price <= 0:
+            return None
+        value = qty * price
+        if side == "buy":
+            if value * (1 + self.fee) > self.cash + 1e-9:
+                return None
+        else:
+            held = self.pos.get(market, {}).get("qty", 0.0)
+            qty = min(qty, held)
+            if qty <= 0:
+                return None
+            value = qty * price
+        return self._commit({"type": "fill", "side": side, "market": market, "qty": qty, "value": value,
+                             "fee": value * self.fee, "ts": ts, "reason": reason, "limit": True})
+
     def _commit(self, fill: dict) -> dict:
         self._apply(fill)
         self._write(fill)
