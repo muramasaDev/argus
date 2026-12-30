@@ -450,7 +450,9 @@ def make_app(engine: Engine, port: int, account=None) -> web.Application:
     from argus.live import market_api
 
     app["market_data"] = market_api.MarketData()
-    for method, path, handler in market_api.routes():
+    from argus.analysis import api as analysis_api
+
+    for method, path, handler in market_api.routes() + market_api.analysis_routes() + analysis_api.routes():
         app.router.add_route(method, path, handler)
     app.router.add_static("/static", STATIC)
     app.on_startup.append(_start)

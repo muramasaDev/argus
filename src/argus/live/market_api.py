@@ -146,3 +146,65 @@ async def candles_handler(request: web.Request) -> web.Response:
 
 def routes() -> list[tuple[str, str, object]]:
     return [("GET", "/api/markets", markets_handler), ("GET", "/api/candles", candles_handler)]
+
+
+# ---- indicators and patterns on exchange candles at the requested timeframe ----
+
+def _closed(rows: list[dict]) -> list[dict]:
+    """Drop the newest candle: it is still forming, and a pattern or indicator value on it would change."""
+    return rows[:-1]
+
+
+def _params(q, skip: tuple[str, ...]) -> dict:
+    from argus.analysis.indicators import BadInput
+
+    out = {}
+    for k, v in q.items():
+        if k in skip:
+            continue
+        try:
+            f = float(v)
+        except ValueError:
+            raise BadInput(f"{k} 값은 숫자여야 합니다") from None
+        out[k] = int(f) if f.is_integer() else f
+    return out
+
+
+async def _analysis(request: web.Request, compute) -> web.Response:
+    from argus.analysis.indicators import BadInput
+
+    market, unit, count = parse_candle_query(request.query)
+    md: MarketData = request.app["market_data"]
+    try:
+        rows = _closed(await asyncio.to_thread(md.candles, market, unit, count))
+    except Exception as e:
+        raise web.HTTPBadGateway(text=f"거래소 조회 실패: {type(e).__name__}") from None
+    try:
+        body = compute(rows)
+    except BadInput as e:
+        raise web.HTTPBadRequest(text=str(e)) from None
+    return web.json_response({"market": market, "unit": unit, "bars": len(rows), **body},
+                             dumps=lambda o: json.dumps(o, ensure_ascii=False, allow_nan=False))
+
+
+async def patterns_handler(request: web.Request) -> web.Response:
+    from argus.analysis import api, patterns
+
+    q = request.query
+    kinds = [k for k in q.get("kinds", "").split(",") if k] or None
+    params = _params(q, ("market", "unit", "count", "kinds"))
+    return await _analysis(request, lambda rows: {"patterns": api.detect_patterns(rows, kinds, params), "note_ko": patterns.NOTE_KO})
+
+
+async def indicator_handler(request: web.Request) -> web.Response:
+    from argus.analysis import api
+
+    q = request.query
+    ind = q.get("id", "")
+    params = _params(q, ("market", "unit", "count", "id"))
+    compute = (lambda rows: api.volume_profile(rows, params)) if ind == "volume_profile" else (lambda rows: api.indicator_series(rows, ind, params))
+    return await _analysis(request, compute)
+
+
+def analysis_routes() -> list[tuple[str, str, object]]:
+    return [("GET", "/api/patterns", patterns_handler), ("GET", "/api/indicator", indicator_handler)]

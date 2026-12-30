@@ -1,0 +1,247 @@
+// Chart analysis: indicators computed by the server on closed exchange candles, and mechanical pattern detection.
+// Detection is for monitoring. Its predictive value on this market has not been tested, and the screen says so.
+import { UNITS, makeChart, getCandles } from "./chartkit.js";
+import { markets, fmtPrice } from "../shell.js";
+
+const KEY = "argus.analysis.v1";
+const KST = 9 * 3600;
+const UNIT_S = { 1: 60, 5: 300, 15: 900, 60: 3600, 240: 14400, D: 86400 };
+const LINE = ["#d8b25a", "#8f93a8", "#57d9a3", "#c58af9", "#e6e7ec"];
+const KINDS = [["harmonic", "하모닉"], ["classical", "고전 패턴"], ["candlestick", "캔들"], ["levels", "지지·저항"]];
+const SENS = [[0.005, "0.5%"], [0.01, "1%"], [0.02, "2%"], [0.03, "3%"]];
+const COUNT = 500;
+
+let root, kit, sub, state, catalog = [], found = [], picked = -1, timer = null, seq = 0;
+let overlays = [], subSeries = [], patternMarks = [];
+
+function load() {
+  try { state = JSON.parse(localStorage.getItem(KEY)); } catch { state = null; }
+  state = { market: "KRW-BTC", unit: "15", indicators: ["bollinger"], pane: "rsi", kinds: ["harmonic", "classical"], threshold: 0.01, ...(state || {}) };
+}
+const save = () => localStorage.setItem(KEY, JSON.stringify(state));
+const q = (params) => new URLSearchParams({ market: state.market, unit: state.unit, count: COUNT, ...params });
+async function api(path, params) {
+  const r = await fetch(`${path}?${q(params)}`);
+  if (!r.ok) throw new Error((await r.text()) || `HTTP ${r.status}`);
+  return r.json();
+}
+const kst = (t) => new Date((t + KST) * 1000).toISOString().slice(5, 16).replace("T", " ");
+const points = (rows, shift = 0) => rows.map(([t, v]) => ({ time: t + KST + shift * UNIT_S[state.unit], value: v }));
+const meta = (id) => catalog.find((c) => c.id === id);
+
+function clear(list, chart) { for (const s of list) chart.removeSeries(s); list.length = 0; }
+
+async function drawIndicators(my) {
+  const results = await Promise.all(state.indicators.map((id) => api("/api/indicator", { id }).then((d) => [id, d], () => [id, null])));
+  if (my !== seq) return;
+  clear(overlays, kit.chart);
+  let n = 0;
+  for (const [id, d] of results) {
+    if (!d) continue;
+    for (const o of meta(id).outputs) {
+      if (o.pane !== "price" || o.hidden || !d.outputs[o.name]) continue;
+      const s = kit.chart.addLineSeries({ color: LINE[n++ % LINE.length], lineWidth: 1, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false });
+      s.setData(points(d.outputs[o.name], d.shifts?.[o.name] || 0));
+      overlays.push(s);
+    }
+  }
+}
+
+async function drawPane(my) {
+  const box = root.querySelector(".an-sub");
+  box.hidden = !state.pane;
+  if (!state.pane) return;
+  let d;
+  try { d = await api("/api/indicator", { id: state.pane }); } catch { return; }
+  if (my !== seq) return;
+  clear(subSeries, sub);
+  let n = 0;
+  for (const o of meta(state.pane).outputs) {
+    if (o.hidden || !d.outputs[o.name]) continue;
+    const s = o.name === "hist"
+      ? sub.addHistogramSeries({ color: "#5a5d70", priceLineVisible: false, lastValueVisible: false })
+      : sub.addLineSeries({ color: LINE[n++ % LINE.length], lineWidth: 1, priceLineVisible: false, lastValueVisible: true });
+    s.setData(points(d.outputs[o.name]));
+    subSeries.push(s);
+  }
+  root.querySelector(".an-sub-name").textContent = meta(state.pane).name_ko;
+}
+
+function statusOf(p) {
+  if (p.invalidated_time) return ["무효", "muted"];
+  if (p.breakout_time) return ["이탈 확인", ""];
+  return ["확정", ""];
+}
+const DIR = { bullish: ["상승형", "up"], bearish: ["하락형", "down"], neutral: ["중립", "muted"] };
+
+function drawList() {
+  const tb = root.querySelector(".an-list tbody");
+  const list = found.map((p, i) => [p, i]).filter(([p]) => p.kind !== "level").reverse();
+  tb.replaceChildren(...list.map(([p, i]) => {
+    const tr = document.createElement("tr");
+    tr.tabIndex = 0;
+    tr.setAttribute("aria-selected", i === picked);
+    const [st, stc] = statusOf(p), [dir, dc] = DIR[p.direction] || DIR.neutral;
+    for (const [text, cls] of [[kst(p.confirmed_time), "num l"], [p.name_ko, "l"], [dir, "l " + dc], [st, "l " + stc]]) {
+      const td = tr.insertCell(); td.textContent = text; td.className = cls;
+    }
+    tr.onclick = () => { picked = picked === i ? -1 : i; drawList(); drawPicked(); };
+    tr.onkeydown = (e) => { if (e.key === "Enter") tr.onclick(); };
+    return tr;
+  }));
+  root.querySelector(".an-count").textContent = `${list.length}건 · 최근 ${COUNT - 1}개 확정 봉`;
+  root.querySelector(".an-empty").hidden = list.length > 0;
+}
+
+function drawPicked() {
+  for (const undo of patternMarks) undo();
+  patternMarks = [];
+  const levelLine = (price, title, color, style = 2) => {
+    const l = kit.candles.createPriceLine({ price, color, lineWidth: 1, lineStyle: style, axisLabelVisible: true, title });
+    patternMarks.push(() => kit.candles.removePriceLine(l));
+  };
+  for (const p of found) if (p.kind === "level") levelLine(p.price, `지지·저항 ${p.touches}회`, "#5a5d70", 1);
+  const p = found[picked];
+  const detail = root.querySelector(".an-detail");
+  detail.hidden = !p;
+  if (!p) { kit.candles.setMarkers([]); return; }
+  if (p.points) {
+    const s = kit.chart.addLineSeries({ color: "#e6e7ec", lineWidth: 2, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false });
+    s.setData(p.points.map((x) => ({ time: x.time + KST, value: x.price })));
+    s.setMarkers(p.points.map((x, i) => ({ time: x.time + KST, position: i > 0 && x.price < p.points[i - 1].price ? "belowBar" : "aboveBar", color: "#e6e7ec", shape: "circle", size: 0.6, text: x.label })));
+    patternMarks.push(() => kit.chart.removeSeries(s));
+  }
+  for (const side of Object.values(p.lines || {})) {
+    const s = kit.chart.addLineSeries({ color: "#8f93a8", lineWidth: 1, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false });
+    s.setData([{ time: side.from.time + KST, value: side.from.price }, { time: side.to.time + KST, value: side.to.price }]);
+    patternMarks.push(() => kit.chart.removeSeries(s));
+  }
+  kit.candles.setMarkers(p.start_time ? [{ time: p.end_time + KST, position: "aboveBar", color: "#e6e7ec", shape: "arrowDown", text: p.name_ko }] : []);
+  const rows = [["확정 시각", kst(p.confirmed_time) + " KST"]];
+  if (p.prz) { levelLine(p.prz.low, "반전 구간 하단", "#d8b25a"); if (p.prz.high !== p.prz.low) levelLine(p.prz.high, "반전 구간 상단", "#d8b25a"); rows.push(["반전 구간", `${fmtPrice(p.prz.low)} – ${fmtPrice(p.prz.high)}`]); }
+  if (p.neckline != null) { levelLine(p.neckline, "넥라인", "#d8b25a"); rows.push(["넥라인", fmtPrice(p.neckline)]); }
+  const c = p.convention || {};
+  for (const [k, label] of [["target", "관례 목표"], ["target1", "관례 목표 1"], ["target2", "관례 목표 2"], ["stop", "관례 손절"]]) {
+    if (c[k] == null) continue;
+    levelLine(c[k], label, k === "stop" ? "#58a6ff" : "#57d9a3");
+    rows.push([label, fmtPrice(c[k])]);
+  }
+  if (p.max_error != null) rows.push(["비율 최대 오차", (p.max_error * 100).toFixed(1) + "%"]);
+  for (const [k, v] of Object.entries(p.ratios || {})) rows.push([`비율 ${k}`, v.toFixed(3)]);
+  if (p.breakout_time) rows.push(["이탈 확인", kst(p.breakout_time) + " KST"]);
+  if (p.invalidated_time) rows.push(["무효 처리", kst(p.invalidated_time) + " KST"]);
+  detail.innerHTML = `<h3></h3><dl>${rows.map(() => "<div><dt></dt><dd class='num'></dd></div>").join("")}</dl>`;
+  detail.querySelector("h3").textContent = `${p.name_ko} · ${(DIR[p.direction] || DIR.neutral)[0]}`;
+  detail.querySelectorAll("dl div").forEach((el, i) => { el.children[0].textContent = rows[i][0]; el.children[1].textContent = rows[i][1]; });
+  if (p.points) kit.chart.timeScale().setVisibleRange({ from: p.points[0].time + KST - 40 * UNIT_S[state.unit], to: p.confirmed_time + KST + 40 * UNIT_S[state.unit] });
+}
+
+async function drawPatterns(my) {
+  let d;
+  try { d = await api("/api/patterns", { kinds: state.kinds.join(",") || "harmonic", threshold: state.threshold }); } catch (e) { root.querySelector(".an-count").textContent = "탐지 실패: " + e.message; return; }
+  if (my !== seq) return;
+  const keep = found[picked];
+  found = state.kinds.length ? d.patterns : [];
+  picked = keep ? found.findIndex((p) => p.name === keep.name && p.confirmed_time === keep.confirmed_time) : -1;
+  root.querySelector(".an-note").textContent = d.note_ko;
+  drawList(); drawPicked();
+}
+
+async function refresh(fit) {
+  const my = ++seq;
+  const msg = root.querySelector(".an-msg");
+  try {
+    const rows = await getCandles(state.market, state.unit, COUNT);
+    if (my !== seq) return;
+    kit.setData(rows, fit);
+    msg.hidden = true;
+  } catch (e) { msg.hidden = false; msg.textContent = "봉 조회 실패: " + e.message; return; }
+  await Promise.all([drawIndicators(my), drawPane(my), drawPatterns(my)]);
+}
+
+function controls() {
+  const sel = root.querySelector(".an-market");
+  const list = markets();
+  if (list.length && sel.options.length !== list.length) {
+    sel.replaceChildren(...list.map((m) => new Option(`${m.market.slice(4)}  ${m.name}`, m.market)));
+    sel.value = state.market;
+  }
+  const press = (group, test) => root.querySelectorAll(`${group} button`).forEach((b) => b.setAttribute("aria-pressed", test(b)));
+  press(".an-units", (b) => b.dataset.u === state.unit);
+  press(".an-kinds", (b) => state.kinds.includes(b.dataset.k));
+  press(".an-sens", (b) => Number(b.dataset.t) === state.threshold);
+  const chips = root.querySelector(".an-active");
+  chips.replaceChildren(...state.indicators.map((id) => {
+    const b = document.createElement("button");
+    b.className = "chip"; b.setAttribute("aria-pressed", "true"); b.title = "눌러서 제거";
+    b.textContent = meta(id)?.name_ko || id;
+    b.onclick = () => { state.indicators = state.indicators.filter((x) => x !== id); save(); controls(); refresh(false); };
+    return b;
+  }));
+  root.querySelector(".an-pane").value = state.pane || "";
+}
+
+export async function mount(el) {
+  root = el;
+  load();
+  el.innerHTML = `
+    <header class="view-bar">
+      <h1>차트 분석</h1>
+      <select class="mc-market an-market" aria-label="종목"></select>
+      <div class="sgroup an-units" role="group" aria-label="봉 주기">${UNITS.map(([u, l]) => `<button data-u="${u}">${l}</button>`).join("")}</div>
+      <select class="mc-market an-add" aria-label="가격 지표 추가"><option value="">가격 지표 추가</option></select>
+      <div class="an-active"></div>
+      <select class="mc-market an-pane" aria-label="보조 지표"><option value="">보조 지표 없음</option></select>
+    </header>
+    <div class="an-body">
+      <section class="panel an-chart-panel" aria-label="차트">
+        <div class="an-chart"></div>
+        <div class="an-sub"><span class="an-sub-name"></span><div class="an-sub-chart"></div></div>
+        <p class="mc-msg warn an-msg" hidden></p>
+      </section>
+      <section class="panel an-side" aria-label="패턴 탐지">
+        <h2><span class="ttl">패턴 탐지</span><span class="sub an-count"></span></h2>
+        <div class="an-filters">
+          <div class="sgroup an-kinds" role="group" aria-label="패턴 종류">${KINDS.map(([k, l]) => `<button data-k="${k}">${l}</button>`).join("")}</div>
+          <div class="an-sens-row"><span>전환 기준 폭</span><div class="sgroup an-sens" role="group" aria-label="전환 기준 폭">${SENS.map(([t, l]) => `<button data-t="${t}">${l}</button>`).join("")}</div></div>
+        </div>
+        <p class="an-note"></p>
+        <div class="mk-scroll"><table class="tbl an-list"><thead><tr><th class="l">확정</th><th class="l">패턴</th><th class="l">방향</th><th class="l">상태</th></tr></thead><tbody></tbody></table>
+          <p class="rv-rows-empty an-empty" hidden>이 구간에서 조건에 맞는 패턴이 없습니다</p></div>
+        <div class="an-detail" hidden></div>
+      </section>
+    </div>`;
+  kit = makeChart(el.querySelector(".an-chart"));
+  const base = makeChart(el.querySelector(".an-sub-chart"));
+  base.chart.removeSeries(base.candles);
+  sub = base.chart;
+  sub.applyOptions({ timeScale: { visible: false }, rightPriceScale: { minimumWidth: 80 } });
+  kit.chart.applyOptions({ rightPriceScale: { minimumWidth: 80 } });
+  kit.chart.timeScale().subscribeVisibleTimeRangeChange((r) => { if (r && subSeries.length) try { sub.timeScale().setVisibleRange(r); } catch { /* the lower pane has no data in that range yet */ } });
+  try { catalog = (await (await fetch("/api/analysis/catalog")).json()).indicators.filter((c) => c.kind === "series"); } catch { catalog = []; }
+  const group = (sel, test) => {
+    for (const g of [...new Set(catalog.map((c) => c.group))]) {
+      const og = document.createElement("optgroup"); og.label = g;
+      for (const c of catalog.filter((c) => c.group === g && test(c))) og.append(new Option(c.name_ko, c.id));
+      if (og.children.length) sel.append(og);
+    }
+  };
+  const add = el.querySelector(".an-add"), pane = el.querySelector(".an-pane");
+  group(add, (c) => c.outputs.some((o) => o.pane === "price"));
+  group(pane, (c) => c.outputs.some((o) => o.pane === "separate" && !o.hidden));
+  state.indicators = state.indicators.filter(meta);
+  if (state.pane && !meta(state.pane)) state.pane = "";
+  add.onchange = () => { if (add.value && !state.indicators.includes(add.value)) state.indicators.push(add.value); add.value = ""; save(); controls(); refresh(false); };
+  pane.onchange = () => { state.pane = pane.value; save(); refresh(false); };
+  el.querySelector(".an-market").onchange = (e) => { state.market = e.target.value; picked = -1; save(); refresh(true); };
+  el.querySelectorAll(".an-units button").forEach((b) => (b.onclick = () => { state.unit = b.dataset.u; picked = -1; save(); controls(); refresh(true); }));
+  el.querySelectorAll(".an-kinds button").forEach((b) => (b.onclick = () => {
+    state.kinds = state.kinds.includes(b.dataset.k) ? state.kinds.filter((k) => k !== b.dataset.k) : [...state.kinds, b.dataset.k];
+    picked = -1; save(); controls(); refresh(false);
+  }));
+  el.querySelectorAll(".an-sens button").forEach((b) => (b.onclick = () => { state.threshold = Number(b.dataset.t); picked = -1; save(); controls(); refresh(false); }));
+  controls();
+  await refresh(true);
+}
+export function show() { if (kit) { controls(); refresh(false); } timer = setInterval(() => { controls(); if (picked < 0) refresh(false); }, 30000); }
+export function hide() { clearInterval(timer); }

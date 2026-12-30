@@ -80,3 +80,13 @@ def test_trade_stats_use_realised_pnl_and_leave_undefined_ratios_empty():
     assert only_wins["profit_factor"] is None and only_wins["max_drawdown"] == 0
     empty = trade_stats([], seed=1000)
     assert empty["trades"] == 0 and empty["win_rate"] is None and empty["avg_ret"] is None and empty["first_ts"] is None
+
+
+def test_analysis_runs_on_closed_candles_only_and_rejects_bad_parameters():
+    from argus.analysis.indicators import BadInput
+
+    rows = [{"time": i * 60, "open": 1, "high": 1, "low": 1, "close": 1, "volume": 1} for i in range(5)]
+    assert [c["time"] for c in m._closed(rows)] == [0, 60, 120, 180]          # the forming candle is dropped
+    assert m._params({"market": "KRW-BTC", "n": "14", "k": "2.5"}, ("market",)) == {"n": 14, "k": 2.5}
+    with pytest.raises(BadInput):
+        m._params({"n": "abc"}, ())

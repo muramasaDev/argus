@@ -4,8 +4,9 @@ import * as multichart from "./views/multichart.js";
 import * as market from "./views/market.js";
 import * as system from "./views/system.js";
 import * as review from "./views/review.js";
+import * as analysis from "./views/analysis.js";
 
-const VIEWS = { trade: null, multi: multichart, market, review, system };
+const VIEWS = { trade: null, multi: multichart, analysis, market, review, system };
 const KEY = "argus.shell.v1";
 let snapshot = { ts: null, error: null, markets: [] };
 let current = "trade";
