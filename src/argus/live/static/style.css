@@ -20,12 +20,12 @@
   --up-bg: rgba(61, 220, 132, 0.2);
   --danger: #ff5a52;
   --danger-bg: rgba(255, 90, 82, 0.2);
-  --down: #58a6ff;
-  --down-bg: rgba(88, 166, 255, 0.2);
+  --down: #ff5a52;
+  --down-bg: rgba(255, 90, 82, 0.2);
   --amber: #ffb224;
   --amber-bg: rgba(255, 178, 36, 0.16);
   --gain: #3ddc84;      /* profit, in amounts and returns */
-  --loss: #58a6ff;      /* loss and a falling price share blue; gain and a rising price share green */
+  --loss: #ff5a52;      /* loss and a falling price share red; gain and a rising price share green */
   --ok: #57d9a3;        /* the one green left: a healthy feed or a met condition */
   --sans: "Pretendard Variable", Pretendard, "Segoe UI", "Malgun Gothic", system-ui, sans-serif;
   --mono: "Cascadia Mono", "Consolas", "D2Coding", monospace;   /* the command line and key caps only */
