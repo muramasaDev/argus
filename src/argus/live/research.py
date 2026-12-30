@@ -27,9 +27,72 @@ def _rows_exp008(res: dict) -> list[dict]:
              "val": m["net"]["mean"], "trades": m["round_trips"], "verdict": m["verdict"]} for code, m in res["markets"].items()]
 
 
+def _mean(seg: dict):
+    """Mean net return of a segment summary, or None when it holds no trades."""
+    net = seg.get("net") or {}
+    return net.get("mean")
+
+
+def _rows_exp010(res: dict) -> list[dict]:
+    """Passive round trips on historical order books, then the signal study on the same days."""
+    out = [{"market": code.replace("KRW-", ""), "rule": "지정가 왕복 (과거 호가)", "kind": "왕복당 순수익률",
+            "val": _mean(m["val"]), "trades": m["val"]["round_trips"], "verdict": m["verdict"]} for code, m in res["passive"].items()]
+    v = res["signal_verdicts"]
+    out.append({"market": "BTC·ETH", "rule": "S-003 진입 조건, 테이커 왕복", "kind": "신호 연구", "val": None, "trades": None, "verdict": v["entry_rule"]})
+    out += [{"market": "BTC·ETH", "rule": f"{SIGNAL[x['signal']]}, {x['horizon_s']}초 뒤", "kind": "신호 연구", "val": None, "trades": None,
+             "verdict": x["verdict"]} for x in v["signals"]]
+    return out
+
+
+def _rows_exp014(res: dict) -> list[dict]:
+    """The registered threshold only; the sensitivity thresholds carry no verdict."""
+    out = []
+    for code, m in res["markets"].items():
+        for r in m["val"]["rules"].values():
+            if "verdict" in r:
+                out.append({"market": code.replace("KRW-", ""), "rule": f"바이낸스 {r['threshold'] * 100:.2f}% 선행, {r['hold_s']}초 보유",
+                            "kind": "건당 순수익률", "val": _mean(r), "trades": r["trades"], "verdict": r["verdict"]})
+    return out
+
+
+EVENT = {"fomc": "FOMC", "cpi": "CPI"}
+PATTERN = {"H": "하모닉 상승형", "D": "이중 바닥", "I": "역헤드앤숄더"}
+GROUP = {"top": "거래대금 1~20위", "lower": "거래대금 21~60위"}
+SIDE = {"reversal": "전일 하락 5분의 1 매수", "momentum": "전일 상승 5분의 1 매수"}
+
+
+def _rows_cells(exp_id: str, res: dict) -> list[dict]:
+    """Experiments whose result file is a flat list of cells, each with its validation summary and verdict."""
+    out = []
+    for c in res["cells"]:
+        v = c["val"]
+        if exp_id == "EXP-011":
+            row = {"market": c["market"].replace("KRW-", ""), "rule": f"{EVENT.get(c['event'], c['event'])} {c['hyp']}", "kind": "발표 구간 평균 수익률",
+                   "val": v.get("mean"), "trades": v.get("n")}
+        elif exp_id == "EXP-012":
+            row = {"market": c["market"].replace("KRW-", ""), "rule": f"모형으로 거른 지정가 왕복 ({c['variant']})", "kind": "왕복당 순수익률",
+                   "val": _mean(v), "trades": v.get("round_trips")}
+        elif exp_id == "EXP-013":
+            row = {"market": "알트 상위 20", "rule": f"거래대금 급증 돌파, {c['hold_bars'] * 15}분 보유", "kind": "건당 순수익률",
+                   "val": _mean(v), "trades": v.get("trades")}
+        elif exp_id == "EXP-015":
+            row = {"market": "BTC·ETH·알트 상위 20", "rule": f"{PATTERN[c['cell']]} ({c['timeframe']} 봉)", "kind": "건당 순수익률",
+                   "val": _mean(v), "trades": v.get("trades")}
+        else:  # EXP-016
+            row = {"market": GROUP[c["group"]], "rule": SIDE[c["side"]], "kind": "하루 평균 순수익률", "val": _mean(v), "trades": v.get("days")}
+        out.append({**row, "verdict": c["verdict"]})
+    return out
+
+
 def _rows(exp_id: str, res: dict) -> list[dict]:
     if exp_id == "EXP-004":
         return _rows_exp004(res)
+    if exp_id == "EXP-010":
+        return _rows_exp010(res)
+    if exp_id == "EXP-014":
+        return _rows_exp014(res)
+    if exp_id in ("EXP-011", "EXP-012", "EXP-013", "EXP-015", "EXP-016"):
+        return _rows_cells(exp_id, res)
     if exp_id == "EXP-008":
         return _rows_exp008(res)
     if exp_id == "EXP-009":
@@ -41,7 +104,7 @@ def _rows(exp_id: str, res: dict) -> list[dict]:
         m = res["markets"][v["market"]]
         if exp_id == "EXP-001":  # a filter comparison: the number is a difference between two variants
             val = next((c for c in m["segments"]["val"]["comparisons"] if f"{c['a']} - {c['b']}" == v["comparison"]), None)
-            out.append({"market": v["market"], "rule": f"15분 봉, {v['comparison']}", "kind": "필터 효과",
+            out.append({"market": v["market"], "rule": f"15분 봉, {v['comparison']}", "kind": "연율 차이 (필터)",
                         "val": val and val["annual_log_diff"], "trades": val and val["trades_a"], "verdict": v["verdict"]})
             continue
         if exp_id == "EXP-003":
@@ -50,7 +113,7 @@ def _rows(exp_id: str, res: dict) -> list[dict]:
         else:
             run = m["segments"]["val"]["runs"][v["variant"]]
             rule = v["variant"]
-        out.append({"market": v["market"], "rule": rule, "kind": "전략 수익",
+        out.append({"market": v["market"], "rule": rule, "kind": "연율 로그수익률",
                     "val": run["ann_log"], "trades": run["trades"], "verdict": v["verdict"]})
     return out
 
@@ -63,6 +126,13 @@ TITLES = {
     "EXP-005": "일봉 추세 규칙 (20일 이동평균, 28일 모멘텀)",
     "EXP-008": "지정가 왕복의 실제 손익 (기록 데이터)",
     "EXP-009": "종목 간 모멘텀 (주 단위 재구성)",
+    "EXP-010": "과거 호가로 지정가 왕복과 호가 신호 재검증",
+    "EXP-011": "FOMC·CPI 발표 전후의 가격 움직임 (사건 연구)",
+    "EXP-012": "날마다 다시 배우는 모형으로 왕복 시도 거르기",
+    "EXP-013": "알트코인 거래대금 급증 돌파 (15분 봉)",
+    "EXP-014": "바이낸스 가격의 초 단위 선행",
+    "EXP-015": "차트 패턴 뒤의 손익",
+    "EXP-016": "알트코인 일간 반전과 모멘텀 (유동성 그룹별)",
 }
 
 
