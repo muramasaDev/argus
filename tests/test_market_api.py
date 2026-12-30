@@ -257,3 +257,26 @@ def test_tether_gap_compares_upbit_with_the_index_price_in_won():
     assert derivs.tether_gap("BTCUSDT", {"index": None, "last": 70_000.0}, tickers)["gap"] == pytest.approx(101e6 / 98e6 - 1)   # no index: last price
     assert derivs.tether_gap("XYZUSDT", {"index": 1.0}, tickers) is None            # Upbit does not list it
     assert derivs.tether_gap("BTCUSDT", {"index": 70_000.0}, tickers[:1]) is None   # no tether price
+
+
+def test_estimated_liquidation_map_places_levels_and_drops_swept_ones():
+    from argus.live import derivs
+
+    H = 3600
+    # hour 0 adds 100 contracts at 100; hour 1 removes some; hour 2 adds 50 at 110
+    oi = [[0, 1000.0], [H, 1100.0], [2 * H, 1050.0], [3 * H, 1100.0]]
+    bars = [[0, 100, 100, 100, 100], [H, 100, 104, 96, 100], [2 * H, 110, 110, 110, 110], [3 * H, 110, 112, 108, 110]]
+    m = derivs.estimate_liq_map(oi, bars, last=110.0, leverages=(10, 25), bins=20, span=0.2)
+    assert m["edges"][0] == pytest.approx(88.0) and m["edges"][-1] == pytest.approx(132.0) and len(m["long_usd"]) == 20
+    at = lambda price: int((price - 88.0) / (44.0 / 20))
+    # hour 0: 100 contracts x 100 = 10,000 usd, half long, two tiers -> 2,500 each
+    assert m["long_usd"][at(90.0)] == pytest.approx(2500.0)             # 10x long from 100 liquidates at 90: not reached
+    assert m["long_usd"][at(96.0)] == 0.0                               # 25x long at 96 was swept by the low of hour 1
+    assert m["short_usd"][at(104.0)] == 0.0                             # 25x short at 104 was swept by the high of hour 1
+    assert m["short_usd"][at(110.0)] == 0.0                             # 10x short at 110 was reached in hour 2
+    # hour 2: 50 contracts x 110 = 5,500 usd -> 1,375 each; 25x short at 114.4 and 10x short at 121 survive
+    assert m["short_usd"][at(114.4)] == pytest.approx(1375.0) and sum(m["short_usd"]) == pytest.approx(2 * 1375.0)   # 121.0 sits on a bin edge
+    assert m["long_usd"][at(105.6)] == pytest.approx(1375.0) and m["long_usd"][at(99.0)] == pytest.approx(1375.0)
+    assert sum(m["long_usd"]) + sum(m["short_usd"]) == pytest.approx(2500.0 + 4 * 1375.0)      # the hour that lost open interest adds nothing
+    assert derivs.parse_bars({"list": [["7200000", "3", "4", "2", "3.5", "0", "0"], ["3600000", "1", "2", "0.5", "1.5", "0", "0"]]}) == \
+        [[3600, 1.0, 2.0, 0.5, 1.5], [7200, 3.0, 4.0, 2.0, 3.5]]
