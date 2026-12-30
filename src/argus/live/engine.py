@@ -419,7 +419,11 @@ async def require_local_host(request: web.Request, handler):
     """
     if f"http://{(request.host or '').lower()}" not in request.app["allowed_origins"]:
         raise web.HTTPForbidden(text="this terminal answers only on its own local address")
-    return await handler(request)
+    response = await handler(request)
+    if request.path.startswith("/static/") or request.path == "/":
+        # The browser must revalidate scripts and styles on every load; an edited module is otherwise served stale.
+        response.headers["Cache-Control"] = "no-cache"
+    return response
 
 
 def make_app(engine: Engine, port: int, account=None) -> web.Application:

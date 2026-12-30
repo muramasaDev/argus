@@ -49,6 +49,19 @@ export function makeChart(el) {
     if (fit) chart.timeScale().fitContent();
   }
 
+  // Newer bars from a short refresh replace the bar with the same open time or are appended; older history is kept.
+  function merge(tail) {
+    if (!rows.length) return setData(tail, true);
+    const next = rows.slice();
+    for (const c of tail) {
+      const last = next[next.length - 1];
+      if (c.time === last.time) next[next.length - 1] = c;
+      else if (c.time > last.time) next.push(c);
+      else { const i = next.findIndex((r) => r.time === c.time); if (i >= 0) next[i] = c; }
+    }
+    setData(next, false);
+  }
+
   // compute(rows) returns [{time, value}] in chart time; rows without a value are left out, never interpolated.
   function setOverlay(id, compute, color) {
     removeOverlay(id);
@@ -65,7 +78,7 @@ export function makeChart(el) {
     return r.map((c, i) => (v[i] == null ? null : { time: c.time + KST, value: v[i] })).filter(Boolean);
   };
 
-  return { chart, candles, setData, setOverlay, removeOverlay, maOverlay, toChartTime: (t) => t + KST, destroy: () => chart.remove() };
+  return { chart, candles, setData, merge, setOverlay, removeOverlay, maOverlay, toChartTime: (t) => t + KST, destroy: () => chart.remove() };
 }
 
 export async function getCandles(market, unit, count = 300) {
