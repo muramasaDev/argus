@@ -125,3 +125,26 @@ def test_derivatives_requests_are_cached_per_symbol_and_kind():
     now[0] = 61.0
     x.series("BTCUSDT", "ratio")
     assert len(calls) == 3
+
+
+def test_liquidations_are_appended_to_a_file_per_utc_day_and_a_write_error_does_not_raise(tmp_path):
+    import json
+
+    from argus.live import derivs as d
+
+    folder = tmp_path / "liq"
+    dv = d.Derivs(record_dir=folder)
+    late = 1_800_057_599_000                                   # 2027-01-15 23:59:59 UTC
+    dv.record([{"type": "connected"}], now_ms=late)
+    dv.record([{"symbol": "BTCUSDT", "side": "long", "price": 1.0, "size": 2.0, "ts": late}], now_ms=late)
+    dv.record([{"type": "disconnected"}], now_ms=late + 2000)  # two seconds later is the next UTC day
+    dv.record([], now_ms=late)
+    assert sorted(p.name for p in folder.iterdir()) == ["2027-01-15.jsonl", "2027-01-16.jsonl"]
+    rows = [json.loads(x) for x in (folder / "2027-01-15.jsonl").read_text(encoding="utf-8").splitlines()]
+    assert [r.get("type") for r in rows] == ["connected", None] and rows[1]["recv_ms"] == late and rows[1]["side"] == "long"
+    d.Derivs().record([{"type": "connected"}])                 # no folder given: nothing is written
+    blocked = tmp_path / "file"
+    blocked.write_text("x")
+    bad = d.Derivs(record_dir=blocked / "sub")                 # the folder cannot be created
+    bad.record([{"type": "connected"}])
+    assert bad.record_error and bad._dir is None

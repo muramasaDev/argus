@@ -190,7 +190,7 @@ WebSocket은 30초마다 ping을 보내고 20초 안에 응답이 없으면 끊�
 | `https://data.binance.vision/data/spot/daily/klines/{심볼}/1s/{심볼}-1s-{날짜}.zip` | 1초 봉(EXP-014) | `data/binance.py` `fetch` | 파일마다 0.2초 쉼 | 404는 `.missing` 표시. 그 밖의 오류는 예외로 중단. 재시도 없음. 임시 파일을 거치지 않고 바로 쓴다. 시간 초과 60초 |
 
 | `https://api.bybit.com/v5/market/{tickers\|open-interest\|funding/history\|account-ratio}` | 파생 지표 화면 | `live/derivs.py` `_get` | 화면이 열려 있을 때 5초마다 요청하되 캐시 시간 안에서는 호출하지 않음 | 오류는 화면에 502로 표시. 재시도 없음 |
-| `wss://stream.bybit.com/v5/public/linear` 토픽 `allLiquidation.{심볼}` | 청산 체결 수집(BTC, ETH, XRP, SOL, DOGE) | `live/derivs.py` `keep_streaming` | 상시 연결, 20초 하트비트 | 끊기면 1초부터 60초까지 늘려 가며 재연결. 끊긴 구간은 채우지 않는다 |
+| `wss://stream.bybit.com/v5/public/linear` 토픽 `allLiquidation.{심볼}` | 청산 체결 수집(BTC, ETH, XRP, SOL, DOGE) | `live/derivs.py` `keep_streaming` | 상시 연결, 20초 하트비트 | 끊기면 1초부터 60초까지 늘려 가며 재연결. 끊긴 구간은 채우지 않는다. 받은 체결과 연결·끊김 표시는 `data/raw/bybit/liquidations/`에 날짜별로 기록 |
 
 두 로더 모두 2026년 날짜를 요청하면 `ValueError`를 낸다. 파일의 체크섬은 검증하지 않는다.
 
