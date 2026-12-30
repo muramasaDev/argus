@@ -4,7 +4,13 @@
 # Remove them with:  "ARGUS Recorder","ARGUS Terminal","ARGUS Report" | ForEach-Object { Unregister-ScheduledTask -TaskName $_ -Confirm:$false }
 $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable `
     -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1) -MultipleInstances IgnoreNew
-$trigger = New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME
+# Two triggers: at logon, and every 5 minutes. The second is the watchdog: if the task was ended
+# (closed console, killed process), it starts again within 5 minutes. While the task is running,
+# MultipleInstances IgnoreNew makes the repeat trigger do nothing.
+$trigger = @(
+    (New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME),
+    (New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes 5))
+)
 $tasks = @{
     "ARGUS Recorder" = @("record.ps1", "Records Upbit public order book and trades for ARGUS research. No orders, no keys.")
     "ARGUS Terminal" = @("terminal.ps1", "ARGUS paper-trading terminal on 127.0.0.1:8787. No orders, no keys.")
