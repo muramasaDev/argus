@@ -17,6 +17,9 @@ UNITS = {"1": "minutes/1", "3": "minutes/3", "5": "minutes/5", "15": "minutes/15
          "60": "minutes/60", "240": "minutes/240", "D": "days", "W": "weeks"}
 MAX_COUNT = 600
 CANDLE_TTL_S = 2.0
+YOUNG_DAYS = 60                  # a market listed this recently is marked in the views (EXP-018)
+LISTING_CHECK_PAUSE_S = 1.0      # one daily-candle request a second while the ages are being learned
+LISTING_RECHECK_S = 6 * 3600.0
 TICKER_POLL_S = 5.0
 LISTING_TTL_S = 3600.0
 
@@ -74,6 +77,8 @@ class MarketData:
         self._candles: dict[tuple, tuple[float, list]] = {}
         self.scans: dict[tuple, tuple[float, dict]] = {}
         self.scan_lock = asyncio.Lock()
+        self._day_candles: dict[str, int] = {}       # market -> daily candles seen, asked for at most YOUNG_DAYS + 1
+        self._day_candles_at: dict[str, float] = {}
 
     def listing(self) -> dict[str, dict]:
         if self._clock() - self._names_at > LISTING_TTL_S:
@@ -88,9 +93,44 @@ class MarketData:
         rows = self._get("ticker", {"markets": ",".join(sorted(names))})
         self.tickers = [{"market": r["market"], "name": names[r["market"]]["name"], "warning": names[r["market"]]["warning"],
                          "price": r["trade_price"], "change": r["signed_change_rate"], "value_24h": r["acc_trade_price_24h"],
-                         "high": r["high_price"], "low": r["low_price"], "prev_close": r["prev_closing_price"]} for r in rows]
+                         "high": r["high_price"], "low": r["low_price"], "prev_close": r["prev_closing_price"],
+                         "young_days": self.young_days(r["market"])} for r in rows]
         self.tickers_at, self.error = time.time() * 1000, None
         return self.tickers
+
+    # ---- listing age: EXP-018 found that new KRW listings lag for at least a month, so the views mark them ----
+
+    def young_days(self, market: str) -> int | None:
+        """Days since the first daily candle if that is at most YOUNG_DAYS; None for an older market or one not checked yet."""
+        n = self._day_candles.get(market)
+        return n - 1 if n is not None and 0 < n <= YOUNG_DAYS else None
+
+    def check_listing_age(self, market: str) -> int:
+        n = len(self._get(f"candles/{UNITS['D']}", {"market": market, "count": YOUNG_DAYS + 1}))
+        self._day_candles[market], self._day_candles_at[market] = n, self._clock()
+        return n
+
+    def next_listing_check(self) -> str | None:
+        """A market never checked, or a young one whose count is stale. An old market is never asked again."""
+        now = self._clock()
+        for m in sorted(self._names):
+            n = self._day_candles.get(m)
+            if n is None or (n <= YOUNG_DAYS and now - self._day_candles_at[m] > LISTING_RECHECK_S):
+                return m
+        return None
+
+    async def keep_checking_listings(self) -> None:
+        while True:
+            m = self.next_listing_check()
+            if m is None:
+                await asyncio.sleep(60)
+                continue
+            try:
+                await asyncio.to_thread(self.check_listing_age, m)
+            except Exception:
+                # leave it unchecked for now, but do not ask again at once
+                self._day_candles[m], self._day_candles_at[m] = 0, self._clock()
+            await asyncio.sleep(LISTING_CHECK_PAUSE_S)
 
     async def keep_polling(self) -> None:
         while True:
@@ -251,7 +291,7 @@ def scan(md: MarketData, unit: str, top: int, threshold: float) -> dict:
             failed.append(t["market"])
             continue
         last = candles[-1]["close"] if candles else None
-        rows += [{"market": t["market"], "name_market": t["name"], "last_close": last, **x} for x in found]
+        rows += [{"market": t["market"], "name_market": t["name"], "last_close": last, "young_days": t.get("young_days"), **x} for x in found]
     rows.sort(key=lambda r: (r["bars_ago"], r["market"]))
     return {"unit": unit, "threshold": threshold, "scanned": len(ranked) - len(failed), "failed": failed, "bars": SCAN_BARS - 1,
             "recent": SCAN_RECENT, "ts": time.time() * 1000, "rows": rows}

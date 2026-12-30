@@ -57,7 +57,7 @@ def test_market_data_caches_candles_briefly_and_keeps_the_last_tickers_on_failur
     md = m.MarketData(get, clock=lambda: now[0])
     t = md.poll_tickers()
     assert t == [{"market": "KRW-BTC", "name": "비트코인", "warning": True, "price": 10.0, "change": 0.01, "value_24h": 5.0,
-                  "high": 11.0, "low": 9.0, "prev_close": 9.9}] and md.error is None
+                  "high": 11.0, "low": 9.0, "prev_close": 9.9, "young_days": None}] and md.error is None
     before = n[0]
     md.candles("KRW-BTC", "1", 10); md.candles("KRW-BTC", "1", 10)
     assert n[0] == before + 1                       # the second call within 2 s is served from the cache
@@ -222,3 +222,27 @@ def test_depth_history_keeps_one_book_a_second_and_serves_only_newer_rows():
     for bad in ({}, {"market": "BTC"}, {"market": "KRW-BTC", "since": "x"}, {"market": "KRW-BTC", "limit": "0"}, {"market": "KRW-BTC", "limit": "99999"}):
         with pytest.raises(web.HTTPBadRequest):
             d.parse_query(bad)
+
+
+def test_listing_age_marks_young_markets_and_rechecks_only_those():
+    from argus.live import market_api as m
+
+    now = [0.0]
+    asked = []
+
+    def get(path, params):
+        if path == "market/all":
+            return [{"market": "KRW-NEW", "korean_name": "새"}, {"market": "KRW-OLD", "korean_name": "옛"}, {"market": "BTC-X", "korean_name": "x"}]
+        asked.append((path, params["market"], params["count"]))
+        return [{}] * (21 if params["market"] == "KRW-NEW" else 61)
+
+    md = m.MarketData(get=get, clock=lambda: now[0])
+    md.listing()
+    assert md.young_days("KRW-NEW") is None and md.next_listing_check() == "KRW-NEW"          # nothing is known yet
+    assert md.check_listing_age("KRW-NEW") == 21 and md.young_days("KRW-NEW") == 20
+    assert md.next_listing_check() == "KRW-OLD"
+    md.check_listing_age("KRW-OLD")
+    assert md.young_days("KRW-OLD") is None and md.next_listing_check() is None
+    assert asked == [("candles/days", "KRW-NEW", 61), ("candles/days", "KRW-OLD", 61)]
+    now[0] = m.LISTING_RECHECK_S + 1
+    assert md.next_listing_check() == "KRW-NEW"                                                # the young one is asked again; the old one never

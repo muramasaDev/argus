@@ -385,6 +385,7 @@ async def _start(app: web.Application) -> None:
         app["tasks"].append(asyncio.create_task(app["account"].keep_refreshing()))
     if app.get("market_data"):
         app["tasks"].append(asyncio.create_task(app["market_data"].keep_polling()))
+        app["tasks"].append(asyncio.create_task(app["market_data"].keep_checking_listings()))
     if app.get("derivs"):
         app["tasks"].append(asyncio.create_task(app["derivs"].keep_streaming()))
 

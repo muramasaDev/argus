@@ -39,7 +39,7 @@ function draw() {
     const [dir, dc] = DIR[r.direction] || DIR.neutral;
     const now = live.get(r.market)?.price ?? r.last_close;
     const cells = [
-      [r.market.slice(4), "l wt-sym"], [r.name_market, "l wt-name"], [r.name_ko, "l"], [dir, "l " + dc], [STATUS[r.status], "l"],
+      [r.market.slice(4), "l wt-sym"], [r.name_market + (r.young_days != null ? ` · 상장 ${r.young_days}일` : ""), "l wt-name" + (r.young_days != null ? " warn" : "")], [r.name_ko, "l"], [dir, "l " + dc], [STATUS[r.status], "l"],
       [kst(r.event_time), "num l"], [r.bars_ago === 0 ? "직전 봉" : `${r.bars_ago}봉 전`, "num"],
       [fmtPrice(now), "num"], [r.target == null ? "–" : fmtPrice(r.target), "num"], [gap(r.target, now), "num wt-gap"],
       [r.stop == null ? "–" : fmtPrice(r.stop), "num"], [gap(r.stop, now), "num wt-gap"],
