@@ -905,3 +905,34 @@ def test_exp018_peer_excess_uses_only_markets_seasoned_by_the_event_day():
     assert got == pytest.approx(1.001 ** 30 - 1)               # only market 1 counts; the benchmark is not its own peer
     assert exp018.peer_excess({"open": o}, 200, 31, 161, 0, firsts) is None      # past the data
     assert exp018.peer_excess({"open": o}, 100, 1, 31, 0, firsts) is None        # no market had 180 days of history by day 100
+
+
+# ---- EXP-019 ----
+
+def test_exp019_rate_is_the_last_one_dated_before_the_day_and_expires():
+    from datetime import date
+
+    from argus.experiments import exp019
+
+    rows = [("2024-03-01", 1300.0), ("2024-03-04", 1310.0), ("2024-03-05", 1320.0)]
+    days = [date(2024, 3, 1), date(2024, 3, 2), date(2024, 3, 4), date(2024, 3, 5), date(2024, 3, 15), date(2024, 3, 16)]
+    fx = exp019.fx_before(rows, days, 10)
+    assert np.isnan(fx[0])                                    # nothing is dated before the first day
+    assert fx[1] == 1300.0 and fx[2] == 1300.0                # the rate of the 4th is not known at 00:00 UTC on the 4th
+    assert fx[3] == 1310.0 and fx[4] == 1320.0                # ten days old: still used
+    assert np.isnan(fx[5])                                    # eleven days old: dropped
+    p = exp019.premium(np.array([1.05e8, np.nan]), np.array([70_000.0, 70_000.0]), np.array([1400.0, 1400.0]))
+    assert p[0] == pytest.approx(1.05e8 / (70_000 * 1400) - 1) and np.isnan(p[1])
+
+
+def test_binance_daily_files_and_fred_rows_are_parsed_and_2026_is_refused(tmp_path):
+    from argus.data import binance, fred
+
+    text = "open_time,open,high,low,close\n1704067200000,42283.58,1,1,1\n1735689600000000,93576.00,1,1,1\n"
+    assert binance.parse_daily(text) == [("2024-01-01", 42283.58), ("2025-01-01", 93576.0)]      # ms and microseconds, header skipped
+    with pytest.raises(ValueError):
+        binance.fetch_daily(tmp_path, ["BTCUSDT"], ["2026-01"])
+    with pytest.raises(ValueError):
+        fred.fetch(tmp_path, "DEXKOUS", "2025-01-01", "2026-01-31")
+    csv = "observation_date,DEXKOUS\n2025-12-30,1440.1\n2025-12-25,.\n2025-12-24,\n2025-12-23,1450.5\n2026-01-02,1460.0\n"
+    assert fred.parse(csv) == [("2025-12-23", 1450.5), ("2025-12-30", 1440.1)]                  # holidays skipped, 2026 dropped, sorted
