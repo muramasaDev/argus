@@ -444,7 +444,7 @@ def cmd_live(a: argparse.Namespace) -> int:
     if a.real:
         return _live_real(a)
     engine.serve(a.market, a.data, a.seed, a.fee, a.port, not a.no_record, a.reset, auto=not a.no_auto,
-                 account=_account_watch() if a.account else None)
+                 account=_account_watch() if a.account else None, rule=a.rule)
     return 0
 
 
@@ -566,6 +566,8 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--fee", type=float, default=0.0005, help="fee per side for a new ledger (assumption)")
     s.add_argument("--port", type=int, default=8787)
     s.add_argument("--no-auto", action="store_true", help="start with automatic entries off (key A turns them on)")
+    s.add_argument("--rule", choices=["limit", "obi"], default="limit",
+                   help="paper rule: limit = resting limit round trips (S-006, untested), obi = market-order rule S-003 (rejected)")
     s.add_argument("--no-record", action="store_true", help="do not record trades and order book to disk")
     s.add_argument("--reset", action="store_true", help="archive the paper ledger and start from the seed")
     s.add_argument("--account", action="store_true", help="show the real account balance, read-only (needs keys in the environment); orders stay simulated")

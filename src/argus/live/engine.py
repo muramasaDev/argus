@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import math
 import time
 import uuid
 from collections import deque
@@ -23,7 +24,8 @@ from argus.data import upbit
 from argus.data.stream import BookDedup, HourlyWriter
 from argus.live import depth_api
 from argus.live.paper import PaperBroker
-from argus.live.strategy import ObiScalp, Risk
+from argus.live.limit import LimitBook
+from argus.live.strategy import ObiScalp, PassiveRoundTrip, Risk
 
 UPBIT_WS = "wss://api.upbit.com/websocket/v1"
 STATIC = Path(__file__).parent / "static"
@@ -72,10 +74,11 @@ class Market:
 
 
 class Engine:
-    def __init__(self, markets: list[str], broker: PaperBroker, data_root: Path | None, depth: int = 15):
+    def __init__(self, markets: list[str], broker: PaperBroker, data_root: Path | None, depth: int = 15, strategy=None):
         self.markets = {m: Market(m) for m in markets}
         self.broker = broker
-        self.strategy = ObiScalp()
+        self.strategy = strategy or ObiScalp()
+        self.limits = LimitBook()    # resting paper orders; only a passive strategy places any
         self.risk = Risk()
         self.auto = True
         self.listing_age = None      # market -> (looked up, days since a recent listing); set when the market overview is attached
@@ -141,6 +144,7 @@ class Engine:
             is_buy = msg["ask_bid"] == "BID"
             if m.add_trade(msg["trade_timestamp"], msg["trade_price"], msg["trade_volume"], is_buy, msg["sequential_id"]):
                 self.strategy.on_trade(m.code, msg["trade_timestamp"], is_buy, msg["trade_price"] * msg["trade_volume"])
+                self._book_fills(m, self.limits.on_trade(m.code, msg["trade_timestamp"], msg["trade_price"], msg["trade_volume"], is_buy))
                 if self._writer:
                     self._writer.write("trade", datetime.fromtimestamp(recv / 1000, UTC), {**msg, "recv_ts": recv})
         elif kind == "ticker":
@@ -154,6 +158,9 @@ class Engine:
     def step(self, m: Market, t: int) -> None:
         """One decision per order book update. Exits first, and they are never blocked by the risk gate."""
         if not m.asks or not m.bids:
+            return
+        if getattr(self.strategy, "passive", False):
+            self.step_passive(m, t)
             return
         b = self.broker
         pos = b.pos.get(m.code)
@@ -184,7 +191,83 @@ class Engine:
         self.risk.note_entry(t)
         self.log("ENTRY", m.code, why, px=fill["avg_px"], qty=fill["qty"], value=fill["value"], fee=fill["fee"])
 
+    # ---- resting limit orders (paper) ----
+
+    HOW = {"queue used up": "대기열 소진", "trade through the price": "가격 관통 체결", "quote reached the price": "반대 호가 도달"}
+
+    def step_passive(self, m: Market, t: int) -> None:
+        """One pass for a strategy that rests limit orders: fills, expiries, the exit order, then a new attempt."""
+        s, b, lb = self.strategy, self.broker, self.limits
+        self._book_fills(m, lb.on_book(m.code, t, m.bids, m.asks))
+        for o in lb.expire(t):
+            if o.side == "buy":
+                self.log("CANCEL", m.code, f"매수 지정가 {o.price:,.10g} 취소: {s.p.entry_wait_s:.0f}초 안에 다 체결되지 않음 (체결 {o.filled / o.qty:.0%})")
+                s.note_exit(m.code, t)
+            else:
+                self._sell(m, t, f"매도 지정가 {s.p.exit_wait_s:.0f}초 미체결, 시장가 청산")
+        resting = lb.open(m.code)
+        if resting and resting[0].side == "buy" and (self.risk.kill or not self.auto):
+            for o in resting:                      # switching entries off pulls the bid; what already filled is kept and sold
+                lb.cancel(o.oid)
+            self.log("CANCEL", m.code, "매수 지정가 취소: 자동 진입 꺼짐 또는 비상 정지")
+            resting = []
+        pos = b.pos.get(m.code)
+        if pos:
+            if not resting:
+                left = max(pos["entry_ts"] + int(s.p.exit_wait_s * 1000) - t, 0)
+                price = s.exit_price(m.asks, pos)
+                if lb.place(m.code, "sell", price, pos["qty"], t, m.bids, m.asks, ttl_ms=left, reason="지정가 매도") is None:
+                    self._sell(m, t, "매도 지정가를 걸 수 없음, 시장가 청산")
+            return
+        if resting or not self.auto:
+            return
+        go, why, feats = s.entry(m.code, m.asks, m.bids, t, b.fee)
+        if not go:
+            return
+        equity = b.equity(self.bids())
+        self._roll_day(datetime.fromtimestamp(t / 1000, UTC).date(), equity)
+        backlog_ms = (time.monotonic() - m.book_seen) * 1000
+        known, listed = self.listing_age(m.code) if self.listing_age else (True, None)
+        ok, block = self.risk.check_entry(t, equity, 0.0, backlog_ms, listed, known)   # a resting order does not pay the spread
+        if not ok:
+            self._reject(m.code, block)
+            s.note_exit(m.code, t)
+            return
+        price = m.bids[0][0]
+        krw = min(equity * self.risk.limits.position_frac, b.cash / (1 + b.fee))
+        qty = math.floor(krw / price * 1e8) / 1e8
+        if qty * price < b.min_order:
+            self._reject(m.code, "주문 금액이 최소 주문 5,000원 미만이거나 현금 부족")
+            s.note_exit(m.code, t)
+            return
+        o = lb.place(m.code, "buy", price, qty, t, m.bids, m.asks, ttl_ms=int(s.p.entry_wait_s * 1000), reason=why)
+        if o:
+            self.log("ORDER", m.code, f"매수 지정가 {price:,.10g} × {qty:.8g} 대기 (앞 물량 {o.queue:.8g}). {why}", px=price, qty=qty)
+
+    def _book_fills(self, m: Market, fills: list[dict]) -> None:
+        """Book what the paper matcher filled. A buy that cannot be paid for is cancelled."""
+        for f in fills:
+            how = self.HOW.get(f["how"], f["how"])
+            first = m.code not in self.broker.pos
+            fill = self.broker.fill_at(m.code, f["side"], f["qty"], f["price"], f["ts"], f["reason"] if f["side"] == "buy" else f"지정가 매도 체결 ({how})")
+            if fill is None:
+                self.limits.cancel(f["oid"])
+                continue
+            if f["side"] == "buy":
+                if first:
+                    self.risk.note_entry(f["ts"])
+                self.log("ENTRY", m.code, f"지정가 매수 체결 ({how}, 대기 {f['waited_ms'] / 1000:.1f}초)", px=fill["avg_px"], qty=fill["qty"],
+                         value=fill["value"], fee=fill["fee"])
+            else:
+                tr = fill["trade"]
+                if m.code not in self.broker.pos:
+                    self.strategy.note_exit(m.code, f["ts"])
+                self.log("EXIT", m.code, f"지정가 매도 체결 ({how}, {tr['ret']:+.2%})", px=fill["avg_px"], qty=fill["qty"], value=fill["value"],
+                         fee=fill["fee"], pnl=tr["pnl"], ret=tr["ret"], trade=tr)
+
     def _sell(self, m: Market, t: int, why: str) -> None:
+        for o in self.limits.open(m.code):         # a market sale replaces whatever was resting
+            self.limits.cancel(o.oid)
         fill = self.broker.sell(m.code, m.bids, t, why)
         if fill is None:
             return
@@ -271,6 +354,7 @@ class Engine:
         acct = self.broker.summary(bids)
         self._roll_day(datetime.now(UTC).date(), acct["equity"])
         acct["risk"] = self.risk.state(acct["equity"])
+        acct["orders"] = [o.view() for o in self.limits.open()]
         return acct
 
     def init_payload(self) -> dict:
@@ -475,13 +559,16 @@ def make_app(engine: Engine, port: int, account=None, liquidation_dir: Path | No
 
 
 def serve(markets: list[str], data: Path, seed: float, fee: float, port: int, record: bool, reset: bool, auto: bool = True, broker=None,
-          account=None) -> None:
+          account=None, rule: str = "limit") -> None:
     ledger = Path(data) / "paper" / "ledger.jsonl"
     if reset and ledger.exists():
         ledger.rename(ledger.with_name(f"ledger.{datetime.now():%Y%m%d-%H%M%S}.jsonl"))
     if broker is None:
         broker = PaperBroker.restore(ledger) if ledger.exists() else PaperBroker(seed, fee, ledger)
-    engine = Engine(markets, broker, Path(data) / "raw" / "upbit" / "stream" if record else None)
+    # Resting orders exist on paper only. A real-order session keeps the market-order rule it was approved for.
+    passive = rule == "limit" and not getattr(broker, "is_live", False)
+    engine = Engine(markets, broker, Path(data) / "raw" / "upbit" / "stream" if record else None,
+                    strategy=PassiveRoundTrip() if passive else ObiScalp())
     engine.auto = auto
     engine.restore_risk(now_ms())
     if broker.fills:

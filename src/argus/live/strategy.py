@@ -94,6 +94,55 @@ class ObiScalp:
 
 
 @dataclass
+class PassiveParams:
+    grid_s: float = 10.0          # a new attempt starts only on this time grid
+    entry_wait_s: float = 60.0    # an unfilled buy is cancelled after this
+    exit_wait_s: float = 300.0    # an unfilled sell is given up after this and the position is sold at market
+    margin: float = 0.0002        # the spread must beat the round-trip fee by at least this
+    max_spread: float = 0.02      # a wider book than this is treated as broken, not as an opportunity
+
+
+class PassiveRoundTrip:
+    """Rest a buy at the best bid, then a sell at the best ask. No signal: the rule EXP-008 registered, run forward on paper."""
+    sid = "S-006"
+    name = "지정가 왕복 v0"
+    status = "미검증"   # EXP-008 needs 7 recorded days and 300 round trips a market; paper results here are not that test
+    passive = True
+
+    def __init__(self, params: PassiveParams | None = None):
+        self.p = params or PassiveParams()
+        self._next_try: dict[str, int] = {}
+
+    def describe(self) -> dict:
+        return {"name": self.name, "status": self.status, "params": asdict(self.p), "passive": True}
+
+    def on_trade(self, market: str, ts_ms: int, is_buy: bool, krw: float) -> None:
+        pass
+
+    def note_exit(self, market: str, ts_ms: int) -> None:
+        """After a round trip or a cancelled buy, wait for the next grid time."""
+        grid = int(self.p.grid_s * 1000)
+        self._next_try[market] = (ts_ms // grid + 1) * grid
+
+    def features(self, market: str, asks: list, bids: list, now_ms: int) -> dict:
+        ask, bid = asks[0][0], bids[0][0]
+        return {"imb": 0.0, "flow": 0.0, "flow_krw": 0.0, "spread": (ask - bid) / ((ask + bid) / 2), "edge": (ask - bid) / bid}
+
+    def entry(self, market: str, asks: list, bids: list, now_ms: int, fee: float) -> tuple[bool, str, dict]:
+        p, f = self.p, self.features(market, asks, bids, now_ms)
+        if now_ms < self._next_try.get(market, 0):
+            return False, "", f
+        need = 2 * fee + p.margin
+        if f["edge"] <= need or f["edge"] > p.max_spread:
+            return False, "", f      # the usual state of a tight market: not worth a log line
+        return True, f"스프레드 {f['edge']:.3%} > 왕복 수수료 {2 * fee:.2%} + 여유 {p.margin:.2%}", f
+
+    def exit_price(self, asks: list, pos: dict) -> float:
+        """Offer at the best ask, never below the price paid."""
+        return max(asks[0][0], (pos["cost"] - pos["fees"]) / pos["qty"])
+
+
+@dataclass
 class RiskLimits:
     position_frac: float = 0.10  # share of equity put into one entry
     daily_loss: float = 0.02  # new entries stop after losing this share of the day's starting equity
