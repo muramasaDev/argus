@@ -29,7 +29,7 @@ function draw() {
     const name = document.createElement("span");
     name.className = "pr-name";
     name.append(cell(m.market.slice(4), "pr-code"), cell(m.name || "", "pr-ko"));
-    if (watched.has(m.market)) name.append(cell("감시", "tag"));
+    if (watched.has(m.market)) name.append(cell("감시", "pr-on"));
     const act = document.createElement("button");
     act.type = "button"; act.className = "pr-act";
     if (added.has(m.market)) { act.dataset.act = "unwatch"; act.textContent = "해제"; act.title = "감시 목록에서 뺍니다"; }

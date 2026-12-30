@@ -707,11 +707,11 @@ section.view { display: flex; flex-direction: column; }
 .pair-btn:hover, .pair-btn[aria-expanded="true"] { background: var(--raise); }
 .pair-btn:focus-visible { outline: 1px solid var(--ink); outline-offset: 1px; }
 .pair-btn .ico { color: var(--muted); }
-.pairs { position: absolute; left: 4px; top: 40px; z-index: 30; display: flex; flex-direction: column; width: 440px; max-width: calc(100% - 8px); height: min(540px, calc(100vh - 160px)); background: var(--raise); border: 1px solid var(--line); border-radius: 4px; font: 400 13px var(--sans); color: var(--text); }
+.pairs { position: absolute; left: 4px; top: 40px; z-index: 30; display: flex; flex-direction: column; width: 480px; max-width: calc(100% - 8px); height: min(540px, calc(100vh - 160px)); background: var(--raise); border: 1px solid var(--line); border-radius: 4px; font: 400 13px var(--sans); color: var(--text); }
 .pairs[hidden] { display: none; }
 .pairs-q { flex: none; height: 36px; margin: 8px 8px 4px; padding: 0 12px; background: var(--bg); border: 1px solid var(--line); border-radius: 4px; color: var(--ink); font: 500 14px var(--sans); }
 .pairs-q:focus-visible { outline: 0; border-color: var(--ink); }
-.pairs-head, .pairs-list li { display: grid; grid-template-columns: minmax(0, 1fr) 96px 64px 64px 40px; align-items: center; gap: 8px; padding: 0 12px; }
+.pairs-head, .pairs-list li { display: grid; grid-template-columns: minmax(0, 1fr) 88px 64px 64px 40px; align-items: center; gap: 8px; padding: 0 12px; }
 .pairs-head { flex: none; height: 28px; border-bottom: 1px solid var(--line); }
 .pairs-head button { padding: 0; background: none; border: 0; color: var(--muted); font: 500 12px var(--sans); text-align: right; cursor: pointer; }
 .pairs-head button:first-child { text-align: left; }
@@ -775,3 +775,7 @@ section.view { display: flex; flex-direction: column; }
 .vt-row b.up { color: var(--up); }
 .vt-row b.down { color: var(--down); }
 .vt-row b.flat { color: var(--faint); }
+.pr-code, .pr-on { flex: none; }
+.pr-on { color: var(--amber); font-size: 12px; }
+.mid { min-width: 0; }
+.mid-sp { overflow: hidden; text-overflow: ellipsis; }

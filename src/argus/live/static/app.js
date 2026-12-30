@@ -208,7 +208,8 @@
     for (let i = 0; i < N; i++) { fill(askRows, b.a, i, i === 0); fill(bidRows, b.b, i, i === 0); }
 
     const ask = b.a[0][0], bid = b.b[0][0];
-    $("mid-spread").textContent = krw(ask - bid) + "  " + ((ask - bid) / ((ask + bid) / 2) * 100).toFixed(3) + "%";
+    $("mid-spread").textContent = ((ask - bid) / ((ask + bid) / 2) * 100).toFixed(3) + "%";
+    $("mid-spread").parentNode.title = `매도 1호가와 매수 1호가의 차이 ${krw(ask - bid)}원`;
     const tk = S.tickers[S.sel] || {};
     const last = tk.price != null ? tk.price : (ask + bid) / 2;
     $("mid-px").textContent = krw(last);
