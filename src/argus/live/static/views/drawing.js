@@ -1,8 +1,9 @@
+import { INK } from "./chartkit.js";
 // Drawing tools on a chart: horizontal level, trend line, Fibonacci retracement.
 // Drawings are the operator's own marks. They are stored in this browser per market and timeframe and never sent anywhere.
 const KEY = "argus.drawings.v1";
 const FIB = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1];
-const COLOR = { level: "#d8b25a", trend: "#e6e7ec", fib: "#8f93a8" };
+const COLOR = { level: INK.level, trend: INK.text, fib: INK.muted };
 
 const loadAll = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } };
 const saveAll = (all) => localStorage.setItem(KEY, JSON.stringify(all));

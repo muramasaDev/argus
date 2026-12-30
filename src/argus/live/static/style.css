@@ -466,7 +466,7 @@ section.view { display: flex; flex-direction: column; }
 
 /* native controls inside the views take the palette */
 .mc-market:focus-visible, .mk-filter:focus-visible { outline: none; border-color: var(--ink); }
-.mc-market option, .mc-market optgroup { background: #0b0b10; color: var(--text); }
+.mc-market option, .mc-market optgroup { background: var(--raise); color: var(--text); }
 
 /* pattern watch */
 .wt-lbl { color: var(--faint); font-size: 12px; margin-right: -8px; white-space: nowrap; }

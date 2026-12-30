@@ -4,6 +4,14 @@ const LW = window.LightweightCharts;
 const KST = 9 * 3600;
 const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 
+// Colours for what is drawn on a canvas, where CSS variables do not reach. They mirror the tokens in style.css;
+// change both together. Documented in docs/DESIGN_SYSTEM.md.
+export const INK = {
+  text: "#e6e7ec", muted: "#8f93a8", faint: "#5a5d70", level: "#d8b25a",
+  gain: "#57d9a3", down: "#58a6ff", extra: "#c58af9",
+  upRgb: "255,90,82", downRgb: "88,166,255", textRgb: "230,231,236",
+};
+export const tint = (rgb, alpha) => `rgba(${rgb},${alpha})`;
 export const UNITS = [["1", "1분"], ["5", "5분"], ["15", "15분"], ["60", "1시간"], ["240", "4시간"], ["D", "일"]];
 
 export function sma(values, n) {
@@ -44,7 +52,7 @@ export function makeChart(el) {
     if (!rows.length) { candles.setData([]); volume.setData([]); return; }
     candles.applyOptions({ priceFormat: priceFormat(rows[rows.length - 1].close) });
     candles.setData(rows.map((c) => ({ time: c.time + KST, open: c.open, high: c.high, low: c.low, close: c.close })));
-    volume.setData(rows.map((c) => ({ time: c.time + KST, value: c.volume, color: c.close >= c.open ? "rgba(255,90,82,.42)" : "rgba(88,166,255,.42)" })));
+    volume.setData(rows.map((c) => ({ time: c.time + KST, value: c.volume, color: c.close >= c.open ? tint(INK.upRgb, 0.42) : tint(INK.downRgb, 0.42) })));
     for (const [id, o] of overlays) o.series.setData(o.compute(rows));
     if (fit) chart.timeScale().fitContent();
   }

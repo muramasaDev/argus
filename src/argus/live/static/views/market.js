@@ -1,6 +1,7 @@
 // Market overview: a treemap of traded value coloured by the day's change, and a sortable table of every KRW market.
 import { markets, marketsMeta, fmtPrice, fmtPct, fmtValue, signClass, go } from "../shell.js";
 import * as multichart from "./multichart.js";
+import { INK, tint } from "./chartkit.js";
 
 let root, sort = { key: "value_24h", dir: -1 }, timer = null, filter = "";
 const TOP = 48;
@@ -34,7 +35,7 @@ function squarify(items, x, y, w, h) {
 
 function tone(change) {
   const a = 0.1 + 0.62 * Math.min(Math.abs(change) / 0.1, 1);     // full strength at ±10%
-  return change > 0 ? `rgba(255, 90, 82, ${a})` : change < 0 ? `rgba(88, 166, 255, ${a})` : "var(--raise)";
+  return change > 0 ? tint(INK.upRgb, a) : change < 0 ? tint(INK.downRgb, a) : "var(--raise)";
 }
 
 function drawMap() {

@@ -1,12 +1,12 @@
 // Multi-chart view: a grid of independent charts, each with its own market and timeframe.
-import { UNITS, makeChart, getCandles } from "./chartkit.js";
+import { UNITS, INK, makeChart, getCandles } from "./chartkit.js";
 import { markets, fmtPrice, fmtPct, signClass } from "../shell.js";
 import * as drawing from "./drawing.js";
 
 const KEY = "argus.multichart.v1";
 const LAYOUTS = { 1: [1, 1], 2: [2, 1], 4: [2, 2], 6: [3, 2], 9: [3, 3] };
 const DEFAULTS = ["KRW-BTC", "KRW-ETH", "KRW-XRP", "KRW-SOL", "KRW-DOGE", "KRW-ADA", "KRW-NEAR", "KRW-ZRX", "KRW-LINK"];
-const MA = [[20, "#d8b25a"], [60, "#8f93a8"]];
+const MA = [[20, INK.level], [60, INK.muted]];
 
 let root, state, cells = [], timer = null;
 
