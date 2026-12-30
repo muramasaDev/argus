@@ -77,3 +77,10 @@ def test_the_patterns_catch_what_they_are_for():
     assert hit("public IP address", "host 8." + "8.8.8 ok") and not hit("public IP address", "127.0.0.1:8787") and not hit("public IP address", "v4.2.3.1")
     assert SECRET_ASSIGN.search('secret_key = "' + "A" * 40 + '"') and not SECRET_ASSIGN.search("secret_key = os.environ[NAME]")
     assert TRAILER.search("Fix\n\nCo-Authored-By: someone") and not TRAILER.search("Order chart: position status box")
+
+
+def test_commits_are_authored_under_the_account_name():
+    """History carries the account name only. A commit made with another git identity would put a personal name back."""
+    tracked()
+    names = set(git("log", "--format=%an%n%cn", "HEAD").split()) - {"GitHub"}
+    assert names == {"muramasaDev"}, f"author or committer names found: {sorted(names)}"
