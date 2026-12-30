@@ -7,11 +7,13 @@ Real trading is off unless ALL of these hold:
   4. API keys are in the environment,
   5. no kill file exists (data/KILL),
   6. the broker has not halted itself after an order whose outcome it could not confirm.
-Limits from the config are then applied to every order. Sells that close a position are
+Limits from the config are then applied to every order; the day's losses and the last hour's
+order times survive a restart (data/live/gate-state.json). Sells that close a position are
 never blocked by limits or the kill file: stopping must not trap an open position.
 """
 from __future__ import annotations
 
+import json
 import os
 import time
 import tomllib
@@ -87,8 +89,43 @@ class Gate:
     def __init__(self, cfg: LiveConfig, strategy: str, root: Path, env: dict | None = None):
         self.cfg, self.strategy, self.root, self.env = cfg, strategy, Path(root), env
         self.halted: str | None = None
-        self.day_loss_krw = 0.0
-        self._orders: list[float] = []
+        self._state_path = self.root / "data" / "live" / "gate-state.json"
+        self._day, self.day_loss_krw, self._orders = "", 0.0, []
+        self._load_state()
+
+    # The day's losses and the last hour's order times are kept on disk, so stopping and starting the
+    # session does not hand out a fresh allowance. The day is the calendar day in KST.
+    @staticmethod
+    def _kst_day(now: float) -> str:
+        return time.strftime("%Y-%m-%d", time.gmtime(now + 9 * 3600))
+
+    def _load_state(self) -> None:
+        try:
+            d = json.loads(self._state_path.read_text(encoding="utf-8"))
+            self._day, self.day_loss_krw = str(d["day"]), float(d["loss_krw"])
+            self._orders = [float(t) for t in d["orders"]]
+        except FileNotFoundError:
+            return
+        except (ValueError, KeyError, TypeError):
+            # An unreadable state file must not be read as "no losses today".
+            self.halted = f"한도 상태 파일을 읽을 수 없음: {self._state_path}"
+
+    def _save_state(self) -> None:
+        self._state_path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = self._state_path.with_suffix(".tmp")
+        tmp.write_text(json.dumps({"day": self._day, "loss_krw": self.day_loss_krw, "orders": self._orders}), encoding="utf-8")
+        tmp.replace(self._state_path)
+
+    def _roll_day(self, now: float) -> None:
+        day = self._kst_day(now)
+        if day != self._day:
+            self._day, self.day_loss_krw = day, 0.0
+
+    def add_loss(self, krw: float, now: float | None = None) -> None:
+        """Count a realised loss (a positive amount) against today's limit."""
+        self._roll_day(time.time() if now is None else now)
+        self.day_loss_krw += krw
+        self._save_state()
 
     def _failed(self) -> list[str]:
         return [name for name, ok, _ in start_checks(self.cfg, self.strategy, self.root, self.env) if not ok]
@@ -103,6 +140,7 @@ class Gate:
             return None, f"실거래 조건 미충족: {', '.join(failed)}"
         if not closing:
             c = self.cfg
+            self._roll_day(now)
             if self.halted:
                 return None, f"중단됨: {self.halted}"
             if market not in c.markets:
@@ -119,6 +157,7 @@ class Gate:
             if len(self._orders) >= c.max_orders_per_hour:
                 return None, f"시간당 주문 한도 {c.max_orders_per_hour}회 도달"
             self._orders.append(now)
+            self._save_state()
         return Permit(market, side, ord_type, volume, price), ""
 
 
