@@ -39,6 +39,7 @@ body {
   display: flex; flex-direction: column; height: 100vh;
   min-width: 1280px; overflow: hidden;
 }
+:root { color-scheme: dark; }
 ::selection { background: var(--ink); color: #000; }
 * { scrollbar-width: thin; scrollbar-color: var(--line) #000; }
 :focus-visible { outline: 1px solid var(--ink); outline-offset: 1px; }
@@ -318,7 +319,7 @@ section.view { display: flex; flex-direction: column; }
   text-align: left; cursor: pointer; white-space: nowrap;
 }
 .rail button:hover { color: var(--text); background: var(--raise); }
-.rail button[aria-current="page"] { color: var(--ink); background: var(--raise); box-shadow: inset 2px 0 0 var(--ink); }
+.rail button[aria-current="page"] { color: var(--ink); background: var(--raise); }
 .ico { flex: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 .rail-fold { margin-top: auto !important; color: var(--faint) !important; }
 .rail-narrow .rail { width: 48px; }
@@ -382,8 +383,11 @@ section.view { display: flex; flex-direction: column; }
 .mk-table thead th { position: sticky; top: 0; background: var(--bg); z-index: 1; }
 .mk-table th[data-k] { cursor: pointer; }
 .mk-table th[data-k]:hover { color: var(--text); }
-.mk-table th[aria-sort="descending"]::after { content: " ▾"; }
-.mk-table th[aria-sort="ascending"]::after { content: " ▴"; }
+.mk-table th[aria-sort="descending"]::after, .mk-table th[aria-sort="ascending"]::after {
+  content: ""; display: inline-block; width: 5px; height: 5px; margin-left: 6px; vertical-align: 2px;
+  border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(45deg);
+}
+.mk-table th[aria-sort="ascending"]::after { transform: rotate(-135deg); vertical-align: -1px; }
 .mk-table th[aria-sort="descending"], .mk-table th[aria-sort="ascending"] { color: var(--ink); }
 .mk-table tbody tr { cursor: pointer; }
 .mk-table tbody tr:focus-visible { outline: 1px solid var(--ink); outline-offset: -1px; }
@@ -404,7 +408,8 @@ section.view { display: flex; flex-direction: column; }
 .rv-body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(360px, 0.8fr) minmax(0, 1.2fr); grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); gap: 1px; background: var(--line); }
 .rv-paper { grid-column: 1 / -1; }
 .rv-exps tbody tr { cursor: pointer; }
-.rv-exps tbody tr[aria-selected="true"] { background: var(--raise); box-shadow: inset 2px 0 0 var(--ink); }
+.rv-exps tbody tr[aria-selected="true"] { background: var(--raise); }
+.rv-exps tbody tr[aria-selected="true"] td { color: var(--ink); }
 .rv-exps tbody tr:focus-visible { outline: 1px solid var(--ink); outline-offset: -1px; }
 .rv-rows-empty { margin: 16px; color: var(--faint); }
 .rv-stats { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 1px; margin: 0; background: var(--line-soft); border-bottom: 1px solid var(--line-soft); }
@@ -429,7 +434,8 @@ section.view { display: flex; flex-direction: column; }
 .an-sens-row { display: flex; align-items: center; gap: 8px; color: var(--faint); font-size: 12px; }
 .an-note { margin: 0; padding: 8px; color: var(--muted); font-size: 12px; line-height: 1.5; border-bottom: 1px solid var(--line-soft); }
 .an-list tbody tr { cursor: pointer; }
-.an-list tbody tr[aria-selected="true"] { background: var(--raise); box-shadow: inset 2px 0 0 var(--ink); }
+.an-list tbody tr[aria-selected="true"] { background: var(--raise); }
+.an-list tbody tr[aria-selected="true"] td { color: var(--ink); }
 .an-list tbody tr:focus-visible { outline: 1px solid var(--ink); outline-offset: -1px; }
 .an-detail { flex: none; max-height: 44%; overflow: auto; padding: 8px 8px 12px; border-top: 1px solid var(--line); }
 .an-detail h3 { margin: 0 0 8px; font: 600 13px var(--sans); color: var(--ink); }
@@ -457,3 +463,7 @@ section.view { display: flex; flex-direction: column; }
 .dv-bar::after { content: ""; position: absolute; top: 0; bottom: 0; width: var(--w, 0%); }
 .dv-bar.l::after { right: 0; background: var(--down); }
 .dv-bar.s::after { left: 0; background: var(--up); }
+
+/* native controls inside the views take the palette */
+.mc-market:focus-visible, .mk-filter:focus-visible { outline: none; border-color: var(--ink); }
+.mc-market option, .mc-market optgroup { background: #0b0b10; color: var(--text); }

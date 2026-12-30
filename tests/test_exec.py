@@ -312,3 +312,19 @@ def test_live_fill_records_exchange_delay_and_slippage_against_the_quote(tmp_pat
     assert all("slip_bp" in r and "done_ms" in r for r in rows if r["type"] == "fill")
     assert LiveBroker.restore_live(upbit.UpbitPrivate("a", "s", ex), gate.Gate(_cfg(), "S-X", tmp_path, ENV_OK), ledger).cash == pytest.approx(b.cash)
     assert "slip_bp" not in b.buy("KRW-BTC", 9000, [], 3)                             # no quote given: no slippage claimed
+
+
+def test_readiness_counts_a_connection_test_only_when_both_sides_filled(tmp_path):
+    import json
+
+    from argus import readiness
+
+    live = tmp_path / "data" / "live"
+    live.mkdir(parents=True)
+    row = lambda side, qty=1.0: json.dumps({"type": "fill", "side": side, "qty": qty})
+    (live / "smoke-a.jsonl").write_text(row("buy") + "\n" + row("sell") + "\n", encoding="utf-8")
+    (live / "smoke-b.jsonl").write_text(row("buy") + "\nnot json\n" + row("sell", 0) + "\n", encoding="utf-8")     # the sell never filled
+    assert readiness.smoke_round_trips(live) == 1
+    item = lambda root: next(c for c in readiness.checks(root, env={}, measure_clock=False) if c["name"] == "실제 거래소 주문 시험")
+    assert item(tmp_path)["ok"] and "지정가와 취소는" in item(tmp_path)["detail"]
+    assert not item(tmp_path / "empty")["ok"]
