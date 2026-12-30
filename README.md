@@ -75,6 +75,6 @@ uv run argus live             # 모의투자 터미널, http://127.0.0.1:8787
 
 모의투자 후보로 넘어간 전략은 0개입니다.
 
-모의투자 터미널 설명은 [docs/TERMINAL.md](docs/TERMINAL.md)에 있습니다. 터미널은 실제 주문을 보내지 않습니다.
+모의투자 터미널 설명은 [docs/TERMINAL.md](docs/TERMINAL.md)에, 화면의 토큰과 컴포넌트 규칙은 [docs/DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.md)에 있습니다. 터미널은 실제 주문을 보내지 않습니다.
 
 데이터는 `data/`에 저장되며 저장소에 올리지 않습니다.

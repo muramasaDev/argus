@@ -1,6 +1,7 @@
 // Depth heatmap: resting order-book size by price over time, with trade prints on top.
 // The history lives in the terminal's memory, one book a second, so it starts when the terminal starts.
 import { fmtPrice, fmtPct, fmtValue } from "../shell.js";
+import { INK, tint } from "./chartkit.js";
 
 const KEY = "argus.depth.v1";
 const KST = 9 * 3600;
@@ -83,7 +84,7 @@ function draw() {
     for (const [ps, ss] of [[ap, as], [bp, bs]]) {
       for (let k = 0; k < ps.length; k++) {
         const a = Math.min(1, Math.log1p(ps[k] * ss[k]) / ref);
-        ctx.fillStyle = `rgba(230,231,236,${(0.03 + 0.92 * a * a * a).toFixed(3)})`;
+        ctx.fillStyle = tint(INK.textRgb, (0.03 + 0.92 * a * a * a).toFixed(3));
         ctx.fillRect(x0, y(ps[k]) - cell / 2, w, cell);
       }
     }

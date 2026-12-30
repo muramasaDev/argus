@@ -1,12 +1,12 @@
 // Chart analysis: indicators computed by the server on closed exchange candles, and mechanical pattern detection.
 // Detection is for monitoring. Its predictive value on this market has not been tested, and the screen says so.
-import { UNITS, makeChart, getCandles } from "./chartkit.js";
+import { UNITS, INK, makeChart, getCandles } from "./chartkit.js";
 import { markets, fmtPrice } from "../shell.js";
 
 const KEY = "argus.analysis.v1";
 const KST = 9 * 3600;
 const UNIT_S = { 1: 60, 5: 300, 15: 900, 60: 3600, 240: 14400, D: 86400 };
-const LINE = ["#d8b25a", "#8f93a8", "#57d9a3", "#c58af9", "#e6e7ec"];
+const LINE = [INK.level, INK.muted, INK.gain, INK.extra, INK.text];
 const KINDS = [["harmonic", "하모닉"], ["classical", "고전 패턴"], ["candlestick", "캔들"], ["levels", "지지·저항"]];
 const SENS = [[0.005, "0.5%"], [0.01, "1%"], [0.02, "2%"], [0.03, "3%"]];
 const COUNT = 500;
@@ -59,7 +59,7 @@ async function drawPane(my) {
   for (const o of meta(state.pane).outputs) {
     if (o.hidden || !d.outputs[o.name]) continue;
     const s = o.name === "hist"
-      ? sub.addHistogramSeries({ color: "#5a5d70", priceLineVisible: false, lastValueVisible: false })
+      ? sub.addHistogramSeries({ color: INK.faint, priceLineVisible: false, lastValueVisible: false })
       : sub.addLineSeries({ color: LINE[n++ % LINE.length], lineWidth: 1, priceLineVisible: false, lastValueVisible: true });
     s.setData(points(d.outputs[o.name]));
     subSeries.push(s);
@@ -100,30 +100,30 @@ function drawPicked() {
     const l = kit.candles.createPriceLine({ price, color, lineWidth: 1, lineStyle: style, axisLabelVisible: true, title });
     patternMarks.push(() => kit.candles.removePriceLine(l));
   };
-  for (const p of found) if (p.kind === "level") levelLine(p.price, `지지·저항 ${p.touches}회`, "#5a5d70", 1);
+  for (const p of found) if (p.kind === "level") levelLine(p.price, `지지·저항 ${p.touches}회`, INK.faint, 1);
   const p = found[picked];
   const detail = root.querySelector(".an-detail");
   detail.hidden = !p;
   if (!p) { kit.candles.setMarkers([]); return; }
   if (p.points) {
-    const s = kit.chart.addLineSeries({ color: "#e6e7ec", lineWidth: 2, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false });
+    const s = kit.chart.addLineSeries({ color: INK.text, lineWidth: 2, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false });
     s.setData(p.points.map((x) => ({ time: x.time + KST, value: x.price })));
-    s.setMarkers(p.points.map((x, i) => ({ time: x.time + KST, position: i > 0 && x.price < p.points[i - 1].price ? "belowBar" : "aboveBar", color: "#e6e7ec", shape: "circle", size: 0.6, text: x.label })));
+    s.setMarkers(p.points.map((x, i) => ({ time: x.time + KST, position: i > 0 && x.price < p.points[i - 1].price ? "belowBar" : "aboveBar", color: INK.text, shape: "circle", size: 0.6, text: x.label })));
     patternMarks.push(() => kit.chart.removeSeries(s));
   }
   for (const side of Object.values(p.lines || {})) {
-    const s = kit.chart.addLineSeries({ color: "#8f93a8", lineWidth: 1, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false });
+    const s = kit.chart.addLineSeries({ color: INK.muted, lineWidth: 1, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false });
     s.setData([{ time: side.from.time + KST, value: side.from.price }, { time: side.to.time + KST, value: side.to.price }]);
     patternMarks.push(() => kit.chart.removeSeries(s));
   }
-  kit.candles.setMarkers(p.start_time ? [{ time: p.end_time + KST, position: "aboveBar", color: "#e6e7ec", shape: "arrowDown", text: p.name_ko }] : []);
+  kit.candles.setMarkers(p.start_time ? [{ time: p.end_time + KST, position: "aboveBar", color: INK.text, shape: "arrowDown", text: p.name_ko }] : []);
   const rows = [["확정 시각", kst(p.confirmed_time) + " KST"]];
-  if (p.prz) { levelLine(p.prz.low, "반전 구간 하단", "#d8b25a"); if (p.prz.high !== p.prz.low) levelLine(p.prz.high, "반전 구간 상단", "#d8b25a"); rows.push(["반전 구간", `${fmtPrice(p.prz.low)} – ${fmtPrice(p.prz.high)}`]); }
-  if (p.neckline != null) { levelLine(p.neckline, "넥라인", "#d8b25a"); rows.push(["넥라인", fmtPrice(p.neckline)]); }
+  if (p.prz) { levelLine(p.prz.low, "반전 구간 하단", INK.level); if (p.prz.high !== p.prz.low) levelLine(p.prz.high, "반전 구간 상단", INK.level); rows.push(["반전 구간", `${fmtPrice(p.prz.low)} – ${fmtPrice(p.prz.high)}`]); }
+  if (p.neckline != null) { levelLine(p.neckline, "넥라인", INK.level); rows.push(["넥라인", fmtPrice(p.neckline)]); }
   const c = p.convention || {};
   for (const [k, label] of [["target", "관례 목표"], ["target1", "관례 목표 1"], ["target2", "관례 목표 2"], ["stop", "관례 손절"]]) {
     if (c[k] == null) continue;
-    levelLine(c[k], label, k === "stop" ? "#58a6ff" : "#57d9a3");
+    levelLine(c[k], label, k === "stop" ? INK.down : INK.gain);
     rows.push([label, fmtPrice(c[k])]);
   }
   if (p.max_error != null) rows.push(["비율 최대 오차", (p.max_error * 100).toFixed(1) + "%"]);
