@@ -37,6 +37,10 @@
   --shade: rgba(0, 0, 0, 0.9);    /* behind the help sheet */
   --veil: rgba(0, 0, 0, 0.82);    /* behind the position box on the chart */
   --field: #6b6e7e;    /* the edge of an input: 3.9:1 on black */
+  --s1: #ffb224;        /* indicator lines on a chart: four inks that are neither the rise nor the fall colour */
+  --s2: #c58af9;
+  --s3: #6cb6ff;
+  --s4: #e6e7ec;
 }
 
 * { box-sizing: border-box; }
@@ -786,4 +790,20 @@ section.view { display: flex; flex-direction: column; }
 .pr-name { align-items: center; }
 .mk-table td .coin { margin-right: 8px; }
 .pair-btn .coin { margin-right: 4px; }
+
+/* ---- indicators on the order chart: menu with a swatch per item, legend under the chart ---- */
+#ch-ind { height: 24px; }
+#ch-ind-menu { right: 32px; max-height: 60vh; overflow-y: auto; }
+.menu button[disabled] { color: var(--faint); cursor: default; }
+.menu button[disabled]:hover { background: none; color: var(--faint); }
+.menu .sw { flex: none; width: 8px; height: 8px; border: 1px solid var(--faint); border-radius: 2px; }
+.menu .sw[data-n="0"], .ch-legend [data-n="0"]::before { background: var(--s1); border-color: var(--s1); }
+.menu .sw[data-n="1"], .ch-legend [data-n="1"]::before { background: var(--s2); border-color: var(--s2); }
+.menu .sw[data-n="2"], .ch-legend [data-n="2"]::before { background: var(--s3); border-color: var(--s3); }
+.menu .sw[data-n="3"], .ch-legend [data-n="3"]::before { background: var(--s4); border-color: var(--s4); }
+.chart-note { display: flex; align-items: center; gap: 16px; min-width: 0; white-space: nowrap; overflow: hidden; }
+.ch-legend { display: flex; gap: 12px; min-width: 0; color: var(--muted); }
+.ch-legend span { display: inline-flex; align-items: center; gap: 4px; }
+.ch-legend span::before { content: ""; width: 8px; height: 2px; }
+.ch-legend .off { color: var(--faint); text-decoration: line-through; }
 

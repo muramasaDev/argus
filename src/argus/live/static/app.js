@@ -69,7 +69,7 @@
       const r = await fetch(`${API}/market/candles?${new URLSearchParams({ market: S.sel, unit: U.unit, count: full ? 300 : 3 })}`);
       if (!r.ok) throw new Error("HTTP " + r.status);
       rows = (await r.json()).candles;
-    } catch { if (full) $("ch-note").textContent = "봉 조회 실패. 15초 뒤 다시 시도합니다"; return; }
+    } catch { if (full) $("ch-note-t").textContent = "봉 조회 실패. 15초 뒤 다시 시도합니다"; return; }
     if (seq !== U.seq || key !== S.sel + "|" + U.unit) return;          // another market or timeframe was chosen meanwhile
     if (full || U.key !== key) { U.rows = rows; U.key = key; }
     else for (const k of rows) {
@@ -83,7 +83,7 @@
     const cs = chartRows();
     candle.setData(cs.map(bar));
     volume.setData(cs.map(vbar));
-    $("ch-note").textContent = UNITS.find((x) => x[0] === U.unit)[1] + " 봉, KST";
+    $("ch-note-t").textContent = UNITS.find((x) => x[0] === U.unit)[1] + " 봉, KST";
     drawMarkers();
     if (fit) chart.timeScale().scrollToRealTime();
   }
@@ -91,7 +91,7 @@
     U.unit = u;
     try { localStorage.setItem("argus.chart.unit", u); } catch { /* private mode */ }
     for (const b of $("ch-units").children) b.setAttribute("aria-pressed", String(b.dataset.u === u));
-    drawChart();
+    drawChart(); drawInd();
   }
   $("ch-units").replaceChildren(...UNITS.map(([u, label]) => {
     const b = document.createElement("button");
@@ -106,6 +106,73 @@
     if (k.time >= last.time + UNIT_S[U.unit]) return;                    // a new bar began: the refresh adds it
     last.close = k.close; last.high = Math.max(last.high, k.high); last.low = Math.min(last.low, k.low);
     candle.update(bar(last));
+  }
+
+  // ---------- indicators on the main chart ----------
+  // Lines the server computes on the exchange's closed bars of the selected market and timeframe, with each indicator's
+  // default settings. Up to four at once; one colour per indicator, so a band reads as one thing.
+  const IND_KEY = "argus.chart.ind.v1", IND_MAX = 4, IND_INK = ["--s1", "--s2", "--s3", "--s4"];
+  const IND = { list: [], on: [], series: [], failed: new Set(), seq: 0 };
+  try { const v = JSON.parse(localStorage.getItem(IND_KEY)); if (Array.isArray(v)) IND.on = v.filter((x) => typeof x === "string").slice(0, IND_MAX); } catch { /* private mode */ }
+  const indLabel = (c) => (c.name_ko.replace(/ \(.*\)$/, "") + " " + c.params.filter((p) => p.name !== "displacement").map((p) => p.default).join(", ")).trim();
+  async function drawInd() {
+    const seq = ++IND.seq, market = S.sel, unit = U.unit;
+    if (!market) return;
+    const got = await Promise.all(IND.on.map((id) => fetch(`${API}/analysis/indicator?${new URLSearchParams({ market, unit, count: 300, id })}`)
+      .then((r) => (r.ok ? r.json() : null), () => null)));
+    if (seq !== IND.seq) return;                                          // another market, timeframe or choice came meanwhile
+    for (const s of IND.series) chart.removeSeries(s);
+    IND.series = []; IND.failed = new Set();
+    IND.on.forEach((id, n) => {
+      const d = got[n], meta = IND.list.find((c) => c.id === id);
+      if (!d || !meta) { IND.failed.add(id); return; }
+      for (const o of meta.outputs) {
+        if (o.pane !== "price" || o.hidden || !d.outputs[o.name]) continue;
+        const s = chart.addLineSeries({ color: C(IND_INK[n]), lineWidth: 1, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false });
+        const shift = ((d.shifts && d.shifts[o.name]) || 0) * UNIT_S[unit];
+        s.setData(d.outputs[o.name].map(([t, v]) => ({ time: t + KST + shift, value: v })));
+        IND.series.push(s);
+      }
+    });
+    drawIndMenu();
+  }
+  function drawIndMenu() {
+    const full = IND.on.length >= IND_MAX;
+    $("ch-ind").setAttribute("aria-pressed", String(IND.on.length > 0));
+    $("ch-ind-menu").replaceChildren(...IND.list.map((c) => {
+      const n = IND.on.indexOf(c.id), b = document.createElement("button"), sw = document.createElement("i");
+      b.type = "button"; b.setAttribute("role", "menuitemcheckbox"); b.setAttribute("aria-checked", String(n >= 0));
+      b.disabled = n < 0 && full; b.title = b.disabled ? "네 개까지 켤 수 있습니다" : c.group;
+      sw.className = "sw"; if (n >= 0) sw.dataset.n = n;
+      b.append(sw, indLabel(c));
+      b.onclick = () => {
+        IND.on = n >= 0 ? IND.on.filter((x) => x !== c.id) : [...IND.on, c.id];
+        try { localStorage.setItem(IND_KEY, JSON.stringify(IND.on)); } catch { /* private mode */ }
+        drawInd();
+      };
+      return b;
+    }));
+    $("ch-legend").replaceChildren(...IND.on.map((id, n) => {
+      const c = IND.list.find((x) => x.id === id), el = document.createElement("span");
+      if (!c) return el;
+      el.dataset.n = n; el.textContent = indLabel(c);
+      if (IND.failed.has(id)) { el.className = "off"; el.title = "이 봉 주기에서는 계산할 봉이 모자라거나 조회에 실패했습니다"; }
+      return el;
+    }));
+  }
+  {
+    const menu = $("ch-ind-menu"), btn = $("ch-ind");
+    const show = (on) => { menu.hidden = !on; btn.setAttribute("aria-expanded", String(on)); };
+    btn.onclick = (e) => { e.stopPropagation(); show(menu.hidden); };
+    menu.onclick = (e) => e.stopPropagation();
+    document.addEventListener("click", () => show(false));
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !menu.hidden) { show(false); btn.focus(); } });
+    fetch(`${API}/analysis/catalog`).then((r) => r.json()).then((d) => {
+      IND.list = d.indicators.filter((c) => c.kind === "series" && c.outputs.some((o) => o.pane === "price" && !o.hidden));
+      IND.on = IND.on.filter((id) => IND.list.some((c) => c.id === id));
+      drawIndMenu(); drawInd();
+    }, () => { btn.disabled = true; btn.title = "지표 목록 조회 실패"; });
+    setInterval(() => { if (IND.on.length && document.body.dataset.view === "trade") drawInd(); }, 30000);
   }
 
   function drawChart() {
@@ -652,6 +719,7 @@
     S.sel = m;
     delete S.lastPx[m];
     drawHeader(); drawBook(); drawTape(); drawChart(); drawFlow(); drawStatus(); drawPosition(); drawTicket();
+    drawInd();
     chart.timeScale().scrollToRealTime();
   }
 
