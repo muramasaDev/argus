@@ -168,6 +168,16 @@ def cmd_exp014(a: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_exp018(a: argparse.Namespace) -> int:
+    from argus.experiments import exp018
+
+    res = exp018.main(Path(a.data), a.out)
+    for c in res["cells"]:
+        print(f"{c['window']}: validation events {c['val']['events']}, {c['verdict']}")
+    print(f"report: {a.out / 'report.md'}")
+    return 0
+
+
 def cmd_exp017(a: argparse.Namespace) -> int:
     from argus.experiments import exp017
 
@@ -465,6 +475,9 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--out", type=Path, default=Path("docs/experiments/EXP-014"))
     s.add_argument("--fetch", action="store_true", help="download the Binance files that are not on disk yet")
     s.set_defaults(fn=cmd_exp014)
+    s = sub.add_parser("exp018", help="returns right after a KRW listing, in excess of BTC (predictor study)")
+    s.add_argument("--out", type=Path, default=Path("docs/experiments/EXP-018"))
+    s.set_defaults(fn=cmd_exp018)
     s = sub.add_parser("exp017", help="spot returns after extreme perpetual funding (predictor study)")
     s.add_argument("--out", type=Path, default=Path("docs/experiments/EXP-017"))
     s.add_argument("--fetch", action="store_true", help="download the monthly funding files first (2020-01 to 2025-12)")
