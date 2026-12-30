@@ -28,7 +28,7 @@ class ObiParams:
 class ObiScalp:
     sid = "S-003"  # id in docs/research/STRATEGIES.md
     name = "OBI-SCALP v0"
-    status = "미검증"
+    status = "기각"  # EXP-010 rejected this entry rule on historical order books; kept for the paper record
 
     def __init__(self, params: ObiParams | None = None):
         self.p = params or ObiParams()
