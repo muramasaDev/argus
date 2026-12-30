@@ -26,10 +26,12 @@ function drawExps() {
     return tr;
   }));
   const rows = exps.flatMap((e) => e.rows);
-  const pass = rows.filter((r) => !(r.verdict in VERDICT_CLASS)).length;
+  const pass = rows.filter((r) => r.verdict === "모의투자 후보").length;      // a supported pattern is not a tradable strategy
+  const support = rows.filter((r) => r.verdict === "패턴 지지").length;
   root.querySelector(".rv-sum").innerHTML =
     `<div><dt>등록 실험</dt><dd class="num">${exps.length}</dd></div><div><dt>판정</dt><dd class="num">${rows.length}건</dd></div>
      <div><dt>기각</dt><dd class="num">${rows.filter((r) => r.verdict === "기각").length}</dd></div>
+     <div><dt>패턴 지지 (예측 연구)</dt><dd class="num">${support}</dd></div>
      <div><dt>모의투자 후보</dt><dd class="num">${pass}</dd></div>`;
 }
 
