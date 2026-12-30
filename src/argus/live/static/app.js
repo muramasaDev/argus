@@ -50,7 +50,7 @@
   let eqBase = null;
 
   const bar = (c) => ({ time: c.time + KST, open: c.open, high: c.high, low: c.low, close: c.close });
-  const vbar = (c) => ({ time: c.time + KST, value: c.volume, color: c.close >= c.open ? "rgba(255,90,82,.5)" : "rgba(88,166,255,.5)" });
+  const vbar = (c) => ({ time: c.time + KST, value: c.volume, color: c.close >= c.open ? "rgba(61,220,132,.5)" : "rgba(255,90,82,.5)" });
 
   function drawChart() {
     const cs = S.candles[S.sel] || [];
@@ -146,7 +146,9 @@
       const g = S.status && S.status.trend && S.status.trend[S.sel];
       if (!S.strategy.params.markets.includes(S.sel)) setNum($("f-imb"), "대상 종목 아님");
       else if (!g) setNum($("f-imb"), "일봉 대기 중");
+      else if (S.strategy.combo) { setNum($("f-imb"), score2(g.score), g.score); $("f-imb").title = `0 초과면 보유. 전일 종가 ${krw(g.close)}, ${S.strategy.params.ma_days}일 평균 대비 ${pct(g.close / g.ma - 1)}`; }
       else { setNum($("f-imb"), pct(g.close / g.ma - 1), g.on ? 1 : undefined); $("f-imb").title = `전일 종가 ${krw(g.close)} / 평균 ${krw(g.ma)}`; }
+      drawVotes(S.strategy.combo && S.strategy.params.markets.includes(S.sel) ? g : null);
       $("f-cost").textContent = ((2 * S.fee + (ask - bid) / ((ask + bid) / 2)) * 100).toFixed(3) + "%";
     } else if (S.strategy && S.strategy.passive) {
       // A resting order earns the spread instead of paying it: what matters is whether the spread clears the fees.
@@ -160,6 +162,35 @@
     }
     bidRows[0].r.classList.toggle("mine", !!pos);
   }
+  // The votes behind the combined score: five groups, each with its mean and its components. Redrawn only when the day or market changes.
+  const score2 = (x) => (x > 0 ? "+" : x < 0 ? "−" : "") + Math.abs(x).toFixed(2);
+  let votesKey = "";
+  function drawVotes(g) {
+    const box = $("votes"), key = g ? `${S.sel}|${g.day}|${g.score}` : "";
+    box.hidden = $("votes-h").hidden = !g;
+    if (key === votesKey) return;
+    votesKey = key;
+    box.textContent = "";
+    if (!g) return;
+    $("votes-day").textContent = `${g.day} 종가 기준`;
+    for (const grp of g.groups) {
+      const row = document.createElement("div"), head = document.createElement("div"), mean = document.createElement("b"), items = document.createElement("div");
+      row.className = "vt"; head.className = "vt-h"; items.className = "vt-i";
+      head.textContent = grp.name;
+      mean.className = "num " + cls(grp.mean); mean.textContent = score2(grp.mean);
+      head.appendChild(mean);
+      for (const it of grp.items) {
+        const el = document.createElement("span");
+        el.className = "vote " + (it.vote > 0 ? "up" : it.vote < 0 ? "down" : "flat");
+        el.textContent = it.name;
+        el.title = it.vote > 0 ? "상승 의견 (+1)" : it.vote < 0 ? "하락 의견 (−1)" : "중립 (0)";
+        items.appendChild(el);
+      }
+      row.append(head, items);
+      box.appendChild(row);
+    }
+  }
+
   // How old the visible book is. Past one second it turns amber: the numbers may no longer be the market.
   function drawAge() {
     const at = S.bookAt[S.sel], el = $("book-age");
@@ -571,7 +602,7 @@
     $("s-name").textContent = m.strategy.name;
     $("s-status").textContent = m.strategy.status;
     if (m.strategy.trend) {
-      $("l-imb").textContent = `${p.ma_days}일선 대비`;
+      $("l-imb").textContent = m.strategy.combo ? "결합 점수" : `${p.ma_days}일선 대비`;
       $("l-flow").textContent = "신호";
       $("l-cost").textContent = "왕복 비용";
       $("l-tp").textContent = "기준일";

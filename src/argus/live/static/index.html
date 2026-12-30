@@ -10,7 +10,7 @@
 <link rel="apple-touch-icon" href="/static/brand/web/app-dark.png">
 <link rel="manifest" href="/static/brand/manifest.webmanifest">
 <meta name="theme-color" content="#000000">
-<link rel="stylesheet" href="/static/style.css?v=51">
+<link rel="stylesheet" href="/static/style.css?v=53">
 </head>
 <body>
 <header class="top">
@@ -133,6 +133,8 @@
         <div><dt id="l-cost">왕복 비용</dt><dd class="num" id="f-cost">–</dd></div>
         <div><dt id="l-tp">목표 / 손절</dt><dd class="num" id="f-tp">–</dd></div>
       </dl>
+      <h3 id="votes-h" hidden>판단 근거 <span class="sub" id="votes-day"></span></h3>
+      <div class="votes" id="votes" hidden></div>
       <h3>위험 한도</h3>
       <dl class="kv">
         <div><dt>오늘 손익</dt><dd class="num" id="r-day">–</dd></div>
@@ -263,7 +265,7 @@
 
 <script src="/static/vendor/lightweight-charts.js"></script>
 <script src="/static/position.js?v=2"></script>
-<script src="/static/app.js?v=34"></script>
+<script src="/static/app.js?v=36"></script>
 <script type="module" src="/static/shell.js?v=31"></script>
 </body>
 </html>

@@ -8,8 +8,8 @@ const css = (name) => getComputedStyle(document.documentElement).getPropertyValu
 // change both together. Documented in docs/DESIGN_SYSTEM.md.
 export const INK = {
   text: "#e6e7ec", muted: "#8f93a8", faint: "#5a5d70", level: "#d8b25a",
-  gain: "#57d9a3", down: "#58a6ff", extra: "#c58af9",
-  upRgb: "255,90,82", downRgb: "88,166,255", textRgb: "230,231,236",
+  gain: "#3ddc84", down: "#ff5a52", extra: "#c58af9",
+  upRgb: "61,220,132", downRgb: "255,90,82", textRgb: "230,231,236",
 };
 export const tint = (rgb, alpha) => `rgba(${rgb},${alpha})`;
 export const UNITS = [["1", "1분"], ["5", "5분"], ["15", "15분"], ["60", "1시간"], ["240", "4시간"], ["D", "일"]];

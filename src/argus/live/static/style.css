@@ -83,7 +83,7 @@ kbd {
 .mode.real { background: var(--danger); color: var(--black); border-color: var(--danger); }
 .tabs { display: flex; height: 100%; min-width: 0; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
 .tab {
-  display: flex; align-items: baseline; gap: 8px; padding: 0 12px; height: 100%;
+  display: flex; align-items: center; gap: 8px; padding: 0 12px; height: 100%;
   background: none; border: 0; border-bottom: 2px solid transparent; color: var(--muted);
   font: inherit; cursor: pointer; white-space: nowrap;
 }
@@ -612,3 +612,22 @@ section.view { display: flex; flex-direction: column; }
 }
 .panel h2 .sub, .panel h2 .tag { font-size: 13px; font-weight: 400; }
 .panel h2 .tag { font-weight: 600; }
+
+/* ---- the votes behind the combined score ---- */
+.votes { padding: 0 12px 8px; }
+.votes[hidden] { display: none; }
+.vt { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 8px; padding: 4px 0; border-bottom: 1px solid var(--line-soft); }
+.vt-h { display: flex; justify-content: space-between; gap: 8px; color: var(--muted); }
+.vt-h b { font-weight: 600; }
+.vt-i { display: flex; flex-wrap: wrap; gap: 4px; }
+.vote { padding: 0 6px; border-left: 2px solid var(--line); background: var(--raise); color: var(--muted); font-size: 12px; line-height: 20px; white-space: nowrap; }
+.vote.up { border-left-color: var(--up); color: var(--text); }
+.vote.down { border-left-color: var(--down); color: var(--text); }
+.vote.up::after { content: " +"; color: var(--up); }
+.vote.down::after { content: " −"; color: var(--down); }
+.vote.flat::after { content: " 0"; }
+
+/* ---- figures: every digit the same width, everywhere ----
+   The `font` shorthand resets font-variant-numeric and font-feature-settings, so a rule that used it
+   silently lost the tabular figures set on body. This is the one place that states them for good. */
+*, *::before, *::after { font-variant-numeric: tabular-nums !important; font-feature-settings: "tnum", "ss06" !important; }
