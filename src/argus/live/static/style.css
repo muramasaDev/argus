@@ -1,26 +1,30 @@
-/* ARGUS terminal. Operate surface on a black phosphor-terminal world: one monospace voice,
-   green ink on pure black, colour only where it carries meaning.
+/* ARGUS terminal. Operate surface: pure black, neutral white and grey ink, one sans voice (Pretendard)
+   with tabular figures. Colour appears only where it carries meaning.
    Price colour follows the Korean market convention: up and buy are red, down and sell are blue.
    Layout and interaction choices are argued in docs/UX.md. */
+@font-face {
+  font-family: "Pretendard Variable"; font-weight: 45 920; font-style: normal; font-display: swap;
+  src: url("/static/vendor/pretendard/PretendardVariable.woff2") format("woff2-variations");
+}
 :root {
   --bg: #000000;
   --panel: #000000;
-  --raise: #07170c;
-  --line: #14512a;
-  --line-soft: #0b2c17;
-  --text: #c4f7cf;      /* body ink: pale phosphor, 16:1 on black */
-  --ink: #3dff7a;       /* headings, prompt, healthy state */
-  --muted: #7cc592;     /* labels, 9:1 */
-  --faint: #56996a;     /* column heads, timestamps, 5.7:1 */
+  --raise: #12131c;     /* selected tab, hovered row: a navy-tinted lift off black */
+  --line: #2a2b38;
+  --line-soft: #1a1b25;
+  --text: #e6e7ec;      /* body ink, 16:1 on black */
+  --ink: #ffffff;       /* headings, prompt, selection */
+  --muted: #a4a7b5;     /* labels, 8.6:1 */
+  --faint: #7c7f8f;     /* column heads, timestamps, 5.2:1 */
   --up: #ff5a52;
   --up-bg: rgba(255, 90, 82, 0.2);
   --down: #58a6ff;
   --down-bg: rgba(88, 166, 255, 0.2);
   --amber: #ffb224;
   --amber-bg: rgba(255, 178, 36, 0.16);
-  --ok: #3dff7a;
-  --mono: "Cascadia Mono", "JetBrains Mono", "D2Coding", "NanumGothicCoding", "Consolas", "Malgun Gothic", monospace;
-  --sans: var(--mono);
+  --ok: #57d9a3;        /* the one green left: a healthy feed or a met condition */
+  --sans: "Pretendard Variable", Pretendard, "Segoe UI", "Malgun Gothic", system-ui, sans-serif;
+  --mono: "Cascadia Mono", "Consolas", "D2Coding", monospace;   /* the command line and key caps only */
   --row: 21px;
 }
 
@@ -28,7 +32,8 @@
 html, body { height: 100%; }
 body {
   margin: 0; background: var(--bg); color: var(--text);
-  font: 13px/1.45 var(--mono); font-variant-numeric: tabular-nums;
+  font: 13px/1.45 var(--sans); font-variant-numeric: tabular-nums; font-feature-settings: "tnum", "ss06";
+  -webkit-font-smoothing: antialiased;
   display: flex; flex-direction: column; height: 100vh;
   min-width: 1280px; overflow: hidden;
 }
@@ -39,10 +44,10 @@ a { color: var(--muted); text-underline-offset: 3px; }
 a:hover { color: var(--ink); }
 kbd {
   font: 11px var(--mono); color: var(--muted); border: 1px solid var(--line);
-  padding: 0 4px; border-radius: 2px; background: #000;
+  padding: 0 4px; border-radius: 4px; background: #000;
 }
 
-.num { font-family: var(--mono); font-variant-numeric: tabular-nums; letter-spacing: 0; }
+.num { font-family: var(--sans); font-variant-numeric: tabular-nums; letter-spacing: 0; }
 .up { color: var(--up); }
 .down { color: var(--down); }
 .muted { color: var(--muted); }
@@ -61,7 +66,7 @@ kbd {
 .brand img { display: block; }
 .mode {
   padding: 3px 8px; border: 1px solid var(--amber); color: var(--amber);
-  background: var(--amber-bg); font-weight: 700; border-radius: 2px; white-space: nowrap;
+  background: var(--amber-bg); font-weight: 700; border-radius: 4px; white-space: nowrap;
 }
 .mode.real { background: var(--up); color: #000; border-color: var(--up); }
 .tabs { display: flex; height: 100%; min-width: 0; overflow: hidden; }
@@ -86,7 +91,7 @@ kbd {
 .controls { display: flex; align-items: stretch; height: 100%; gap: 6px; }
 .btn {
   align-self: center; height: 28px; padding: 0 10px; background: #000; color: var(--text);
-  border: 1px solid var(--line); border-radius: 2px; font: inherit; cursor: pointer; white-space: nowrap;
+  border: 1px solid var(--line); border-radius: 4px; font: inherit; cursor: pointer; white-space: nowrap;
   transition: background 120ms, border-color 120ms, color 120ms;
 }
 .btn:hover { border-color: var(--ink); color: var(--ink); }
@@ -123,14 +128,12 @@ kbd {
 .panel { background: var(--panel); min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 .panel h2 {
   display: flex; align-items: baseline; gap: 8px; margin: 0; padding: 6px 10px 5px;
-  font: 700 13px var(--mono); color: var(--ink); border-bottom: 1px solid var(--line-soft); white-space: nowrap;
+  font: 700 13px var(--sans); color: var(--ink); border-bottom: 1px solid var(--line-soft); white-space: nowrap;
 }
-.panel h2::before { content: "["; color: var(--faint); font-weight: 400; margin-right: -4px; }
-.panel h2 > .ttl::after, .panel h2.plain::after { content: "]"; color: var(--faint); font-weight: 400; margin-left: 4px; }
-.panel h3 { margin: 10px 10px 2px; font: 700 12px var(--mono); color: var(--muted); }
+.panel h3 { margin: 10px 10px 2px; font: 700 12px var(--sans); color: var(--muted); }
 .sub { font-weight: 400; color: var(--faint); font-size: 12px; overflow: hidden; text-overflow: ellipsis; }
 .scroll { overflow: auto; flex: 1; min-height: 0; }
-.tag { font: 700 11px var(--mono); padding: 1px 5px; border-radius: 2px; }
+.tag { font: 700 11px var(--sans); padding: 1px 5px; border-radius: 4px; }
 .tag.warn { color: var(--amber); background: var(--amber-bg); }
 
 /* ---- order book ---- */
@@ -143,7 +146,7 @@ kbd {
 #asks { justify-content: flex-end; }
 .lv {
   position: relative; display: grid; grid-template-columns: 1.25fr 1fr 0.9fr; align-items: center;
-  height: var(--row); padding: 0 10px; font: 13px var(--mono); flex: none;
+  height: var(--row); padding: 0 10px; font: 13px var(--sans); flex: none;
 }
 .lv span { position: relative; text-align: right; }
 .lv span:first-child { text-align: left; }
@@ -197,7 +200,7 @@ kbd {
 /* ---- tape: shares the book's column, so prices line up under the ladder ---- */
 .tape-head, .tp { grid-template-columns: 0.9fr 1.3fr 1fr 0.8fr; }
 .tape-body { overflow: hidden; flex: 1; min-height: 0; }
-.tp { display: grid; height: 19px; align-items: center; padding: 0 10px; font: 12px var(--mono); }
+.tp { display: grid; height: 19px; align-items: center; padding: 0 10px; font: 12px var(--sans); }
 .tp span { text-align: right; }
 .tp span:first-child { text-align: left; color: var(--faint); }
 .tp.new { animation: flash 600ms ease-out; }
@@ -220,7 +223,7 @@ kbd {
 /* ---- lower-right panel: trades, research verdicts, readiness ---- */
 .seg { gap: 2px; padding: 0 10px 0 6px !important; align-items: stretch !important; height: 31px; }
 .seg::before { display: none; }
-.segb { font: 700 13px var(--mono); color: var(--muted); background: none; border: 0; border-bottom: 2px solid transparent; padding: 0 8px; cursor: pointer; }
+.segb { font: 700 13px var(--sans); color: var(--muted); background: none; border: 0; border-bottom: 2px solid transparent; padding: 0 8px; cursor: pointer; }
 .segb:hover { color: var(--text); }
 .segb[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--ink); }
 .segb:focus-visible { outline: 1px solid var(--ink); outline-offset: -2px; }
@@ -232,8 +235,8 @@ kbd {
 .vd { font-weight: 700; }
 .tbl td.vd.rej { color: var(--muted); }
 .tbl td.vd.weak, .tbl td.vd.thin { color: var(--amber); }
-.tbl td.vd.pass { color: var(--ink); }
-.tbl td.vd.ok { color: var(--ink); }
+.tbl td.vd.pass { color: var(--ok); }
+.tbl td.vd.ok { color: var(--ok); }
 .tbl td.vd.block { color: var(--amber); }
 #research .tbl { margin-bottom: 6px; }
 
@@ -262,8 +265,8 @@ kbd {
   background: #000; border: 1px solid var(--ink); padding: 10px 14px 12px;
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.9);
 }
-.help h2 { margin: 0 0 6px; font: 700 13px var(--mono); color: var(--ink); }
-.help h3 { margin: 12px 0 4px; font: 700 12px var(--mono); color: var(--muted); }
+.help h2 { margin: 0 0 6px; font: 700 13px var(--sans); color: var(--ink); }
+.help h3 { margin: 12px 0 4px; font: 700 12px var(--sans); color: var(--muted); }
 .help table { width: 100%; border-collapse: collapse; }
 .help td { padding: 2px 0; vertical-align: top; line-height: 1.6; }
 .help td:first-child { width: 190px; color: var(--ink); white-space: nowrap; }

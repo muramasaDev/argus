@@ -23,7 +23,7 @@
   const css = getComputedStyle(document.documentElement);
   const C = (v) => css.getPropertyValue(v).trim();
   const chartOpts = {
-    layout: { background: { color: "transparent" }, textColor: C("--muted"), fontFamily: C("--mono"), fontSize: 11 },
+    layout: { background: { color: "transparent" }, textColor: C("--muted"), fontFamily: C("--sans"), fontSize: 11 },
     grid: { vertLines: { color: C("--line-soft") }, horzLines: { color: C("--line-soft") } },
     rightPriceScale: { borderColor: C("--line") },
     timeScale: { borderColor: C("--line"), timeVisible: true, secondsVisible: false },
