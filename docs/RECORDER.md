@@ -10,7 +10,7 @@ powershell -ExecutionPolicy Bypass -File scripts\install-recorder-task.ps1
 
 - 작업 두 개를 등록한다. `ARGUS Recorder`(기록기)와 `ARGUS Terminal`(모의투자 터미널, http://127.0.0.1:8787). 로그인할 때 시작하고, 끝나면 10초 뒤 다시 켠다.
 - 기록 대상: KRW-BTC, KRW-ETH, KRW-ICNT, KRW-HOME, KRW-TRUST, KRW-ZRX, KRW-POD. `scripts\record.ps1`의 `$Market`에서 바꾼다.
-- 터미널 작업은 기록하지 않고(`--no-record`) 자동 진입을 끈 채(`--no-auto`) 시작한다. 기록은 기록기 작업만 한다.
+- 터미널 작업은 기록하지 않고(`--no-record`) 모의 자동 진입을 켠 채 시작한다(2026-12-31부터, 사용자 결정. 실주문 옵션은 없다). 기록은 기록기 작업만 한다.
 - 기록기가 도는 동안 Windows에 절전하지 않도록 요청한다(전원 설정은 바꾸지 않는다. 기록기가 끝나면 요청도 끝난다). 노트북 덮개를 닫거나 전원 버튼으로 절전하면 막지 못한다.
 - 로그: `data\logs\recorder.log`, `data\logs\terminal.log`. 데이터: `data\raw\upbit\stream`.
 - 상태 확인: `Get-ScheduledTask -TaskName "ARGUS *"`.

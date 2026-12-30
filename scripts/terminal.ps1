@@ -1,4 +1,4 @@
-﻿# Keeps the paper-trading terminal running at http://127.0.0.1:8787.
+# Keeps the paper-trading terminal running at http://127.0.0.1:8787.
 # It does not record (the recorder task does) and starts with automatic entries off.
 # It never sends real orders: it is started without --real and without ARGUS_LIVE.
 $ErrorActionPreference = "Continue"
@@ -23,7 +23,7 @@ if (Test-Path $keyFile) {
 }
 while ($true) {
     "$(Get-Date -Format o) start" | Out-File -Append -Encoding utf8 $log
-    & uv run argus live --market KRW-BTC KRW-ETH KRW-XRP KRW-HOME KRW-ICNT KRW-TRUST KRW-NEAR KRW-ZRX --port 8787 --no-record --no-auto @account *>> $log
+    & uv run argus live --market KRW-BTC KRW-ETH KRW-XRP KRW-HOME KRW-ICNT KRW-TRUST KRW-NEAR KRW-ZRX --port 8787 --no-record @account *>> $log
     "$(Get-Date -Format o) exited with code $LASTEXITCODE; restarting in 10 s" | Out-File -Append -Encoding utf8 $log
     Start-Sleep -Seconds 10
 }
