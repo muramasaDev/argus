@@ -788,3 +788,59 @@ def test_exp015_control_enters_only_on_days_that_pass_the_same_filter():
     for seed in range(8):
         got, _ = exp015.market_trades(b, 1, 2, [sig], lambda d: d != date(2018, 1, 2), np.random.default_rng(seed))
         assert got[0]["control"] == pytest.approx(got[0]["net"])            # flat prices on allowed days: control ends like the trade, by time
+
+
+# ---- EXP-017 ----
+
+def test_exp017_signal_uses_only_settlements_up_to_midnight_and_needs_all_nine():
+    from datetime import date
+
+    from argus.experiments import exp017
+
+    day = date(2021, 3, 10)
+    last = (day - exp017.EPOCH).days * 3                                   # the 00:00 UTC slot of that day
+    rows = [((last - k) * exp017.SLOT_MS + (3 if k % 2 else 0), 0.0001 * (k + 1)) for k in range(9)]    # a few ms of jitter
+    rows.append(((last + 1) * exp017.SLOT_MS, 9.9))                        # the 08:00 settlement of the same day: not yet known
+    f = exp017.signal(rows, [day, date(2021, 3, 11)], 9)
+    assert f[0] == pytest.approx(0.0001 * 5) and np.isnan(f[1])            # the next day lacks two of its nine
+    assert np.isnan(exp017.signal(rows[1:], [day], 9)[0])                  # the midnight settlement itself is missing
+    assert exp017.months("2020-11", "2021-02") == ["2020-11", "2020-12", "2021-01", "2021-02"]
+
+
+def test_exp017_flags_compare_with_the_past_year_only():
+    from argus.experiments import exp017
+
+    cfg = {**exp017.CONFIG, "window_days": 20, "min_window": 10}
+    f = np.concatenate([np.linspace(0.0, 1.0, 20), [5.0, 0.5, -3.0, 1.2]])
+    fl = exp017.flags(f, cfg)
+    assert not fl["high"][:10].any() and not fl["low"][:10].any()          # too little history
+    assert fl["high"][20] and not fl["low"][20]
+    assert not fl["high"][21] and not fl["low"][21]
+    assert fl["low"][22] and not fl["high"][22]
+    assert fl["high"][23]                                                  # 1.2 is above the 90th percentile of the 20 values before it
+    later = f.copy(); later[23] = 100.0                                    # a future value does not change an earlier flag
+    assert (exp017.flags(later, cfg)["high"][:23] == fl["high"][:23]).all()
+
+
+def test_exp017_forward_return_difference_runs_and_verdict():
+    from argus.experiments import exp017
+
+    assert exp017.forward(np.array([100.0, 110.0, 121.0, 133.1]), 2).tolist()[:2] == pytest.approx([0.21, 0.21])
+    assert np.isnan(exp017.forward(np.array([100.0, 110.0, 121.0]), 2)[1:]).all()
+    days = np.arange(400)
+    flag = np.zeros(400, bool); flag[[10, 11, 12, 50, 200, 201]] = True
+    assert exp017.runs(flag, days) == 3
+    rng = np.random.default_rng(0)
+    ret = rng.normal(0, 0.01, 400)
+    big = np.zeros(400, bool); big[::4] = True
+    ret[big] -= 0.03
+    s = exp017.summarise(ret, big, days)
+    assert s["flagged"] == 100 and s["diff"] == pytest.approx(-0.03, abs=0.004) and s["p"] < 0.01 and s["ci_high"] < 0
+    assert s["p5_flagged"] < s["p5_other"]
+    none = exp017.summarise(ret, np.zeros(400, bool), days)
+    assert "diff" not in none and exp017.verdict(none, s) == "데이터 부족"
+    good = {**s, "p_holm": 0.01}
+    assert exp017.verdict(good, s) == "패턴 지지"
+    assert exp017.verdict(good, {**s, "diff": 0.01}) == "근거 부족"          # the sign flipped between the two segments
+    assert exp017.verdict({**good, "p_holm": 0.2}, s) == "근거 부족"
+    assert exp017.verdict({**good, "flagged": 59}, s) == "데이터 부족"

@@ -168,6 +168,16 @@ def cmd_exp014(a: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_exp017(a: argparse.Namespace) -> int:
+    from argus.experiments import exp017
+
+    res = exp017.main(Path(a.data), a.out, fetch=a.fetch)
+    for c in res["cells"]:
+        print(f"{c['market']} {c['side']} {c['horizon_days']}d: flagged {c['val']['flagged']}, {c['verdict']}")
+    print(f"report: {a.out / 'report.md'}")
+    return 0
+
+
 def cmd_exp016(a: argparse.Namespace) -> int:
     from argus.experiments import exp016
 
@@ -455,6 +465,10 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--out", type=Path, default=Path("docs/experiments/EXP-014"))
     s.add_argument("--fetch", action="store_true", help="download the Binance files that are not on disk yet")
     s.set_defaults(fn=cmd_exp014)
+    s = sub.add_parser("exp017", help="spot returns after extreme perpetual funding (predictor study)")
+    s.add_argument("--out", type=Path, default=Path("docs/experiments/EXP-017"))
+    s.add_argument("--fetch", action="store_true", help="download the monthly funding files first (2020-01 to 2025-12)")
+    s.set_defaults(fn=cmd_exp017)
     s = sub.add_parser("exp016", help="daily reversal and momentum by liquidity group, long only")
     s.add_argument("--out", type=Path, default=Path("docs/experiments/EXP-016"))
     s.set_defaults(fn=cmd_exp016)

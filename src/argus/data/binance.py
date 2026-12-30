@@ -68,3 +68,65 @@ def closes(root: Path, symbol: str, day: str) -> np.ndarray | None:
         if 0 <= i < DAY_S:
             out[i] = float(f[4])
     return out
+
+
+# ---- perpetual funding history (monthly files), registered for EXP-017 ----
+
+FUNDING_BASE = "https://data.binance.vision/data/futures/um/monthly/fundingRate"
+
+
+def funding_path(root: Path, symbol: str, month: str) -> Path:
+    return Path(root) / "external" / "binance" / "funding" / symbol / f"{symbol}-fundingRate-{month}.zip"
+
+
+def fetch_funding(root: Path, symbols: list[str], months: list[str], pause_s: float = 0.2, log=print) -> dict:
+    """Download monthly funding files (month as YYYY-MM). A month the site does not have is marked and not asked again."""
+    got = had = missing = 0
+    for month in months:
+        if month >= "2026":
+            raise ValueError("2026 is the untouched final segment; it is not fetched")
+        for sym in symbols:
+            p = funding_path(root, sym, month)
+            if p.exists() or p.with_suffix(".missing").exists():
+                had += 1
+                continue
+            p.parent.mkdir(parents=True, exist_ok=True)
+            try:
+                with urllib.request.urlopen(f"{FUNDING_BASE}/{sym}/{p.name}", timeout=60) as r:
+                    body = r.read()
+                p.write_bytes(body)
+                got += 1
+            except urllib.error.HTTPError as e:
+                if e.code != 404:
+                    raise
+                p.with_suffix(".missing").write_text("404", encoding="utf-8")
+                missing += 1
+                log(f"missing {sym} {month}")
+            time.sleep(pause_s)
+    return {"downloaded": got, "already_there": had, "missing": missing}
+
+
+def parse_funding(text: str) -> list[tuple[int, float]]:
+    """(settlement time in ms, rate) from one monthly file. Columns: calc_time, funding_interval_hours, last_funding_rate.
+
+    A header line, if present, is skipped. Rows are returned in file order.
+    """
+    out = []
+    for line in text.splitlines():
+        cells = line.strip().split(",")
+        if len(cells) < 3 or not cells[0].strip().isdigit():
+            continue
+        out.append((int(cells[0]), float(cells[-1])))
+    return out
+
+
+def funding(root: Path, symbol: str, months: list[str]) -> list[tuple[int, float]]:
+    """All settlements of the given months that are on disk, sorted by time."""
+    out = []
+    for month in months:
+        p = funding_path(root, symbol, month)
+        if not p.exists():
+            continue
+        with zipfile.ZipFile(io.BytesIO(p.read_bytes())) as z:
+            out += parse_funding(z.read(z.namelist()[0]).decode("ascii", "replace"))
+    return sorted(out)
