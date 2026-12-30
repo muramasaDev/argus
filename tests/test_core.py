@@ -936,3 +936,29 @@ def test_binance_daily_files_and_fred_rows_are_parsed_and_2026_is_refused(tmp_pa
         fred.fetch(tmp_path, "DEXKOUS", "2025-01-01", "2026-01-31")
     csv = "observation_date,DEXKOUS\n2025-12-30,1440.1\n2025-12-25,.\n2025-12-24,\n2025-12-23,1450.5\n2026-01-02,1460.0\n"
     assert fred.parse(csv) == [("2025-12-23", 1450.5), ("2025-12-30", 1440.1)]                  # holidays skipped, 2026 dropped, sorted
+
+
+# ---- EXP-020 ----
+
+def test_exp020_measures_the_new_market_against_seasoned_ones(tmp_path, monkeypatch):
+    from datetime import UTC, datetime, timedelta
+
+    from argus.experiments import exp009, exp020
+
+    days = 460
+    d0 = datetime(2023, 6, 1, tzinfo=UTC)
+    o = np.full((days, 3), np.nan)
+    o[:, 0] = 100.0                                            # benchmark, flat
+    o[:, 1] = 10.0 * 1.001 ** np.arange(days)                  # seasoned market, +0.1% a day
+    o[250:, 2] = 5.0 * 0.999 ** np.arange(days - 250)          # listed on day 250 (2024-02-06), -0.1% a day
+    panel = {"dates": [d0 + timedelta(days=i) for i in range(days)], "markets": ["KRW-BTC", "KRW-OLD", "KRW-NEW"], "open": o}
+    monkeypatch.setattr(exp009, "load_panel", lambda path: panel)
+    res = exp020.run(tmp_path)
+    assert res["listings"] == 2 and [c["window"] for c in res["cells"]] == ["d61_91", "d91_121", "d121_181"]     # the panel starts inside the range, so the old market counts too
+    first = res["cells"][0]["val"]
+    assert first["events"] == 1 and first["mean"] == pytest.approx(0.999 ** 30 - 1.001 ** 30)      # new minus seasoned over 30 days
+    assert first["peer_excess_mean"] == pytest.approx(1.001 ** 30 - 1) and first["btc_excess_mean"] == pytest.approx(0.999 ** 30 - 1)
+    last = res["cells"][2]["val"]
+    assert last["events"] == 1 and last["mean"] == pytest.approx(0.999 ** 60 - 1.001 ** 60)        # day 431 is still inside the data
+    assert res["cells"][0]["dev"] == {"events": 0, "dropped": 1}      # the old market has no seasoned market to compare with
+    assert all(c["verdict"] == "데이터 부족" for c in res["cells"])
