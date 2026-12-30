@@ -614,3 +614,93 @@ def test_binance_closes_reads_ms_and_us_timestamps_and_leaves_gaps(tmp_path):
     assert binance.closes(tmp_path, "BTCUSDT", "2022-01-01") is None
     with pytest.raises(ValueError):
         binance.fetch(tmp_path, ["BTCUSDT"], ["2026-01-01"])
+
+
+# ---- EXP-015 ----
+
+def _b(o, h, l, slot=None):
+    o, h, l = (np.array(x, dtype=float) for x in (o, h, l))
+    return {"open": o, "high": h, "low": l, "close": o.copy(), "slot": np.arange(len(o)) if slot is None else np.array(slot)}
+
+
+def test_exp015_hourly_bars_need_all_four_quarters_and_keep_their_grid_position():
+    from argus.experiments import exp015
+
+    nan = np.nan
+    g = {"open": np.array([1, 2, 3, 4, 5, nan, 7, 8, 9, 10, 11, 12.0]), "high": np.array([2, 3, 4, 9, 6, nan, 8, 9, 10, 11, 12, 20.0]),
+         "low": np.array([0.5, 1, 2, 3, 4, nan, 6, 7, 8, 9, 10, 11.0]), "close": np.array([2, 3, 4, 5, 6, nan, 8, 9, 10, 11, 12, 13.0])}
+    h = exp015.bars(g, 4)
+    assert h["slot"].tolist() == [0, 2]                     # the middle hour lacks a quarter: no bar, not a filled one
+    assert (h["open"].tolist(), h["high"].tolist(), h["low"].tolist(), h["close"].tolist()) == ([1, 9], [9, 20], [0.5, 8], [5, 13])
+    q = exp015.bars(g, 1)
+    assert q["slot"].tolist() == [0, 1, 2, 3, 4, 6, 7, 8, 9, 10, 11]
+    assert exp015.next_bar(q, 3) == 4 and exp015.next_bar(q, 4) is None and exp015.next_bar(q, 10) is None
+
+
+def test_exp015_exit_rules_stop_first_gaps_at_the_open_and_time_limit():
+    from argus.experiments.exp015 import simulate
+
+    both = simulate(_b([100, 100], [106, 100], [94, 100]), 0, 105, 95, 10)
+    assert (both["reason"], both["exit_px"], both["bars"]) == ("stop", 95.0, 0)          # one bar touches both: counted as stopped
+    assert simulate(_b([100, 101], [101, 106], [99, 100]), 0, 105, 95, 10)["exit_px"] == 105.0
+    gap = simulate(_b([100, 90], [101, 91], [99, 89]), 0, 105, 95, 10)
+    assert (gap["reason"], gap["exit_px"]) == ("stop", 90.0)                             # opened below the stop: sold at the open
+    up = simulate(_b([100, 110], [101, 111], [99, 109]), 0, 105, 95, 10)
+    assert (up["reason"], up["exit_px"]) == ("target", 110.0)
+    late = simulate(_b([100, 101, 102, 103], [101] * 4, [99] * 4), 0, 200, 50, 2)
+    assert (late["reason"], late["exit_px"], late["bars"]) == ("time", 102.0, 2)
+    assert simulate(_b([100, 101], [101, 102], [99, 100]), 0, 200, 50, 10) is None        # data ended before any exit
+
+
+def test_exp015_signals_use_confirmation_for_harmonics_and_breakout_for_necklines():
+    from argus.experiments.exp015 import signals
+
+    found = [
+        {"kind": "harmonic", "name": "bat", "direction": "bullish", "confirmed_at": 10, "convention": {"target1": 5, "stop": 1}},
+        {"kind": "harmonic", "name": "abcd", "direction": "bullish", "confirmed_at": 11, "convention": {"target1": 5, "stop": None}},
+        {"kind": "classical", "name": "double_bottom", "direction": "bullish", "confirmed_at": 12, "breakout_at": 15, "convention": {"target": 9, "stop": 2}},
+        {"kind": "classical", "name": "double_bottom", "direction": "bullish", "confirmed_at": 13, "breakout_at": None, "convention": {"target": 9, "stop": 2}},
+        {"kind": "classical", "name": "head_and_shoulders", "direction": "bearish", "confirmed_at": 14, "breakout_at": 20, "convention": {"target": 1, "stop": 9}},
+        {"kind": "classical", "name": "rectangle", "direction": "neutral", "confirmed_at": 14},
+    ]
+    bull, bear = signals(found)
+    assert [(s["cell"], s["bar"], s["target"], s["stop"]) for s in bull] == [("H", 10, 5, 1), ("D", 15, 9, 2)]
+    assert [(s["cell"], s["bar"]) for s in bear] == [("I", 20)]
+
+
+def test_exp015_trades_skip_gaps_pool_days_passed_levels_and_overlaps():
+    from datetime import date
+
+    from argus.experiments import exp015
+
+    n = 40
+    b = _b([100.0] * n, [100.5] * n, [99.5] * n)
+    b["high"][8] = 106.0                                                    # the first trade reaches its target at bar 8
+    sig = lambda bar, target=105.0, stop=95.0: {"cell": "D", "bar": bar, "target": target, "stop": stop, "name": "double_bottom"}
+    rng = np.random.default_rng(1)
+    got, drop = exp015.market_trades(b, 1, 20, [sig(2), sig(5), sig(9), sig(12, target=100.0), sig(14, target=None)], lambda d: True, rng)
+    assert [(t["entry_px"], t["reason"], t["exit_bar"]) for t in got] == [(100.0, "target", 8), (100.0, "time", 30)]
+    assert drop["position_open"] == 1 and drop["already_past_level"] == 1 and drop["no_levels"] == 1
+    # near 100 KRW one tick is 1 KRW, so slippage is the tick (1%), not the 0.05% floor
+    assert got[0]["net"] == pytest.approx(105 * (1 - 0.0005 - 1 / 105) / (100 * (1 + 0.0005 + 1 / 100)) - 1) and got[0]["net2"] < got[0]["net"]
+    assert got[0]["day"] == date(2018, 1, 1) and got[0]["control"] is not None
+    gap = _b([100.0] * 6, [100.5] * 6, [99.5] * 6, slot=[0, 1, 2, 4, 5, 6])
+    got, drop = exp015.market_trades(gap, 1, 20, [sig(2)], lambda d: True, rng)
+    assert got == [] and drop["no_next_bar"] == 1                           # the bar after the signal is missing: no trade
+    got, drop = exp015.market_trades(b, 1, 20, [sig(2)], lambda d: False, rng)
+    assert got == [] and drop["not_in_pool"] == 1
+
+
+def test_exp015_verdict_needs_count_sign_significance_and_an_edge_over_the_control():
+    from argus.experiments.exp015 import verdict
+
+    net = lambda mean, p=0.01: {"mean": mean, "p": 0.01, "p_holm": p}
+    good = {"trades": 400, "net": net(0.002), "net_2x_slip": 0.001, "vs_control": {"mean": 0.001, "p": 0.01}}
+    dev = {"trades": 900, "net": net(0.001)}
+    assert verdict(good, dev) == "모의투자 후보"
+    assert verdict({**good, "trades": 299}, dev) == "데이터 부족"
+    assert verdict({**good, "net": net(-0.001)}, dev) == "기각"
+    assert verdict({**good, "net": net(0.002, 0.2)}, dev) == "근거 부족"
+    assert verdict({**good, "vs_control": {"mean": -0.001, "p": 0.01}}, dev) == "근거 부족"      # no better than a random entry with the same levels
+    assert verdict({**good, "net_2x_slip": -0.0001}, dev) == "근거 부족"
+    assert verdict(good, {"trades": 900, "net": net(-0.001)}) == "근거 부족"
