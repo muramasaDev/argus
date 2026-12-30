@@ -108,6 +108,13 @@ def _rows(exp_id: str, res: dict) -> list[dict]:
     if exp_id == "EXP-025":      # no mean before the registered count: the row shows progress only
         return [{"market": "선물 신규 상장 (2027년~)", "rule": "둘째 날 공매도 + BTC 매수, 30일 보유, 손절 1.5배 (전진 기록)", "kind": "건당 평균 순수익",
                  "val": (res.get("summary") or {}).get("mean"), "trades": res["events"], "verdict": res["verdict"]}]
+    if exp_id == "EXP-030":      # one rule, one verdict on the months after the source paper's data
+        o = res["segments"]["oos"]
+        return [{"market": "바이낸스 USDT 무기한", "rule": "14일 수익률 상위 매수·하위 매도, 7일 보유", "kind": "연율 (비용·펀딩비 후)",
+                 "val": o["net"]["ann"], "trades": o["active_days"], "verdict": res["verdict"]}]
+    if exp_id == "EXP-028":      # a prediction study: the sign and the test are in the report, there is no return to show
+        return [{"market": c["asset"], "rule": f"선물 베이시스 → {c['horizon']}일 뒤 현물 수익률", "kind": "예측 연구",
+                 "val": None, "trades": c["reverse"]["oos"]["n"], "verdict": c["verdict"]} for c in res["cells"]]
     if exp_id == "EXP-024":
         return [{"market": "호가 단위 넓은 선물", "rule": "지정가 왕복 (메이커 수수료)", "kind": "왕복당 평균 순수익",
                  "val": res["val"].get("mean"), "trades": res["val"].get("n", 0), "verdict": res["verdict"]}]
@@ -185,7 +192,7 @@ def summary(root: Path) -> list[dict]:
     for f in sorted(root.glob("EXP-*/results.json")):
         try:
             res = json.loads(f.read_text(encoding="utf-8"))
-            exp_id = res["config"]["id"]
+            exp_id = res["config"].get("id") or res["experiment"]
             rows = _rows(exp_id, res)
         except (ValueError, KeyError, TypeError):
             continue  # an unreadable result file is left out rather than shown half-parsed
