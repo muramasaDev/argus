@@ -574,7 +574,7 @@ def test_nothing_is_detected_on_a_straight_line():
 
 
 def test_note_and_pattern_params():
-    assert "검증되지 않았" in pat.NOTE_KO and "업비트" in pat.NOTE_KO
+    assert "EXP-015" in pat.NOTE_KO and "기각" in pat.NOTE_KO and "업비트" in pat.NOTE_KO
     assert pat.validate_params({"threshold": 0.02})["threshold"] == 0.02
     for bad in ({"threshold": 0}, {"fractal_k": 1.5}, {"nope": 1}, {"line_pivots": 4}):
         with pytest.raises(BadInput):
