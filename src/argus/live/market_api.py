@@ -196,7 +196,7 @@ async def candles_handler(request: web.Request) -> web.Response:
 
 
 def routes() -> list[tuple[str, str, object]]:
-    return [("GET", "/api/markets", markets_handler), ("GET", "/api/candles", candles_handler)]
+    return [("GET", "/api/v1/market/tickers", markets_handler), ("GET", "/api/v1/market/candles", candles_handler)]
 
 
 # ---- indicators and patterns on exchange candles at the requested timeframe ----
@@ -335,4 +335,5 @@ async def scan_handler(request: web.Request) -> web.Response:
 
 
 def analysis_routes() -> list[tuple[str, str, object]]:
-    return [("GET", "/api/patterns", patterns_handler), ("GET", "/api/indicator", indicator_handler), ("GET", "/api/patterns/scan", scan_handler)]
+    return [("GET", "/api/v1/analysis/patterns", patterns_handler), ("GET", "/api/v1/analysis/indicator", indicator_handler),
+            ("GET", "/api/v1/analysis/scan", scan_handler)]

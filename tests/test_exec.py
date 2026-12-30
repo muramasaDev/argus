@@ -258,7 +258,7 @@ def test_account_endpoint_reports_not_linked_without_keys():
         pass
 
     async def call(account):
-        req = make_mocked_request("GET", "/api/account", app=App(account=account))
+        req = make_mocked_request("GET", "/api/v1/accounts/upbit", app=App(account=account))
         return json.loads((await engine.account_handler(req)).body)
 
     assert asyncio.run(call(None)) == {"linked": False}
@@ -284,7 +284,7 @@ def test_terminal_refuses_requests_addressed_to_another_host_name():
     async def ok(_):
         return web.Response(text="ok")
 
-    async def call(host, path="/api/account"):
+    async def call(host, path="/api/v1/accounts/upbit"):
         req = make_mocked_request("GET", path, headers={"Host": host}, app=app)
         return await engine.require_local_host(req, ok)
 

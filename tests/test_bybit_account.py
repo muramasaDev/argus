@@ -108,7 +108,7 @@ def test_watch_keeps_the_last_numbers_when_a_refresh_fails():
 
 
 def test_terminal_serves_the_bybit_balance_and_says_not_linked_without_keys():
-    """The page asks /api/bybit: a linked account answers with the watch's state, an unlinked one says so."""
+    """The page asks /api/v1/accounts/bybit: a linked account answers with the watch's state, an unlinked one says so."""
     import asyncio
     import json
     from types import SimpleNamespace

@@ -1,5 +1,6 @@
 // Depth heatmap: resting order-book size by price over time, with trade prints on top.
 // The history lives in the terminal's memory, one book a second, so it starts when the terminal starts.
+import { getJson } from "./http.js";
 import { fmtPrice, fmtPct, fmtValue } from "../shell.js";
 import { INK, tint } from "./chartkit.js";
 
@@ -160,9 +161,7 @@ async function poll() {
   const since = rows.length ? rows[rows.length - 1][0] : 0;
   const msg = root.querySelector(".dp-msg");
   try {
-    const r = await fetch(`/api/depth?${new URLSearchParams({ market, since, limit: KEEP })}`);
-    if (!r.ok) throw new Error((await r.text()) || `HTTP ${r.status}`);
-    const d = await r.json();
+    const d = await getJson("/market/depth", { market, since, limit: KEEP });
     if (my !== seq || market !== state.market) return;
     marketList = d.markets;
     if (!marketList.includes(state.market)) { state.market = marketList[0]; save(); return reset(); }

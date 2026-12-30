@@ -1,4 +1,5 @@
 // Derivatives context from Bybit USDT perpetuals. Upbit is spot only, so this is another venue's positioning, shown as context.
+import { getJson } from "./http.js";
 
 const LW = window.LightweightCharts;
 const KST = 9 * 3600;
@@ -44,9 +45,7 @@ function drawBuckets(b, name = "dv-buckets") {
 async function draw() {
   let d, q;
   try {
-    [d, q] = await Promise.all([fetch(`/api/derivs/summary?symbol=${symbol}`), fetch(`/api/derivs/liquidations?symbol=${symbol}`)]);
-    if (!d.ok) throw new Error(await d.text());
-    d = await d.json(); q = await q.json();
+    [d, q] = await Promise.all([getJson("/derivs/summary", { symbol }), getJson("/derivs/liquidations", { symbol })]);
   } catch (e) { root.querySelector(".dv-err").hidden = false; root.querySelector(".dv-err").textContent = "조회 실패: " + e.message; return; }
   root.querySelector(".dv-err").hidden = true;
   if (!symbolsDrawn) {
@@ -99,9 +98,7 @@ async function drawEstimate() {
   estimateAt = Date.now(); estimateFor = symbol;
   const note = root.querySelector(".dv-est-note");
   try {
-    const r = await fetch(`/api/derivs/liqmap?symbol=${symbol}`);
-    if (!r.ok) throw new Error(await r.text());
-    const m = await r.json();
+    const m = await getJson("/derivs/liqmap", { symbol });
     drawBuckets(m, "dv-est");
     note.textContent = `${m.hours}시간, 현재가 ${px(m.last)}`;
     note.title = `최근 ${m.hours}시간의 미결제약정 증가분, 레버리지 ${m.leverages.join("·")}배 균등 가정`;

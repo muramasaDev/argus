@@ -1,5 +1,6 @@
 // Chart analysis: indicators computed by the server on closed exchange candles, and mechanical pattern detection.
 // Detection is for monitoring. Its predictive value on this market has not been tested, and the screen says so.
+import { getJson } from "./http.js";
 import { UNITS, INK, makeChart, getCandles } from "./chartkit.js";
 import { markets, fmtPrice } from "../shell.js";
 
@@ -20,11 +21,7 @@ function load() {
 }
 const save = () => localStorage.setItem(KEY, JSON.stringify(state));
 const q = (params) => new URLSearchParams({ market: state.market, unit: state.unit, count: COUNT, ...params });
-async function api(path, params) {
-  const r = await fetch(`${path}?${q(params)}`);
-  if (!r.ok) throw new Error((await r.text()) || `HTTP ${r.status}`);
-  return r.json();
-}
+const api = (path, params) => getJson(path, q(params));
 const kst = (t) => new Date((t + KST) * 1000).toISOString().slice(5, 16).replace("T", " ");
 const points = (rows, shift = 0) => rows.map(([t, v]) => ({ time: t + KST + shift * UNIT_S[state.unit], value: v }));
 const meta = (id) => catalog.find((c) => c.id === id);
@@ -32,7 +29,7 @@ const meta = (id) => catalog.find((c) => c.id === id);
 function clear(list, chart) { for (const s of list) chart.removeSeries(s); list.length = 0; }
 
 async function drawIndicators(my) {
-  const results = await Promise.all(state.indicators.map((id) => api("/api/indicator", { id }).then((d) => [id, d], () => [id, null])));
+  const results = await Promise.all(state.indicators.map((id) => api("/analysis/indicator", { id }).then((d) => [id, d], () => [id, null])));
   if (my !== seq) return;
   clear(overlays, kit.chart);
   let n = 0;
@@ -52,7 +49,7 @@ async function drawPane(my) {
   box.hidden = !state.pane;
   if (!state.pane) return;
   let d;
-  try { d = await api("/api/indicator", { id: state.pane }); } catch { return; }
+  try { d = await api("/analysis/indicator", { id: state.pane }); } catch { return; }
   if (my !== seq) return;
   clear(subSeries, sub);
   let n = 0;
@@ -138,7 +135,7 @@ function drawPicked() {
 
 async function drawPatterns(my) {
   let d;
-  try { d = await api("/api/patterns", { kinds: state.kinds.join(",") || "harmonic", threshold: state.threshold }); } catch (e) { root.querySelector(".an-count").textContent = "탐지 실패: " + e.message; return; }
+  try { d = await api("/analysis/patterns", { kinds: state.kinds.join(",") || "harmonic", threshold: state.threshold }); } catch (e) { root.querySelector(".an-count").textContent = "탐지 실패: " + e.message; return; }
   if (my !== seq) return;
   const keep = found[picked];
   found = state.kinds.length ? d.patterns : [];
@@ -227,7 +224,7 @@ export async function mount(el) {
   sub.applyOptions({ timeScale: { visible: false }, rightPriceScale: { minimumWidth: 80 } });
   kit.chart.applyOptions({ rightPriceScale: { minimumWidth: 80 } });
   kit.chart.timeScale().subscribeVisibleTimeRangeChange((r) => { if (r && subSeries.length) try { sub.timeScale().setVisibleRange(r); } catch { /* the lower pane has no data in that range yet */ } });
-  try { catalog = (await (await fetch("/api/analysis/catalog")).json()).indicators.filter((c) => c.kind === "series"); } catch { catalog = []; }
+  try { catalog = (await getJson("/analysis/catalog")).indicators.filter((c) => c.kind === "series"); } catch { catalog = []; }
   const group = (sel, test) => {
     for (const g of [...new Set(catalog.map((c) => c.group))]) {
       const og = document.createElement("optgroup"); og.label = g;

@@ -1,6 +1,6 @@
 # API명세서
 
-기준일 2026-12-30. (가) 터미널이 제공하는 내부 인터페이스, (나) 코드가 호출하는 외부 API, (다) API 키 관리를 적는다. 모두 코드에서 읽은 내용이다.
+기준일 2026-12-31. (가) 터미널이 제공하는 내부 인터페이스, (나) 코드가 호출하는 외부 API, (다) API 키 관리를 적는다. 모두 코드에서 읽은 내용이다.
 
 ## 가. 터미널 내부 인터페이스
 
@@ -15,8 +15,12 @@
 | Host 제한 | 모든 요청에 적용. `http://` + Host 헤더(소문자)가 `http://127.0.0.1:<포트>` 또는 `http://localhost:<포트>`가 아니면 403 `this terminal answers only on its own local address` | `require_local_host` |
 | Origin 제한 | `/ws`에만 적용. Origin 헤더가 위 두 값 중 하나가 아니면 403 `origin not allowed`. Origin이 없는 요청도 거부된다 | `ws_handler` |
 | 응답 형식 | JSON(UTF-8, 한글을 이스케이프하지 않음) | – |
+| 경로 규칙 | `/api/v1/<묶음>/<대상>`. 묶음은 market, analysis, derivs, paper, accounts, research, system 일곱 가지. 이름은 소문자 명사 | `live/api.py` `DOC` |
+| 경로 목록 | `GET /api/v1`이 등록된 경로 전체를 `method`, `path`, `group`, `summary`로 돌려준다 | `live/api.py` `index_handler` |
+| 오류 형식 | `/api/` 아래의 거절은 모두 `{"error": {"status": 400, "message": "..."}}`. 메시지는 한글 문장 | `live/api.py` `json_errors` |
+| 등록 검사 | 경로표(`DOC`)에 없는 경로나 처리기가 없는 경로가 있으면 서버가 시작하지 않는다. 이 문서의 경로 목록도 테스트가 경로표와 대조한다 | `live/api.py` `register`, `tests/test_live.py` |
 
-쓰기 동작은 `/ws`로 보내는 명령 세 가지뿐이다. HTTP 경로는 모두 GET이다.
+쓰기 동작은 `/ws`로 보내는 명령뿐이다(가.3). HTTP 경로는 모두 GET이다.
 
 ### 가.2 HTTP 경로
 
@@ -24,25 +28,26 @@
 |---|---|---|---|---|
 | `/` | GET | 없음 | `static/index.html` | – |
 | `/static/*` | GET | 없음 | 정적 파일(스크립트, 스타일, 글꼴, 차트 라이브러리, 로고) | – |
-| `/api/research` | GET | 없음 | 실험 요약 배열 | `docs/experiments` 아래 결과 파일을 읽는다. 현재 작업 디렉터리 기준 상대 경로다 |
-| `/api/readiness` | GET | 없음 | 점검 항목 배열. 항목마다 `group`, `name`, `ok`, `detail`, `blocking`(실주문을 막는지), `next`(충족하려면 누가 무엇을 하는지, 충족이면 빈 문자열) | 시계는 새로 재지 않고 터미널이 갖고 있는 보정값을 쓴다 |
-| `/api/account` | GET | 없음 | 실계좌 잔고 스냅샷 | 키 없이 시작했으면 `{"linked": false}` |
-| `/api/markets` | GET | 없음 | 전 KRW 종목 시세 스냅샷 | 서버가 5초마다 받아 둔 값을 그대로 준다 |
-| `/api/candles` | GET | 쿼리 `market`, `unit`, `count` | 봉 배열 | 요청 시 거래소에서 받는다. 같은 요청은 2초 동안 캐시 |
-| `/api/trades` | GET | 없음 | `seed`, `stats`, `trades` | 모의 원장의 청산 거래 최근 500건과 요약 수치(`live/perf.py`). 계산할 수 없는 비율은 `null` |
-| `/api/indicator` | GET | 쿼리 `market`, `unit`, `count`, `id`, 그 밖의 키는 지표 매개변수 | 지표 계열 | 형성 중인 마지막 봉을 뺀 뒤 계산. 알 수 없는 지표나 범위를 벗어난 값은 400 |
-| `/api/patterns` | GET | 쿼리 `market`, `unit`, `count`, `kinds`, 그 밖의 키는 탐지 매개변수 | `patterns`, `note_ko` | 위와 같은 봉으로 탐지. `note_ko`는 예측력을 검증하지 않았다는 안내문 |
-| `/api/patterns/scan` | GET | 쿼리 `unit`(15, 60, 240, D), `top`(5~30), `threshold`(0.005~0.05) | `rows`(종목, 패턴, 방향, 상태, 발생 시각, 경과 봉 수, 관례 목표가·손절가), `scanned`, `failed`, `note_ko` | 거래대금 상위 종목마다 봉 200개를 한 번 조회해 최근 12봉 안의 유효한 패턴만 낸다. 결과는 조건별로 2분 캐시, 탐색은 한 번에 하나만. 시세를 아직 못 받았으면 503 |
-| `/api/depth` | GET | 쿼리 `market`, `since`(초, 이보다 뒤의 스냅샷만), `limit`(1~1800) | `rows`(시각, 매도 가격·잔량, 매수 가격·잔량), `walls`(금액이 큰 호가 8개), `trades`, `markets` | 터미널이 구독하는 종목의 1초 간격 호가 이력(메모리, 최대 30분). 구독하지 않는 종목은 404 |
-| `/api/analysis/catalog` | GET | 없음 | 지표와 패턴 매개변수 목록 | |
-| `/api/analysis/indicator`, `/api/analysis/patterns` | GET | 쿼리 `market`, `tf`(분) | 위와 같음 | 터미널이 보관한 1분 봉(종목당 최대 600개)으로 계산 |
-| `/api/derivs/summary` | GET | 쿼리 `symbol`(예: `BTCUSDT`) | `summary`, `oi`, `funding`, `ratio`, `upbit`(업비트 원화 가격, KRW-USDT 가격, 테더 환산 괴리. 업비트에 없는 종목은 `null`) | 바이비트 공개 REST. 요약 5초, 계열 60~300초 캐시 |
-| `/api/derivs/liqmap` | GET | 쿼리 `symbol` | `estimate: true`, 가격 구간 경계, 구간별 롱·숏 추정 금액, 가정한 레버리지, 쓴 시간 수 | 추정값이다. 바이비트 미결제약정 1시간 계열과 1시간 봉 200개로 계산. 60초 캐시 |
-| `/api/derivs/liquidations` | GET | 쿼리 `symbol` | 수집 상태, 합계, 가격대별 금액, 최근 200건 | 프로세스 시작 뒤 받은 체결만. 연결이 끊기면 `since_ms`가 `null` |
+| `/api/v1/research/experiments` | GET | 없음 | 실험 요약 배열 | `docs/experiments` 아래 결과 파일을 읽는다. 현재 작업 디렉터리 기준 상대 경로다 |
+| `/api/v1/system/readiness` | GET | 없음 | 점검 항목 배열. 항목마다 `group`, `name`, `ok`, `detail`, `blocking`(실주문을 막는지), `next`(충족하려면 누가 무엇을 하는지, 충족이면 빈 문자열) | 시계는 새로 재지 않고 터미널이 갖고 있는 보정값을 쓴다 |
+| `/api/v1/accounts/upbit` | GET | 없음 | 실계좌 잔고 스냅샷 | 키 없이 시작했으면 `{"linked": false}` |
+| `/api/v1/accounts/bybit` | GET | 없음 | 바이비트 실계좌 지갑 스냅샷 | 키 없이 시작했으면 `{"linked": false}`. 조회 전용 키만 쓴다 |
+| `/api/v1/market/tickers` | GET | 없음 | 전 KRW 종목 시세 스냅샷 | 서버가 5초마다 받아 둔 값을 그대로 준다 |
+| `/api/v1/market/candles` | GET | 쿼리 `market`, `unit`, `count` | 봉 배열 | 요청 시 거래소에서 받는다. 같은 요청은 2초 동안 캐시 |
+| `/api/v1/paper/trades` | GET | 없음 | `seed`, `stats`, `trades` | 모의 원장의 청산 거래 최근 500건과 요약 수치(`live/perf.py`). 계산할 수 없는 비율은 `null` |
+| `/api/v1/analysis/indicator` | GET | 쿼리 `market`, `unit`, `count`, `id`, 그 밖의 키는 지표 매개변수 | 지표 계열 | 형성 중인 마지막 봉을 뺀 뒤 계산. 알 수 없는 지표나 범위를 벗어난 값은 400 |
+| `/api/v1/analysis/patterns` | GET | 쿼리 `market`, `unit`, `count`, `kinds`, 그 밖의 키는 탐지 매개변수 | `patterns`, `note_ko` | 위와 같은 봉으로 탐지. `note_ko`는 예측력을 검증하지 않았다는 안내문 |
+| `/api/v1/analysis/scan` | GET | 쿼리 `unit`(15, 60, 240, D), `top`(5~30), `threshold`(0.005~0.05) | `rows`(종목, 패턴, 방향, 상태, 발생 시각, 경과 봉 수, 관례 목표가·손절가), `scanned`, `failed`, `note_ko` | 거래대금 상위 종목마다 봉 200개를 한 번 조회해 최근 12봉 안의 유효한 패턴만 낸다. 결과는 조건별로 2분 캐시, 탐색은 한 번에 하나만. 시세를 아직 못 받았으면 503 |
+| `/api/v1/market/depth` | GET | 쿼리 `market`, `since`(초, 이보다 뒤의 스냅샷만), `limit`(1~1800) | `rows`(시각, 매도 가격·잔량, 매수 가격·잔량), `walls`(금액이 큰 호가 8개), `trades`, `markets` | 터미널이 구독하는 종목의 1초 간격 호가 이력(메모리, 최대 30분). 구독하지 않는 종목은 404 |
+| `/api/v1/analysis/catalog` | GET | 없음 | 지표와 패턴 매개변수 목록 | |
+| `/api/v1/analysis/live/indicator`, `/api/v1/analysis/live/patterns` | GET | 쿼리 `market`, `tf`(분) | 위와 같음 | 터미널이 보관한 1분 봉(종목당 최대 600개)으로 계산 |
+| `/api/v1/derivs/summary` | GET | 쿼리 `symbol`(예: `BTCUSDT`) | `summary`, `oi`, `funding`, `ratio`, `upbit`(업비트 원화 가격, KRW-USDT 가격, 테더 환산 괴리. 업비트에 없는 종목은 `null`) | 바이비트 공개 REST. 요약 5초, 계열 60~300초 캐시 |
+| `/api/v1/derivs/liqmap` | GET | 쿼리 `symbol` | `estimate: true`, 가격 구간 경계, 구간별 롱·숏 추정 금액, 가정한 레버리지, 쓴 시간 수 | 추정값이다. 바이비트 미결제약정 1시간 계열과 1시간 봉 200개로 계산. 60초 캐시 |
+| `/api/v1/derivs/liquidations` | GET | 쿼리 `symbol` | 수집 상태, 합계, 가격대별 금액, 최근 200건 | 프로세스 시작 뒤 받은 체결만. 연결이 끊기면 `since_ms`가 `null` |
 
-`/api/research` 응답의 각 원소는 실험 하나이고 필드는 `id`, `title`, `generated_at`, `final_run`(최종 구간 실행 여부), `counts`, `rows`다(`live/research.py` `summary`). `rows`의 각 행은 `market`, `rule`, `kind`, `val`, `trades`, `verdict`를 가진다. 실험 종류에 따라 행에 다른 값이 더 붙는지는 이 문서에서 전부 대조하지 않았다(미확인).
+`/api/v1/research/experiments` 응답의 각 원소는 실험 하나이고 필드는 `id`, `title`, `generated_at`, `final_run`(최종 구간 실행 여부), `counts`, `rows`다(`live/research.py` `summary`). `rows`의 각 행은 `market`, `rule`, `kind`, `val`, `trades`, `verdict`를 가진다. 실험 종류에 따라 행에 다른 값이 더 붙는지는 이 문서에서 전부 대조하지 않았다(미확인).
 
-`/api/readiness` 응답의 각 원소:
+`/api/v1/system/readiness` 응답의 각 원소:
 
 | 필드 | 형 | 뜻 |
 |---|---|---|
@@ -52,7 +57,7 @@
 | `detail` | 문자열 | 설명. API 키 항목은 값 대신 "값은 표시하지 않음"을 낸다 |
 | `blocking` | 불리언 | 참이면 실주문 시작을 막는 항목 |
 
-`/api/account` 응답(연결된 경우):
+`/api/v1/accounts/upbit` 응답(연결된 경우):
 
 | 필드 | 형 | 뜻 |
 |---|---|---|
@@ -67,7 +72,7 @@
 
 이 응답에는 실제 잔고가 들어 있다. 화면 캡처나 응답 본문을 저장소, 이슈, 문서에 붙이지 않는다.
 
-`/api/markets` 응답(`live/market_api.py`):
+`/api/v1/market/tickers` 응답(`live/market_api.py`):
 
 | 필드 | 형 | 뜻 |
 |---|---|---|
@@ -75,7 +80,7 @@
 | `error` | 문자열 또는 null | 마지막 조회가 실패했으면 예외 이름과 메시지(200자까지). 직전 목록은 그대로 둔다 |
 | `markets` | 배열 | 원소: `market`, `name`(한글 이름), `warning`(유의 종목 여부), `price`, `change`, `value_24h`, `high`, `low`, `prev_close` |
 
-`/api/candles` 요청과 응답:
+`/api/v1/market/candles` 요청과 응답:
 
 | 항목 | 내용 |
 |---|---|
@@ -97,6 +102,7 @@
 |---|---|
 | `t` | `"init"` |
 | `markets` | 종목 코드 배열 |
+| `added` | 그중 화면에서 추가한 종목 |
 | `fee` | 편도 수수료율 |
 | `strategy` | 전략 설명(`ObiScalp.describe()`) |
 | `candles` | 종목별 1분 봉 최근 600개 (`time` 초, `open`, `high`, `low`, `close`, `volume`) |
@@ -136,8 +142,10 @@
 | `auto` | `{"cmd":"auto","on":false}` | 자동 진입을 켜거나 끈다. 보유 포지션의 청산 규칙은 유지된다 |
 | `flatten` | `{"cmd":"flatten"}` | 보유 포지션을 모두 청산한다. 두 번 확인은 화면 쪽에서 한다 |
 | `order` | `{"cmd":"order","market":"KRW-XRP","side":"buy","krw":100000}` 또는 `{"cmd":"order","market":"KRW-XRP","side":"sell","share":0.5}` | 모의 계좌의 수동 시장가 주문. 매수는 금액, 매도는 보유 수량의 비율(생략하면 전량). 실주문 세션에서는 거절한다. 비상 정지 중에는 매수를 거절한다. 거절 사유는 판단 기록에 `WARN`으로 남는다 |
+| `watch` | `{"cmd":"watch","market":"KRW-SOL"}` | 감시 종목을 하나 늘린다. 형식(`KRW-` + 대문자·숫자 1~12자)과 거래소 상장 여부를 확인하고, 합계 16개까지만 받는다. 시세 구독을 다시 보내고 모든 화면에 `init`을 새로 보낸다. 전략의 대상 종목은 바뀌지 않는다 |
+| `unwatch` | `{"cmd":"unwatch","market":"KRW-SOL"}` | 화면에서 추가한 종목만 뺀다. 보유 중이거나 미체결 주문이 있으면 거절한다 |
 
-명령에 대한 응답 메시지는 없다. 결과는 다음 `tick`의 `logs`와 `account.risk`로 확인한다.
+명령에 대한 응답 메시지는 없다. 결과는 다음 `tick`의 `logs`와 `account.risk`로 확인한다. `watch`와 `unwatch`가 받아들여지면 `init`이 다시 온다.
 
 ## 나. 외부 API 목록
 

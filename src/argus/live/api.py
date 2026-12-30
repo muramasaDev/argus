@@ -1,0 +1,87 @@
+"""The terminal's HTTP interface in one place: every path, its group and what it returns.
+
+Handlers stay in the modules that own the data. This module names them, registers them, answers
+GET /api/v1 with the list, and gives every error under /api/ one JSON shape.
+
+Paths are nouns grouped by what they describe:
+    market    quotes, candles and recorded depth of the exchange
+    analysis  indicators and patterns computed from candles
+    derivs    futures figures used as context
+    paper     the paper account of this terminal
+    accounts  real balances, read only
+    research  experiment verdicts
+    system    readiness of the installation
+All of them are GET. Commands go through the WebSocket at /ws.
+"""
+from __future__ import annotations
+
+import json
+
+from aiohttp import web
+
+PREFIX = "/api/v1"
+
+# path below PREFIX -> (group, what the answer is). A route without an entry here does not start.
+DOC: dict[str, tuple[str, str]] = {
+    "/market/tickers": ("market", "전 KRW 종목 시세 스냅샷"),
+    "/market/candles": ("market", "거래소 봉 (종목, 주기, 개수)"),
+    "/market/depth": ("market", "이 터미널이 기록한 호가 잔량 스냅샷"),
+    "/analysis/catalog": ("analysis", "지표와 패턴의 매개변수 목록"),
+    "/analysis/indicator": ("analysis", "거래소 봉으로 계산한 지표 값"),
+    "/analysis/patterns": ("analysis", "거래소 봉에서 찾은 패턴"),
+    "/analysis/scan": ("analysis", "거래대금 상위 종목의 최근 패턴"),
+    "/analysis/live/indicator": ("analysis", "터미널의 1분 봉으로 계산한 지표 값"),
+    "/analysis/live/patterns": ("analysis", "터미널의 1분 봉에서 찾은 패턴"),
+    "/derivs/summary": ("derivs", "미결제약정, 펀딩비, 롱·숏 비율"),
+    "/derivs/liquidations": ("derivs", "수집한 강제 청산 체결"),
+    "/derivs/liqmap": ("derivs", "레버리지 가정에 따른 청산 가격대 추정"),
+    "/paper/trades": ("paper", "모의 계좌의 청산 거래와 요약"),
+    "/accounts/upbit": ("accounts", "업비트 실계좌 잔고, 조회 전용"),
+    "/accounts/bybit": ("accounts", "바이비트 실계좌 잔고, 조회 전용"),
+    "/research/experiments": ("research", "실험 판정 요약"),
+    "/system/readiness": ("system", "실거래 준비 점검 항목"),
+}
+
+
+def _dumps(o) -> str:
+    return json.dumps(o, ensure_ascii=False)
+
+
+def error_body(status: int, message: str) -> dict:
+    return {"error": {"status": status, "message": message}}
+
+
+@web.middleware
+async def json_errors(request: web.Request, handler):
+    """Every refusal under /api/ carries the same body: {"error": {"status", "message"}}."""
+    try:
+        return await handler(request)
+    except web.HTTPException as e:
+        if not request.path.startswith("/api/") or e.status < 400:
+            raise
+        return web.json_response(error_body(e.status, e.text or e.reason), status=e.status, dumps=_dumps)
+
+
+def routes(core: list[tuple[str, str, object]]) -> list[tuple[str, str, object]]:
+    from argus.analysis import api as analysis_api
+    from argus.live import depth_api, derivs, market_api
+
+    return [*core, *market_api.routes(), *market_api.analysis_routes(), *analysis_api.routes(), *derivs.routes(), *depth_api.routes()]
+
+
+def register(app: web.Application, core: list[tuple[str, str, object]]) -> None:
+    rows = routes(core)
+    paths = [p for _, p, _ in rows]
+    unknown = [p for p in paths if not p.startswith(PREFIX + "/") or p[len(PREFIX):] not in DOC]
+    absent = [PREFIX + p for p in DOC if PREFIX + p not in paths]
+    if unknown or absent or len(set(paths)) != len(paths):
+        raise RuntimeError(f"API table and handlers disagree: unknown {unknown}, without handler {absent}")
+    for method, path, handler in rows:
+        app.router.add_route(method, path, handler)
+    app["api_index"] = {"version": "v1", "routes": [
+        {"method": m, "path": p, "group": DOC[p[len(PREFIX):]][0], "summary": DOC[p[len(PREFIX):]][1]} for m, p, _ in rows]}
+    app.router.add_get(PREFIX, index_handler)
+
+
+async def index_handler(request: web.Request) -> web.Response:
+    return web.json_response(request.app["api_index"], dumps=_dumps)

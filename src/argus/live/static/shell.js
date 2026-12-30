@@ -1,6 +1,7 @@
 // Application shell: left navigation, view switching and the market snapshot shared by the views.
 // The order and quote screen (app.js) keeps running underneath; the other views poll only while visible.
 import * as panes from "./views/panes.js";
+import { getJson } from "./views/http.js";
 import * as pairs from "./views/pairs.js";
 import * as market from "./views/market.js";
 import * as system from "./views/system.js";
@@ -51,11 +52,8 @@ function toast(a) {
 
 async function pollMarkets() {
   try {
-    const r = await fetch("/api/markets");
-    if (r.ok) {
-      snapshot = await r.json();
-      for (const a of watchlist.check(snapshot.markets)) toast(a);
-    }
+    snapshot = await getJson("/market/tickers");
+    for (const a of watchlist.check(snapshot.markets)) toast(a);
   } catch { /* keep the last snapshot; its age shows in the views */ }
 }
 

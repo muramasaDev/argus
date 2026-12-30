@@ -287,6 +287,7 @@
     }
     $("ready-n").textContent = items.length ? "잠금 " + open : "";
   }
+  const API = "/api/v1";      // the same prefix views/http.js uses; this script is not a module
   const SUBS = { account: "수수료 차감 후", log: "결정과 거절 사유", blotter: "수수료 차감 후", research: "사전 기준 판정", ready: "실주문 잠금", racct: "조회 전용" };
   function showLower(which) {
     for (const k of Object.keys(SUBS)) {
@@ -349,8 +350,8 @@
   $("tab-ready").onclick = () => showLower("ready");
   { const last = localStorage.getItem("argus.lower"); if (last && SUBS[last] && last !== "account" && last !== "racct") showLower(last); }
   function loadLower() {
-    fetch("/api/research").then((r) => r.json()).then(drawResearch).catch(() => drawResearch([]));
-    fetch("/api/readiness").then((r) => r.json()).then(drawReady).catch(() => drawReady([]));
+    fetch(API + "/research/experiments").then((r) => r.json()).then(drawResearch).catch(() => drawResearch([]));
+    fetch(API + "/system/readiness").then((r) => r.json()).then(drawReady).catch(() => drawReady([]));
   }
   loadLower();
 
@@ -389,8 +390,8 @@
     }
   }
   function loadRealAccount() {
-    fetch("/api/account").then((r) => r.json()).then(drawRealAccount).catch(() => {});
-    fetch("/api/bybit").then((r) => r.json()).then((b) => {
+    fetch(API + "/accounts/upbit").then((r) => r.json()).then(drawRealAccount).catch(() => {});
+    fetch(API + "/accounts/bybit").then((r) => r.json()).then((b) => {
       $("ra-bybit-row").hidden = !b.linked;
       if (!b.linked) return;
       $("ra-bybit").textContent = b.total_equity == null ? "조회 실패" : "$" + b.total_equity.toLocaleString("en-US", { maximumFractionDigits: 2 });

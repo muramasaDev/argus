@@ -1,5 +1,6 @@
 // Pattern watch: the chart-analysis detection run over the most traded markets at one timeframe.
 // A row is a pattern that still stands and whose confirmation or breakout is recent. It is a list to look at, not a signal.
+import { getJson } from "./http.js";
 import { markets, fmtPrice, fmtPct, go } from "../shell.js";
 import { open as openAnalysis } from "./analysis.js";
 
@@ -64,9 +65,7 @@ async function refresh() {
   const msg = root.querySelector(".wt-msg");
   if (!data) { msg.hidden = false; msg.classList.add("wt-busy"); msg.textContent = "탐색 중 (종목마다 봉을 한 번씩 조회합니다)"; }
   try {
-    const r = await fetch(`/api/patterns/scan?${new URLSearchParams({ unit: state.unit, top: state.top, threshold: state.threshold })}`);
-    if (!r.ok) throw new Error((await r.text()) || `HTTP ${r.status}`);
-    const body = await r.json();
+    const body = await getJson("/analysis/scan", { unit: state.unit, top: state.top, threshold: state.threshold });
     if (my !== seq) return;
     data = body; msg.hidden = true;
   } catch (e) {

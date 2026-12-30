@@ -1,4 +1,5 @@
 // Strategy review: verdicts of every registered experiment, and the realised result of this terminal's paper trades.
+import { getJson } from "./http.js";
 import { fmtPrice, fmtPct, pnlClass } from "../shell.js";
 
 let root, timer = null, exps = [], picked = null;
@@ -55,7 +56,7 @@ function drawRows() {
 
 async function drawPaper() {
   let d;
-  try { d = await (await fetch("/api/trades")).json(); } catch { return; }
+  try { d = await getJson("/paper/trades"); } catch { return; }
   const s = d.stats;
   root.querySelector(".rv-stats").innerHTML =
     stat("실현 손익", won(s.total_pnl), pnlClass(s.total_pnl), s.total_ret == null ? "" : `시드 대비 ${fmtPct(s.total_ret)}`) +
@@ -77,7 +78,7 @@ async function drawPaper() {
 }
 
 async function load() {
-  try { exps = await (await fetch("/api/research")).json(); } catch { exps = []; }
+  try { exps = await getJson("/research/experiments"); } catch { exps = []; }
   if (!picked && exps.length) picked = exps[0].id;
   drawExps(); drawRows(); drawPaper();
 }

@@ -1,4 +1,5 @@
 // Connections and readiness: what the terminal is connected to, how fresh each feed is, and what blocks real orders.
+import { getJson } from "./http.js";
 import { marketsMeta } from "../shell.js";
 
 let root, timer = null;
@@ -14,9 +15,9 @@ async function draw() {
   const lag = document.getElementById("st-lag")?.textContent || "–";
   const meta = marketsMeta();
   let acct = { linked: false };
-  try { acct = await (await fetch("/api/account")).json(); } catch { /* shown as not linked */ }
+  try { acct = await getJson("/accounts/upbit"); } catch { /* shown as not linked */ }
   let bybit = { linked: false };
-  try { bybit = await (await fetch("/api/bybit")).json(); } catch { /* shown as not linked */ }
+  try { bybit = await getJson("/accounts/bybit"); } catch { /* shown as not linked */ }
   root.querySelector(".sys-conn tbody").innerHTML =
     row("업비트 실시간 시세", "WebSocket · 공개", feedText, feedText === "정상", `수신 지연 ${lag}`) +
     row("업비트 전 종목 시세", "REST · 공개 · 5초 주기", meta.error ? "실패" : ago(meta.ts), !meta.error && meta.ts != null, meta.error || "키 없이 조회") +
@@ -28,7 +29,7 @@ async function draw() {
       ? row("Bybit 계좌", "REST · 인증 · 15초 주기", bybit.error ? "실패" : ago(bybit.ts), !bybit.error && bybit.ts != null, bybit.error || "잔고 조회만 가능. 주문 기능 없음")
       : row("Bybit 계좌", "REST · 인증", "연결 안 됨", false, "scripts\\set-bybit-keys.ps1로 조회 전용 키를 넣으면 표시"));
   let items = [];
-  try { items = await (await fetch("/api/readiness")).json(); } catch { /* empty list below */ }
+  try { items = await getJson("/system/readiness"); } catch { /* empty list below */ }
   const tb = root.querySelector(".sys-ready tbody");
   tb.replaceChildren(...items.map((it) => {
     const tr = document.createElement("tr");

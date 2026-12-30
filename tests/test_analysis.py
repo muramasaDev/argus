@@ -688,48 +688,48 @@ def test_http_handlers(monkeypatch):
     monkeypatch.setattr(api, "_now", lambda: cs[-1]["time"] + 30)  # the last minute is still open
     app = {"engine": FakeEngine({"KRW-BTC": FakeMarket(cs)})}
     table = api.routes()
-    assert [(m, path_) for m, path_, _ in table] == [("GET", "/api/analysis/catalog"), ("GET", "/api/analysis/indicator"),
-                                                    ("GET", "/api/analysis/patterns")]
+    assert [(m, path_) for m, path_, _ in table] == [("GET", "/api/v1/analysis/catalog"), ("GET", "/api/v1/analysis/live/indicator"),
+                                                    ("GET", "/api/v1/analysis/live/patterns")]
     cat, indicator, patterns_ = (h for _, _, h in table)
 
-    status, body = call(cat, "/api/analysis/catalog", app)
+    status, body = call(cat, "/api/v1/analysis/catalog", app)
     assert status == 200 and len(body["indicators"]) == len(ind.CATALOG) and body["patterns"]["note_ko"] == pat.NOTE_KO
 
-    status, body = call(indicator, "/api/analysis/indicator?market=KRW-BTC&id=sma&n=3", app)
+    status, body = call(indicator, "/api/v1/analysis/live/indicator?market=KRW-BTC&id=sma&n=3", app)
     assert status == 200 and body["id"] == "sma"
     assert len(body["outputs"]["sma"]) == len(cs) - 1 - 2  # forming bar dropped, two bars of warm-up
-    status, body = call(indicator, "/api/analysis/indicator?market=KRW-BTC&id=sma&n=3&partial=1", app)
+    status, body = call(indicator, "/api/v1/analysis/live/indicator?market=KRW-BTC&id=sma&n=3&partial=1", app)
     assert len(body["outputs"]["sma"]) == len(cs) - 2
-    status, body = call(indicator, "/api/analysis/indicator?market=KRW-BTC&id=sma&n=3&tf=5", app)
+    status, body = call(indicator, "/api/v1/analysis/live/indicator?market=KRW-BTC&id=sma&n=3&tf=5", app)
     assert status == 200 and [t for t, _ in body["outputs"]["sma"]] == [cs[0]["time"] + 300 * i for i in range(2, 12)]
-    status, body = call(indicator, "/api/analysis/indicator?market=KRW-BTC&id=volume_profile&bins=5", app)
+    status, body = call(indicator, "/api/v1/analysis/live/indicator?market=KRW-BTC&id=volume_profile&bins=5", app)
     assert status == 200 and len(body["profile"]["volume"]) == 5
 
-    status, body = call(patterns_, "/api/analysis/patterns?market=KRW-BTC&kinds=classical&threshold=0.01", app)
+    status, body = call(patterns_, "/api/v1/analysis/live/patterns?market=KRW-BTC&kinds=classical&threshold=0.01", app)
     assert status == 200 and body["note_ko"] == pat.NOTE_KO
     dt = [x for x in body["patterns"] if x["name"] == "double_top"][0]
     assert dt["breakout_time"] == cs[LEAD + 47]["time"] and dt["name_ko"].startswith("이중 천장")
 
-    for h, url in ((indicator, "/api/analysis/indicator?id=sma"),
-                   (indicator, "/api/analysis/indicator?market=KRW-BTC"),
-                   (indicator, "/api/analysis/indicator?market=KRW-NOPE&id=sma"),
-                   (indicator, "/api/analysis/indicator?market=KRW-BTC&id=nope"),
-                   (indicator, "/api/analysis/indicator?market=KRW-BTC&id=sma&n=abc"),
-                   (indicator, "/api/analysis/indicator?market=KRW-BTC&id=sma&n=0"),
-                   (indicator, "/api/analysis/indicator?market=KRW-BTC&id=sma&bogus=1"),
-                   (indicator, "/api/analysis/indicator?market=KRW-BTC&id=sma&tf=7"),
-                   (indicator, "/api/analysis/indicator?market=KRW-BTC&id=sma&partial=yes"),
-                   (patterns_, "/api/analysis/patterns?market=KRW-BTC&kinds=nope"),
-                   (patterns_, "/api/analysis/patterns?market=KRW-BTC&threshold=9"),
-                   (patterns_, "/api/analysis/patterns")):
+    for h, url in ((indicator, "/api/v1/analysis/live/indicator?id=sma"),
+                   (indicator, "/api/v1/analysis/live/indicator?market=KRW-BTC"),
+                   (indicator, "/api/v1/analysis/live/indicator?market=KRW-NOPE&id=sma"),
+                   (indicator, "/api/v1/analysis/live/indicator?market=KRW-BTC&id=nope"),
+                   (indicator, "/api/v1/analysis/live/indicator?market=KRW-BTC&id=sma&n=abc"),
+                   (indicator, "/api/v1/analysis/live/indicator?market=KRW-BTC&id=sma&n=0"),
+                   (indicator, "/api/v1/analysis/live/indicator?market=KRW-BTC&id=sma&bogus=1"),
+                   (indicator, "/api/v1/analysis/live/indicator?market=KRW-BTC&id=sma&tf=7"),
+                   (indicator, "/api/v1/analysis/live/indicator?market=KRW-BTC&id=sma&partial=yes"),
+                   (patterns_, "/api/v1/analysis/live/patterns?market=KRW-BTC&kinds=nope"),
+                   (patterns_, "/api/v1/analysis/live/patterns?market=KRW-BTC&threshold=9"),
+                   (patterns_, "/api/v1/analysis/live/patterns")):
         status, body = call(h, url, app)
         assert status == 400, url
-        assert any("가" <= ch <= "힣" for ch in body["error"]), url  # the message is Korean
+        assert any("가" <= ch <= "힣" for ch in body["error"]["message"]), url  # the message is Korean
 
     # a caller-supplied candle source replaces the engine lookup
     custom = api.routes(lambda request, market: cs if market == "X" else None)[1][2]
-    assert call(custom, "/api/analysis/indicator?market=X&id=ema&n=2", {})[0] == 200
-    assert call(custom, "/api/analysis/indicator?market=KRW-BTC&id=ema&n=2", {})[0] == 400
+    assert call(custom, "/api/v1/analysis/live/indicator?market=X&id=ema&n=2", {})[0] == 200
+    assert call(custom, "/api/v1/analysis/live/indicator?market=KRW-BTC&id=ema&n=2", {})[0] == 400
 
 
 def test_handlers_read_the_real_engine_candle_shape():

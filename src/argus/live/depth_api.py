@@ -66,4 +66,4 @@ async def depth_handler(request: web.Request) -> web.Response:
 
 
 def routes() -> list[tuple[str, str, object]]:
-    return [("GET", "/api/depth", depth_handler)]
+    return [("GET", "/api/v1/market/depth", depth_handler)]

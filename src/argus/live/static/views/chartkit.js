@@ -1,3 +1,4 @@
+import { getJson } from "./http.js";
 // Candle chart factory shared by the multi-chart and analysis views.
 // Times from the server are bar-open UTC seconds; the axis is shown in KST like the rest of the terminal.
 const LW = window.LightweightCharts;
@@ -90,7 +91,5 @@ export function makeChart(el) {
 }
 
 export async function getCandles(market, unit, count = 300) {
-  const r = await fetch(`/api/candles?market=${encodeURIComponent(market)}&unit=${unit}&count=${count}`);
-  if (!r.ok) throw new Error((await r.text()) || `HTTP ${r.status}`);
-  return (await r.json()).candles;
+  return (await getJson("/market/candles", { market, unit, count })).candles;
 }

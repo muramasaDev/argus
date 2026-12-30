@@ -211,10 +211,10 @@ def routes(get_candles: GetCandles | None = None) -> list[tuple[str, str, Callab
     get_candles(request, market) must return that market's 1-minute candles oldest first, or None
     for an unknown market. By default they are read from request.app["engine"].
 
-    GET /api/analysis/catalog
-    GET /api/analysis/indicator?market=KRW-BTC&id=rsi&tf=5&n=14
+    GET /api/v1/analysis/catalog
+    GET /api/v1/analysis/live/indicator?market=KRW-BTC&id=rsi&tf=5&n=14
         Every other query key is an indicator parameter. id=volume_profile returns a profile, not series.
-    GET /api/analysis/patterns?market=KRW-BTC&tf=5&kinds=harmonic,classical&threshold=0.01
+    GET /api/v1/analysis/live/patterns?market=KRW-BTC&tf=5&kinds=harmonic,classical&threshold=0.01
         Every other query key is a pattern parameter.
     tf is the bar size in minutes (default 1; must divide 1440). The bar still forming is left out
     unless partial=1. Bad input is answered with 400 and {"error": Korean message}.
@@ -226,7 +226,7 @@ def routes(get_candles: GetCandles | None = None) -> list[tuple[str, str, Callab
             try:
                 return _json(fn(request))
             except BadInput as e:
-                return _json({"error": str(e)}, 400)
+                return _json({"error": {"status": 400, "message": str(e)}}, 400)
         return handler
 
     def catalog_view(request):
@@ -252,7 +252,7 @@ def routes(get_candles: GetCandles | None = None) -> list[tuple[str, str, Callab
         return {"patterns": detect_patterns(candles, kinds, params), "note_ko": patterns.NOTE_KO}
 
     return [
-        ("GET", "/api/analysis/catalog", guarded(catalog_view)),
-        ("GET", "/api/analysis/indicator", guarded(indicator_view)),
-        ("GET", "/api/analysis/patterns", guarded(patterns_view)),
+        ("GET", "/api/v1/analysis/catalog", guarded(catalog_view)),
+        ("GET", "/api/v1/analysis/live/indicator", guarded(indicator_view)),
+        ("GET", "/api/v1/analysis/live/patterns", guarded(patterns_view)),
     ]

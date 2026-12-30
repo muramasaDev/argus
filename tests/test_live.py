@@ -650,3 +650,42 @@ def test_a_restart_measures_the_same_day_from_the_same_start(tmp_path):
     third = Engine(["KRW-X"], PaperBroker.restore(ledger), None)
     third._roll_day(d2.date(), now)
     assert third.risk.day_pnl(now) < -0.04
+
+
+def test_api_table_names_every_route_once_and_errors_share_one_shape():
+    import asyncio
+    import json
+    import re
+    from pathlib import Path
+
+    from aiohttp import web
+    from aiohttp.test_utils import make_mocked_request
+
+    from argus.live import api
+    from argus.live.engine import make_app
+
+    app = make_app(Engine(["KRW-X"], PaperBroker(1e7, 0.0005), None), 8787)
+    index = app["api_index"]["routes"]
+    paths = [r["path"] for r in index]
+    assert len(paths) == len(set(paths)) == len(api.DOC) and all(r["method"] == "GET" for r in index)
+    assert all(re.fullmatch(r"/api/v1(/[a-z]+){2,3}", p) for p in paths)            # lower-case nouns, a group first
+    assert {p.split("/")[3] for p in paths} == {"market", "analysis", "derivs", "paper", "accounts", "research", "system"}
+    registered = {r.resource.canonical for r in app.router.routes() if r.resource.canonical.startswith("/api/")}
+    assert registered == set(paths) | {api.PREFIX}
+
+    spec = Path("docs/process/03-API명세서.md").read_text(encoding="utf-8")       # the written interface lists the same paths
+    assert set(re.findall(r"`(/api/v1/[a-z/]+)`", spec)) == set(paths)
+
+    async def refuse(request):
+        raise web.HTTPBadRequest(text="market은 KRW-BTC 형식이어야 합니다")
+
+    async def call(path):
+        return await api.json_errors(make_mocked_request("GET", path), refuse)
+
+    r = asyncio.run(call("/api/v1/market/candles"))
+    assert r.status == 400 and json.loads(r.body) == {"error": {"status": 400, "message": "market은 KRW-BTC 형식이어야 합니다"}}
+    try:
+        asyncio.run(call("/static/x.js"))                                           # outside the interface the refusal passes through
+        raise AssertionError("expected the refusal to pass through")
+    except web.HTTPBadRequest:
+        pass

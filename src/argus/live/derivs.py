@@ -254,5 +254,5 @@ async def liqmap_handler(request: web.Request) -> web.Response:
 
 
 def routes() -> list[tuple[str, str, object]]:
-    return [("GET", "/api/derivs/summary", summary_handler), ("GET", "/api/derivs/liquidations", liquidations_handler),
-            ("GET", "/api/derivs/liqmap", liqmap_handler)]
+    return [("GET", "/api/v1/derivs/summary", summary_handler), ("GET", "/api/v1/derivs/liquidations", liquidations_handler),
+            ("GET", "/api/v1/derivs/liqmap", liqmap_handler)]

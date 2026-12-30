@@ -732,31 +732,31 @@ async def require_local_host(request: web.Request, handler):
 
 
 def make_app(engine: Engine, port: int, account=None, liquidation_dir: Path | None = None, bybit=None) -> web.Application:
-    app = web.Application(middlewares=[require_local_host])
+    from argus.live import api
+
+    app = web.Application(middlewares=[require_local_host, api.json_errors])
     app["engine"] = engine
     app["account"] = account
     app["bybit"] = bybit
     app["allowed_origins"] = {f"http://127.0.0.1:{port}", f"http://localhost:{port}"}
     app.router.add_get("/", index)
     app.router.add_get("/ws", ws_handler)
-    app.router.add_get("/api/research", research_handler)
-    app.router.add_get("/api/readiness", readiness_handler)
-    app.router.add_get("/api/trades", trades_handler)
-    app.router.add_get("/api/account", account_handler)
-    app.router.add_get("/api/bybit", bybit_handler)
     from argus.live import market_api
 
     app["market_data"] = market_api.MarketData()
     app["market_data"].priority = list(engine.markets)
     engine.listing_age = app["market_data"].listing_age
     engine.is_listed = app["market_data"].is_listed
-    from argus.analysis import api as analysis_api
-
     from argus.live import derivs
 
     app["derivs"] = derivs.Derivs(record_dir=liquidation_dir)
-    for method, path, handler in market_api.routes() + market_api.analysis_routes() + analysis_api.routes() + derivs.routes() + depth_api.routes():
-        app.router.add_route(method, path, handler)
+    api.register(app, [
+        ("GET", f"{api.PREFIX}/research/experiments", research_handler),
+        ("GET", f"{api.PREFIX}/system/readiness", readiness_handler),
+        ("GET", f"{api.PREFIX}/paper/trades", trades_handler),
+        ("GET", f"{api.PREFIX}/accounts/upbit", account_handler),
+        ("GET", f"{api.PREFIX}/accounts/bybit", bybit_handler),
+    ])
     app.router.add_static("/static", STATIC)
     app.on_startup.append(_start)
     app.on_cleanup.append(_stop)
