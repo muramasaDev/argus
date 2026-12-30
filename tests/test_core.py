@@ -567,3 +567,50 @@ def test_exp013_load_grid_places_bars_by_time_and_leaves_gaps_empty(tmp_path):
     assert np.isnan(g["close"][1]) and np.isnan(g["close"][2])
     assert int(np.isfinite(g["close"]).sum()) == 2
     assert x.load_grid(tmp_path, "KRW-NONE") is None
+
+
+def test_exp014_gap_uses_only_binance_bars_that_ended_a_second_ago_and_trades_do_not_overlap():
+    from argus.experiments import exp014 as x
+
+    cfg = x.CONFIG
+    n = x.DAY_S
+    bid, ask = np.full(n, 100.0), np.full(n, 100.1)
+    b = np.full(n, 50.0)
+    b[1000:] = 50.5                               # Binance jumps 1% in the bar that starts at second 1000 (it ends at 1001)
+    g = x.gap(bid, ask, b, cfg)
+    assert abs(g[1001]) < 1e-12                   # at 1001 that bar has only just ended: not usable yet
+    assert g[1002] == pytest.approx(np.log(50.5 / 50.0))   # usable one second after it ended
+    assert g[1006] == pytest.approx(np.log(50.5 / 50.0)) and abs(g[1007]) < 1e-12   # the 5 s window has passed
+    assert np.isnan(g[3])                         # not enough history at the start of the day
+    b2 = b.copy(); b2[995] = np.nan               # the earlier Binance bar is missing: no signal, nothing filled in
+    assert np.isnan(x.gap(bid, ask, b2, cfg)[1002])
+
+    bid[1012:] = 100.6                            # Upbit follows ten seconds later
+    net, dropped = x.trades(g, bid, ask, 0.0015, 10, cfg)
+    assert len(net) == 1 and dropped == 0         # signals at 1002..1006 make one trade, not five
+    assert net[0] == pytest.approx(100.6 * (1 - 0.0005) / (100.1 * (1 + 0.0005)) - 1)
+    bid[1012:1100] = np.nan                       # no quote at the exit second nor within 30 s after it
+    net, dropped = x.trades(g, bid, ask, 0.0015, 10, cfg)
+    assert net == [] and dropped == 1
+
+
+def test_binance_closes_reads_ms_and_us_timestamps_and_leaves_gaps(tmp_path):
+    import zipfile
+
+    from argus.data import binance
+
+    def put(day, rows):
+        p = binance.path(tmp_path, "BTCUSDT", day)
+        p.parent.mkdir(parents=True, exist_ok=True)
+        with zipfile.ZipFile(p, "w") as z:
+            z.writestr("x.csv", "\n".join(rows))
+
+    put("2021-04-01", ["open_time,open,high,low,close", "1617235200000,1,2,0.5,1.5,9", "1617235202000,1,2,0.5,1.7,9"])
+    c = binance.closes(tmp_path, "BTCUSDT", "2021-04-01")
+    assert c[0] == 1.5 and np.isnan(c[1]) and c[2] == 1.7 and np.isfinite(c).sum() == 2
+    put("2025-01-01", ["1735689600000000,1,2,0.5,3.5,9", "1735776000000000,1,2,0.5,9.9,9"])   # the second row is the next day
+    c = binance.closes(tmp_path, "BTCUSDT", "2025-01-01")
+    assert c[0] == 3.5 and np.isfinite(c).sum() == 1
+    assert binance.closes(tmp_path, "BTCUSDT", "2022-01-01") is None
+    with pytest.raises(ValueError):
+        binance.fetch(tmp_path, ["BTCUSDT"], ["2026-01-01"])
