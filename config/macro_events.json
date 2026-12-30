@@ -1,0 +1,771 @@
+{
+ "sources": [
+  "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm",
+  "https://www.federalreserve.gov/monetarypolicy/fomchistorical2018.htm",
+  "https://www.federalreserve.gov/monetarypolicy/fomchistorical2019.htm",
+  "https://www.federalreserve.gov/monetarypolicy/fomchistorical2020.htm",
+  "https://www.federalreserve.gov/newsevents/pressreleases/monetaryYYYYMMDDa.htm (all 63 scheduled statements plus 20191011, 20200303, 20200315, 20200323, 20200827, 20250822)",
+  "https://www.federalreserve.gov/newsevents/pressreleases/monetary20200319b.htm",
+  "https://www.federalreserve.gov/newsevents/pressreleases/monetary20200331a.htm",
+  "https://www.bls.gov/schedule/news_release/cpi.htm",
+  "https://www.bls.gov/bls/news-release/cpi.htm",
+  "https://www.bls.gov/schedule/2018/home.htm",
+  "https://www.bls.gov/schedule/2019/home.htm",
+  "https://www.bls.gov/schedule/2020/home.htm",
+  "https://www.bls.gov/schedule/2021/home.htm",
+  "https://www.bls.gov/schedule/2022/home.htm",
+  "https://www.bls.gov/schedule/2023/home.htm",
+  "https://www.bls.gov/schedule/2024/home.htm",
+  "https://www.bls.gov/schedule/2025/home.htm",
+  "https://www.bls.gov/news.release/archives/cpi_10242025.htm",
+  "https://www.bls.gov/news.release/archives/cpi_12182025.htm"
+ ],
+ "fomc": [
+  {
+   "date": "2018-01-31",
+   "scheduled": true,
+   "note": "Statement page states 'For release at 2:00 p.m.' Eastern (EST/EDT)."
+  },
+  {
+   "date": "2018-03-21",
+   "scheduled": true,
+   "note": "Statement page states 'For release at 2:00 p.m.' Eastern (EST/EDT)."
+  },
+  {
+   "date": "2018-05-02",
+   "scheduled": true,
+   "note": "Statement page states 'For release at 2:00 p.m.' Eastern (EST/EDT)."
+  },
+  {
+   "date": "2018-06-13",
+   "scheduled": true,
+   "note": "Statement page states 'For release at 2:00 p.m.' Eastern (EST/EDT)."
+  },
+  {
+   "date": "2018-08-01",
+   "scheduled": true,
+   "note": "Statement page states 'For release at 2:00 p.m.' Eastern (EST/EDT)."
+  },
+  {
+   "date": "2018-09-26",
+   "scheduled": true,
+   "note": "Statement page states 'For release at 2:00 p.m.' Eastern (EST/EDT)."
+  },
+  {
+   "date": "2018-11-08",
+   "scheduled": true,
+   "note": "Statement page states 'For release at 2:00 p.m.' Eastern (EST/EDT)."
+  },
+  {
+   "date": "2018-12-19",
+   "scheduled": true,
+   "note": "Statement page states 'For release at 2:00 p.m.' Eastern (EST/EDT)."
+  },
+  {
+   "date": "2019-01-30",
+   "scheduled": true,
+   "note": "Statement page states 'For release at 2:00 p.m.' Eastern (EST/EDT)."
+  },
+  {
+   "date": "2019-03-20",
+   "scheduled": true,
+   "note": "Statement page states 'For release at 2:00 p.m.' Eastern (EST/EDT)."
+  },
+  {
+   "date": "2019-05-01",
+   "scheduled": true,
+   "note": "Statement page states 'For release at 2:00 p.m.' Eastern (EST/EDT)."
+  },
+  {
+   "date": "2019-06-19",
+   "scheduled": true,
+   "note": "Statement page states 'For release at 2:00 p.m.' Eastern (EST/EDT)."
+  },
+  {
+   "date": "2019-07-31",
+   "scheduled": true,
+   "note": "Statement page states 'For release at 2:00 p.m.' Eastern (EST/EDT)."
+  },
+  {
+   "date": "2019-09-18",
+   "scheduled": true,
+   "note": "Statement page states 'For release at 2:00 p.m.' Eastern (EST/EDT)."
+  },
+  {
+   "date": "2019-10-11",
+   "scheduled": false,
+   "note": "Unscheduled FOMC meeting (videoconference) held 2019-10-04; 'Statement Regarding Monetary Policy Implementation' released 2019-10-11, 11:00 a.m. EDT per release page."
+  },
+  {
+   "date": "2019-10-30",
+   "scheduled": true,
+   "note": "Statement page states 'For release at 2:00 p.m.' Eastern (EST/EDT)."
+  },
+  {
+   "date": "2019-12-11",
+   "scheduled": true,
+   "note": "Statement page states 'For release at 2:00 p.m.' Eastern (EST/EDT)."
+  },
+  {
+   "date": "2020-01-29",
+   "scheduled": true,
+   "note": "Statement page states 'For release at 2:00 p.m.' Eastern (EST/EDT)."
+  },
+  {
+   "date": "2020-03-03",
+   "scheduled": false,
+   "note": "Unscheduled meeting held 2020-03-02; FOMC statement released 2020-03-03, 10:00 a.m. EST per release page."
+  },
+  {
+   "date": "2020-03-15",
+   "scheduled": false,
+   "note": "Unscheduled meeting 2020-03-15 (Sunday); FOMC statement released 5:00 p.m. EDT per release page. Scheduled 2020-03-17/18 meeting was cancelled."
+  },
+  {
+   "date": "2020-03-19",
+   "scheduled": false,
+   "note": "Notation vote; press release (temporary U.S. dollar liquidity swap lines), not a policy-rate statement. Release time not extracted."
+  },
+  {
+   "date": "2020-03-23",
+   "scheduled": false,
+   "note": "Notation vote; FOMC statement released 8:00 a.m. EDT per release page."
+  },
+  {
+   "date": "2020-03-31",
+   "scheduled": false,
+   "note": "Notation vote; press release (temporary FIMA Repo Facility), not a policy-rate statement. Release time not extracted."
+  },
+  {
+   "date": "2020-04-29",
+   "scheduled": true,
+   "note": "Statement page states 'For release at 2:00 p.m.' Eastern (EST/EDT)."
+  },
+  {
+   "date": "2020-06-10",
+   "scheduled": true,
+   "note": "Statement page states 'For release at 2:00 p.m.' Eastern (EST/EDT)."
+  },
+  {
+   "date": "2020-07-29",
+   "scheduled": true,
+   "note": "Statement page states 'For release at 2:00 p.m.' Eastern (EST/EDT)."
+  },
+  {
+   "date": "2020-08-27",
+   "scheduled": false,
+   "note": "Notation vote; Statement on Longer-Run Goals and Monetary Policy Strategy update, released 9:10 a.m. EDT per release page. Not a rate decision."
+  },
+  {
+   "date": "2020-09-16",
+   "scheduled": true,
+   "note": "Statement page states 'For release at 2:00 p.m.' Eastern (EST/EDT)."
+  },
+  {
+   "date": "2020-11-05",
+   "scheduled": true,
+   "note": "Statement page states 'For release at 2:00 p.m.' Eastern (EST/EDT)."
+  },
+  {
+   "date": "2020-12-16",
+   "scheduled": true,
+   "note": "Statement page states 'For release at 2:00 p.m.' Eastern (EST/EDT)."
+  },
+  {
+   "date": "2021-01-27",
+   "scheduled": true,
+   "note": "Statement page states 'For release at 2:00 p.m.' Eastern (EST/EDT)."
+  },
+  {
+   "date": "2021-03-17",
+   "scheduled": true,
+   "note": "Statement page states 'For release at 2:00 p.m.' Eastern (EST/EDT)."
+  },
+  {
+   "date": "2021-04-28",
+   "scheduled": true,
+   "note": "Statement page states 'For release at 2:00 p.m.' Eastern (EST/EDT)."
+  },
+  {
+   "date": "2021-06-16",
+   "scheduled": true,
+   "note": "Statement page states 'For release at 2:00 p.m.' Eastern (EST/EDT)."
+  },
+  {
+   "date": "2021-07-28",
+   "scheduled": true,
+   "note": "Statement page states 'For release at 2:00 p.m.' Eastern (EST/EDT)."
+  },
+  {
+   "date": "2021-09-22",
+   "scheduled": true,
+   "note": "Statement page states 'For release at 2:00 p.m.' Eastern (EST/EDT)."
+  },
+  {
+   "date": "2021-11-03",
+   "scheduled": true,
+   "note": "Statement page states 'For release at 2:00 p.m.' Eastern (EST/EDT)."
+  },
+  {
+   "date": "2021-12-15",
+   "scheduled": true,
+   "note": "Statement page states 'For release at 2:00 p.m.' Eastern (EST/EDT)."
+  },
+  {
+   "date": "2022-01-26",
+   "scheduled": true,
+   "note": "Statement page states 'For release at 2:00 p.m.' Eastern (EST/EDT)."
+  },
+  {
+   "date": "2022-03-16",
+   "scheduled": true,
+   "note": "Statement page states 'For release at 2:00 p.m.' Eastern (EST/EDT)."
+  },
+  {
+   "date": "2022-05-04",
+   "scheduled": true,
+   "note": "Statement page states 'For release at 2:00 p.m.' Eastern (EST/EDT)."
+  },
+  {
+   "date": "2022-06-15",
+   "scheduled": true,
+   "note": "Statement page states 'For release at 2:00 p.m.' Eastern (EST/EDT)."
+  },
+  {
+   "date": "2022-07-27",
+   "scheduled": true,
+   "note": "Statement page states 'For release at 2:00 p.m.' Eastern (EST/EDT)."
+  },
+  {
+   "date": "2022-09-21",
+   "scheduled": true,
+   "note": "Statement page states 'For release at 2:00 p.m.' Eastern (EST/EDT)."
+  },
+  {
+   "date": "2022-11-02",
+   "scheduled": true,
+   "note": "Statement page states 'For release at 2:00 p.m.' Eastern (EST/EDT)."
+  },
+  {
+   "date": "2022-12-14",
+   "scheduled": true,
+   "note": "Statement page states 'For release at 2:00 p.m.' Eastern (EST/EDT)."
+  },
+  {
+   "date": "2023-02-01",
+   "scheduled": true,
+   "note": "Statement page states 'For release at 2:00 p.m.' Eastern (EST/EDT)."
+  },
+  {
+   "date": "2023-03-22",
+   "scheduled": true,
+   "note": "Statement page states 'For release at 2:00 p.m.' Eastern (EST/EDT)."
+  },
+  {
+   "date": "2023-05-03",
+   "scheduled": true,
+   "note": "Statement page states 'For release at 2:00 p.m.' Eastern (EST/EDT)."
+  },
+  {
+   "date": "2023-06-14",
+   "scheduled": true,
+   "note": "Statement page states 'For release at 2:00 p.m.' Eastern (EST/EDT)."
+  },
+  {
+   "date": "2023-07-26",
+   "scheduled": true,
+   "note": "Statement page states 'For release at 2:00 p.m.' Eastern (EST/EDT)."
+  },
+  {
+   "date": "2023-09-20",
+   "scheduled": true,
+   "note": "Statement page states 'For release at 2:00 p.m.' Eastern (EST/EDT)."
+  },
+  {
+   "date": "2023-11-01",
+   "scheduled": true,
+   "note": "Statement page states 'For release at 2:00 p.m.' Eastern (EST/EDT)."
+  },
+  {
+   "date": "2023-12-13",
+   "scheduled": true,
+   "note": "Statement page states 'For release at 2:00 p.m.' Eastern (EST/EDT)."
+  },
+  {
+   "date": "2024-01-31",
+   "scheduled": true,
+   "note": "Statement page states 'For release at 2:00 p.m.' Eastern (EST/EDT)."
+  },
+  {
+   "date": "2024-03-20",
+   "scheduled": true,
+   "note": "Statement page states 'For release at 2:00 p.m.' Eastern (EST/EDT)."
+  },
+  {
+   "date": "2024-05-01",
+   "scheduled": true,
+   "note": "Statement page states 'For release at 2:00 p.m.' Eastern (EST/EDT)."
+  },
+  {
+   "date": "2024-06-12",
+   "scheduled": true,
+   "note": "Statement page states 'For release at 2:00 p.m.' Eastern (EST/EDT)."
+  },
+  {
+   "date": "2024-07-31",
+   "scheduled": true,
+   "note": "Statement page states 'For release at 2:00 p.m.' Eastern (EST/EDT)."
+  },
+  {
+   "date": "2024-09-18",
+   "scheduled": true,
+   "note": "Statement page states 'For release at 2:00 p.m.' Eastern (EST/EDT)."
+  },
+  {
+   "date": "2024-11-07",
+   "scheduled": true,
+   "note": "Statement page states 'For release at 2:00 p.m.' Eastern (EST/EDT)."
+  },
+  {
+   "date": "2024-12-18",
+   "scheduled": true,
+   "note": "Statement page states 'For release at 2:00 p.m.' Eastern (EST/EDT)."
+  },
+  {
+   "date": "2025-01-29",
+   "scheduled": true,
+   "note": "Statement page states 'For release at 2:00 p.m.' Eastern (EST/EDT)."
+  },
+  {
+   "date": "2025-03-19",
+   "scheduled": true,
+   "note": "Statement page states 'For release at 2:00 p.m.' Eastern (EST/EDT)."
+  },
+  {
+   "date": "2025-05-07",
+   "scheduled": true,
+   "note": "Statement page states 'For release at 2:00 p.m.' Eastern (EST/EDT)."
+  },
+  {
+   "date": "2025-06-18",
+   "scheduled": true,
+   "note": "Statement page states 'For release at 2:00 p.m.' Eastern (EST/EDT)."
+  },
+  {
+   "date": "2025-07-30",
+   "scheduled": true,
+   "note": "Statement page states 'For release at 2:00 p.m.' Eastern (EST/EDT)."
+  },
+  {
+   "date": "2025-08-22",
+   "scheduled": false,
+   "note": "Notation vote; Statement on Longer-Run Goals and Monetary Policy Strategy update, released 10:00 a.m. EDT per release page. Not a rate decision."
+  },
+  {
+   "date": "2025-09-17",
+   "scheduled": true,
+   "note": "Statement page states 'For release at 2:00 p.m.' Eastern (EST/EDT)."
+  },
+  {
+   "date": "2025-10-29",
+   "scheduled": true,
+   "note": "Statement page states 'For release at 2:00 p.m.' Eastern (EST/EDT)."
+  },
+  {
+   "date": "2025-12-10",
+   "scheduled": true,
+   "note": "Statement page states 'For release at 2:00 p.m.' Eastern (EST/EDT)."
+  }
+ ],
+ "cpi": [
+  {
+   "date": "2018-01-12",
+   "note": "December 2017 CPI; 08:30 AM Eastern per BLS schedule page."
+  },
+  {
+   "date": "2018-02-14",
+   "note": "January 2018 CPI; 08:30 AM Eastern per BLS schedule page."
+  },
+  {
+   "date": "2018-03-13",
+   "note": "February 2018 CPI; 08:30 AM Eastern per BLS schedule page."
+  },
+  {
+   "date": "2018-04-11",
+   "note": "March 2018 CPI; 08:30 AM Eastern per BLS schedule page."
+  },
+  {
+   "date": "2018-05-10",
+   "note": "April 2018 CPI; 08:30 AM Eastern per BLS schedule page."
+  },
+  {
+   "date": "2018-06-12",
+   "note": "May 2018 CPI; 08:30 AM Eastern per BLS schedule page."
+  },
+  {
+   "date": "2018-07-12",
+   "note": "June 2018 CPI; 08:30 AM Eastern per BLS schedule page."
+  },
+  {
+   "date": "2018-08-10",
+   "note": "July 2018 CPI; 08:30 AM Eastern per BLS schedule page."
+  },
+  {
+   "date": "2018-09-13",
+   "note": "August 2018 CPI; 08:30 AM Eastern per BLS schedule page."
+  },
+  {
+   "date": "2018-10-11",
+   "note": "September 2018 CPI; 08:30 AM Eastern per BLS schedule page."
+  },
+  {
+   "date": "2018-11-14",
+   "note": "October 2018 CPI; 08:30 AM Eastern per BLS schedule page."
+  },
+  {
+   "date": "2018-12-12",
+   "note": "November 2018 CPI; 08:30 AM Eastern per BLS schedule page."
+  },
+  {
+   "date": "2019-01-11",
+   "note": "December 2018 CPI; 08:30 AM Eastern per BLS schedule page."
+  },
+  {
+   "date": "2019-02-13",
+   "note": "January 2019 CPI; 08:30 AM Eastern per BLS schedule page."
+  },
+  {
+   "date": "2019-03-12",
+   "note": "February 2019 CPI; 08:30 AM Eastern per BLS schedule page."
+  },
+  {
+   "date": "2019-04-10",
+   "note": "March 2019 CPI; 08:30 AM Eastern per BLS schedule page."
+  },
+  {
+   "date": "2019-05-10",
+   "note": "April 2019 CPI; 08:30 AM Eastern per BLS schedule page."
+  },
+  {
+   "date": "2019-06-12",
+   "note": "May 2019 CPI; 08:30 AM Eastern per BLS schedule page."
+  },
+  {
+   "date": "2019-07-11",
+   "note": "June 2019 CPI; 08:30 AM Eastern per BLS schedule page."
+  },
+  {
+   "date": "2019-08-13",
+   "note": "July 2019 CPI; 08:30 AM Eastern per BLS schedule page."
+  },
+  {
+   "date": "2019-09-12",
+   "note": "August 2019 CPI; 08:30 AM Eastern per BLS schedule page."
+  },
+  {
+   "date": "2019-10-10",
+   "note": "September 2019 CPI; 08:30 AM Eastern per BLS schedule page."
+  },
+  {
+   "date": "2019-11-13",
+   "note": "October 2019 CPI; 08:30 AM Eastern per BLS schedule page."
+  },
+  {
+   "date": "2019-12-11",
+   "note": "November 2019 CPI; 08:30 AM Eastern per BLS schedule page."
+  },
+  {
+   "date": "2020-01-14",
+   "note": "December 2019 CPI; 08:30 AM Eastern per BLS schedule page."
+  },
+  {
+   "date": "2020-02-13",
+   "note": "January 2020 CPI; 08:30 AM Eastern per BLS schedule page."
+  },
+  {
+   "date": "2020-03-11",
+   "note": "February 2020 CPI; 08:30 AM Eastern per BLS schedule page."
+  },
+  {
+   "date": "2020-04-10",
+   "note": "March 2020 CPI; 08:30 AM Eastern per BLS schedule page."
+  },
+  {
+   "date": "2020-05-12",
+   "note": "April 2020 CPI; 08:30 AM Eastern per BLS schedule page."
+  },
+  {
+   "date": "2020-06-10",
+   "note": "May 2020 CPI; 08:30 AM Eastern per BLS schedule page."
+  },
+  {
+   "date": "2020-07-14",
+   "note": "June 2020 CPI; 08:30 AM Eastern per BLS schedule page."
+  },
+  {
+   "date": "2020-08-12",
+   "note": "July 2020 CPI; 08:30 AM Eastern per BLS schedule page."
+  },
+  {
+   "date": "2020-09-11",
+   "note": "August 2020 CPI; 08:30 AM Eastern per BLS schedule page."
+  },
+  {
+   "date": "2020-10-13",
+   "note": "September 2020 CPI; 08:30 AM Eastern per BLS schedule page."
+  },
+  {
+   "date": "2020-11-12",
+   "note": "October 2020 CPI; 08:30 AM Eastern per BLS schedule page."
+  },
+  {
+   "date": "2020-12-10",
+   "note": "November 2020 CPI; 08:30 AM Eastern per BLS schedule page."
+  },
+  {
+   "date": "2021-01-13",
+   "note": "December 2020 CPI; 08:30 AM Eastern per BLS schedule page."
+  },
+  {
+   "date": "2021-02-10",
+   "note": "January 2021 CPI; 08:30 AM Eastern per BLS schedule page."
+  },
+  {
+   "date": "2021-03-10",
+   "note": "February 2021 CPI; 08:30 AM Eastern per BLS schedule page."
+  },
+  {
+   "date": "2021-04-13",
+   "note": "March 2021 CPI; 08:30 AM Eastern per BLS schedule page."
+  },
+  {
+   "date": "2021-05-12",
+   "note": "April 2021 CPI; 08:30 AM Eastern per BLS schedule page."
+  },
+  {
+   "date": "2021-06-10",
+   "note": "May 2021 CPI; 08:30 AM Eastern per BLS schedule page."
+  },
+  {
+   "date": "2021-07-13",
+   "note": "June 2021 CPI; 08:30 AM Eastern per BLS schedule page."
+  },
+  {
+   "date": "2021-08-11",
+   "note": "July 2021 CPI; 08:30 AM Eastern per BLS schedule page."
+  },
+  {
+   "date": "2021-09-14",
+   "note": "August 2021 CPI; 08:30 AM Eastern per BLS schedule page."
+  },
+  {
+   "date": "2021-10-13",
+   "note": "September 2021 CPI; 08:30 AM Eastern per BLS schedule page."
+  },
+  {
+   "date": "2021-11-10",
+   "note": "October 2021 CPI; 08:30 AM Eastern per BLS schedule page."
+  },
+  {
+   "date": "2021-12-10",
+   "note": "November 2021 CPI; 08:30 AM Eastern per BLS schedule page."
+  },
+  {
+   "date": "2022-01-12",
+   "note": "December 2021 CPI; 08:30 AM Eastern per BLS schedule page."
+  },
+  {
+   "date": "2022-02-10",
+   "note": "January 2022 CPI; 08:30 AM Eastern per BLS schedule page."
+  },
+  {
+   "date": "2022-03-10",
+   "note": "February 2022 CPI; 08:30 AM Eastern per BLS schedule page."
+  },
+  {
+   "date": "2022-04-12",
+   "note": "March 2022 CPI; 08:30 AM Eastern per BLS schedule page."
+  },
+  {
+   "date": "2022-05-11",
+   "note": "April 2022 CPI; 08:30 AM Eastern per BLS schedule page."
+  },
+  {
+   "date": "2022-06-10",
+   "note": "May 2022 CPI; 08:30 AM Eastern per BLS schedule page."
+  },
+  {
+   "date": "2022-07-13",
+   "note": "June 2022 CPI; 08:30 AM Eastern per BLS schedule page."
+  },
+  {
+   "date": "2022-08-10",
+   "note": "July 2022 CPI; 08:30 AM Eastern per BLS schedule page."
+  },
+  {
+   "date": "2022-09-13",
+   "note": "August 2022 CPI; 08:30 AM Eastern per BLS schedule page."
+  },
+  {
+   "date": "2022-10-13",
+   "note": "September 2022 CPI; 08:30 AM Eastern per BLS schedule page."
+  },
+  {
+   "date": "2022-11-10",
+   "note": "October 2022 CPI; 08:30 AM Eastern per BLS schedule page."
+  },
+  {
+   "date": "2022-12-13",
+   "note": "November 2022 CPI; 08:30 AM Eastern per BLS schedule page."
+  },
+  {
+   "date": "2023-01-12",
+   "note": "December 2022 CPI; 08:30 AM Eastern per BLS schedule page."
+  },
+  {
+   "date": "2023-02-14",
+   "note": "January 2023 CPI; 08:30 AM Eastern per BLS schedule page."
+  },
+  {
+   "date": "2023-03-14",
+   "note": "February 2023 CPI; 08:30 AM Eastern per BLS schedule page."
+  },
+  {
+   "date": "2023-04-12",
+   "note": "March 2023 CPI; 08:30 AM Eastern per BLS schedule page."
+  },
+  {
+   "date": "2023-05-10",
+   "note": "April 2023 CPI; 08:30 AM Eastern per BLS schedule page."
+  },
+  {
+   "date": "2023-06-13",
+   "note": "May 2023 CPI; 08:30 AM Eastern per BLS schedule page."
+  },
+  {
+   "date": "2023-07-12",
+   "note": "June 2023 CPI; 08:30 AM Eastern per BLS schedule page."
+  },
+  {
+   "date": "2023-08-10",
+   "note": "July 2023 CPI; 08:30 AM Eastern per BLS schedule page."
+  },
+  {
+   "date": "2023-09-13",
+   "note": "August 2023 CPI; 08:30 AM Eastern per BLS schedule page."
+  },
+  {
+   "date": "2023-10-12",
+   "note": "September 2023 CPI; 08:30 AM Eastern per BLS schedule page."
+  },
+  {
+   "date": "2023-11-14",
+   "note": "October 2023 CPI; 08:30 AM Eastern per BLS schedule page."
+  },
+  {
+   "date": "2023-12-12",
+   "note": "November 2023 CPI; 08:30 AM Eastern per BLS schedule page."
+  },
+  {
+   "date": "2024-01-11",
+   "note": "December 2023 CPI; 08:30 AM Eastern per BLS schedule page."
+  },
+  {
+   "date": "2024-02-13",
+   "note": "January 2024 CPI; 08:30 AM Eastern per BLS schedule page."
+  },
+  {
+   "date": "2024-03-12",
+   "note": "February 2024 CPI; 08:30 AM Eastern per BLS schedule page."
+  },
+  {
+   "date": "2024-04-10",
+   "note": "March 2024 CPI; 08:30 AM Eastern per BLS schedule page."
+  },
+  {
+   "date": "2024-05-15",
+   "note": "April 2024 CPI; 08:30 AM Eastern per BLS schedule page."
+  },
+  {
+   "date": "2024-06-12",
+   "note": "May 2024 CPI; 08:30 AM Eastern per BLS schedule page."
+  },
+  {
+   "date": "2024-07-11",
+   "note": "June 2024 CPI; 08:30 AM Eastern per BLS schedule page."
+  },
+  {
+   "date": "2024-08-14",
+   "note": "July 2024 CPI; 08:30 AM Eastern per BLS schedule page."
+  },
+  {
+   "date": "2024-09-11",
+   "note": "August 2024 CPI; 08:30 AM Eastern per BLS schedule page."
+  },
+  {
+   "date": "2024-10-10",
+   "note": "September 2024 CPI; 08:30 AM Eastern per BLS schedule page."
+  },
+  {
+   "date": "2024-11-13",
+   "note": "October 2024 CPI; 08:30 AM Eastern per BLS schedule page."
+  },
+  {
+   "date": "2024-12-11",
+   "note": "November 2024 CPI; 08:30 AM Eastern per BLS schedule page."
+  },
+  {
+   "date": "2025-01-15",
+   "note": "December 2024 CPI; 08:30 AM Eastern per BLS schedule page."
+  },
+  {
+   "date": "2025-02-12",
+   "note": "January 2025 CPI; 08:30 AM Eastern per BLS schedule page."
+  },
+  {
+   "date": "2025-03-12",
+   "note": "February 2025 CPI; 08:30 AM Eastern per BLS schedule page."
+  },
+  {
+   "date": "2025-04-10",
+   "note": "March 2025 CPI; 08:30 AM Eastern per BLS schedule page."
+  },
+  {
+   "date": "2025-05-13",
+   "note": "April 2025 CPI; 08:30 AM Eastern per BLS schedule page."
+  },
+  {
+   "date": "2025-06-11",
+   "note": "May 2025 CPI; 08:30 AM Eastern per BLS schedule page."
+  },
+  {
+   "date": "2025-07-15",
+   "note": "June 2025 CPI; 08:30 AM Eastern per BLS schedule page."
+  },
+  {
+   "date": "2025-08-12",
+   "note": "July 2025 CPI; 08:30 AM Eastern per BLS schedule page."
+  },
+  {
+   "date": "2025-09-11",
+   "note": "August 2025 CPI; 08:30 AM Eastern per BLS schedule page."
+  },
+  {
+   "date": "2025-10-24",
+   "note": "September 2025 CPI. Delayed by 2025 lapse in appropriations (government shutdown); release page: embargoed until 8:30 a.m. ET Friday, October 24, 2025."
+  },
+  {
+   "date": "2025-12-18",
+   "note": "November 2025 CPI. Delayed by 2025 shutdown; embargoed until 8:30 a.m. ET. October 2025 CPI was never published (BLS: 'Not published because of 2025 lapse in federal government appropriations'); no CPI release occurred in November 2025."
+  }
+ ],
+ "not_confirmed": [
+  "Fed calendar pages (fomccalendars.htm, fomchistorical*.htm) do not state a standard 14:00 ET statement time; the 14:00 time is confirmed only from each individual statement page's 'For release at 2:00 p.m. EST/EDT' line.",
+  "Release times of the 2020-03-19 (swap lines) and 2020-03-31 (FIMA repo) notation-vote press releases were not extracted.",
+  "Originally scheduled (pre-shutdown) dates for the September 2025 and November 2025 CPI releases: the BLS 2025 schedule page now shows only the actual dates (2025-10-24, 2025-12-18), so the original dates and delay lengths are not confirmed.",
+  "Whether the Dec 2018-Jan 2019 partial government shutdown affected CPI timing: BLS pages loaded carry no note; December 2018 CPI appears on 2019-01-11 in both schedule and archive, so no delay is evident, but absence of impact is not explicitly stated.",
+  "CPI release times 2018-2025 are from BLS yearly schedule pages (08:30 AM ET) as extracted by an automated page reader; individual release pages were opened only for 2025-10-24 and 2025-12-18.",
+  "BLS pages could not be fetched directly with curl (HTTP 403 bot policy); they were read via the WebFetch tool, which returns model-extracted text rather than raw HTML. Dates were cross-checked between the archive list (release-date-coded URLs) and the yearly schedule pages; both agree for all 95 entries.",
+  "FRED/ALFRED (fred.stlouisfed.org, alfred.stlouisfed.org) were attempted as a cross-check and were unreachable; not used."
+ ]
+}
