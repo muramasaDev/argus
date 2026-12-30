@@ -105,6 +105,10 @@ def _rows(exp_id: str, res: dict) -> list[dict]:
         return _rows_exp014(res)
     if exp_id in ("EXP-011", "EXP-012", "EXP-013", "EXP-015", "EXP-016", "EXP-017", "EXP-018", "EXP-019", "EXP-020"):
         return _rows_cells(exp_id, res)
+    if exp_id == "EXP-022":      # one segment, descriptive: a single row
+        s = res["summary"]
+        return [{"market": f"알트코인 {len(res['matched'])}종", "rule": f"전달 펀딩비 상위 {res['config']['top']}종목, 월 교체",
+                 "kind": "펀딩비 연율 (자본 대비, 비용 후)", "val": s.get("net_annual_on_capital"), "trades": s["months"], "verdict": s["verdict"]}]
     if exp_id == "EXP-021":      # descriptive: one row per symbol and period, no pass or fail
         return [{"market": sym.replace("USDT", ""), "rule": f"현물 매수 + 선물 매도, {name}", "kind": "펀딩비 연율 (자본 대비)",
                  "val": s[key]["annual_on_capital"], "trades": s[key]["days"], "verdict": "판정 없음"}
@@ -154,6 +158,7 @@ TITLES = {
     "EXP-019": "김치 프리미엄 극단 뒤의 업비트 수익률 (예측 연구)",
     "EXP-020": "상장 후 약세가 끝나는 시점 (예측 연구)",
     "EXP-021": "펀딩비 수취의 일별 분포 (기술 통계)",
+    "EXP-022": "알트코인 펀딩비의 지속성 (기술 통계)",
 }
 
 
