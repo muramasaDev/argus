@@ -136,7 +136,7 @@ def next_months(month: str, n: int) -> list[str]:
     y, m = int(month[:4]), int(month[5:])
     out = []
     for _ in range(n):
-        if f"{y}-{m:02d}" < "2026":
+        if y != 2026:
             out.append(f"{y}-{m:02d}")
         y, m = (y + 1, 1) if m == 12 else (y, m + 1)
     return out

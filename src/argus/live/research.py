@@ -105,6 +105,9 @@ def _rows(exp_id: str, res: dict) -> list[dict]:
         return _rows_exp014(res)
     if exp_id in ("EXP-011", "EXP-012", "EXP-013", "EXP-015", "EXP-016", "EXP-017", "EXP-018", "EXP-019", "EXP-020"):
         return _rows_cells(exp_id, res)
+    if exp_id == "EXP-025":      # no mean before the registered count: the row shows progress only
+        return [{"market": "선물 신규 상장 (2027년~)", "rule": "둘째 날 공매도 + BTC 매수, 30일 보유, 손절 1.5배 (전진 기록)", "kind": "건당 평균 순수익",
+                 "val": (res.get("summary") or {}).get("mean"), "trades": res["events"], "verdict": res["verdict"]}]
     if exp_id == "EXP-024":
         return [{"market": "호가 단위 넓은 선물", "rule": "지정가 왕복 (메이커 수수료)", "kind": "왕복당 평균 순수익",
                  "val": res["val"].get("mean"), "trades": res["val"].get("n", 0), "verdict": res["verdict"]}]
@@ -167,6 +170,7 @@ TITLES = {
     "EXP-022": "알트코인 펀딩비의 지속성 (기술 통계)",
     "EXP-023": "선물 신규 상장 공매도 (BTC 헤지)",
     "EXP-024": "호가 단위 넓은 선물의 지정가 왕복",
+    "EXP-025": "선물 신규 상장 공매도의 전진 기록",
 }
 
 

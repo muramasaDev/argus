@@ -1107,3 +1107,34 @@ def test_exp024_pick_fees_strict_fill_and_verdict():
     assert exp024.verdict({"mean": 0.0001}, {**s, "mean": -0.0001}, small) == "기각"
     assert exp024.verdict({"mean": 0.0001}, {**s, "symbol_days": 14}, small) == "데이터 부족" and exp024.verdict({"mean": 0.0001}, {**s, "n": 299}, small) == "데이터 부족"
     assert exp024.boot([[], []], small)["n"] == 0
+
+
+# ---- EXP-025 ----
+
+def test_exp025_forward_listing_status_and_no_interim_look(tmp_path):
+    from argus.experiments import exp023, exp025
+
+    assert exp025.is_forward(["2027-01", "2027-02"]) and not exp025.is_forward(["2026-12", "2027-01"]) and not exp025.is_forward([])
+    assert exp025.status("2026-12-30", "2027-06-30") == "early"
+    assert exp025.status("2027-01-10", "2027-02-09") == "pending" and exp025.status("2027-01-10", "2027-02-10") == "ready"   # exit bar is 31 days after the first bar
+    assert exp025.status("2027-01-10", None) == "pending"
+    assert exp025.months_from("2027-01-01", "2027-03-15") == ["2027-01", "2027-02", "2027-03"]
+    good = {"events": 100, "mean": 0.03, "p": 0.01, "mean_slip2": 0.027}
+    assert exp025.verdict(good) == "모의투자 후보" and exp025.verdict({**good, "events": 99}) == "데이터 부족"
+    assert exp025.verdict({**good, "mean": -0.01}) == "기각" and exp025.verdict({**good, "p": 0.2}) == "근거 부족"
+    res = exp025.run(tmp_path, today="2027-03-15")                       # nothing on disk yet
+    assert res["events"] == 0 and res["verdict"] == "데이터 부족" and "summary" not in res
+    text = exp025.render(res)
+    assert "100건이 되기 전에는 손익을 계산하지 않는다" in text and "평균" not in text
+    assert exp023.next_months("2025-11", 4) == ["2025-11", "2025-12"] and exp023.next_months("2026-12", 3) == ["2027-01", "2027-02"]
+
+
+def test_binance_refuses_2026_and_allows_later(tmp_path):
+    from argus.data import binance
+
+    with pytest.raises(ValueError):
+        binance.fetch_um_daily(tmp_path, "ADAUSDT", ["2026-06"])
+    p = binance.um_daily_path(tmp_path, "ADAUSDT", "2027-01")
+    p.parent.mkdir(parents=True)
+    p.with_suffix(".missing").write_text("404", encoding="utf-8")
+    assert binance.fetch_um_daily(tmp_path, "ADAUSDT", ["2027-01"]) == {"downloaded": 0, "already_there": 1, "missing": 0}   # reaches the cache, no refusal

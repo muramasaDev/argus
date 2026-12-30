@@ -168,6 +168,15 @@ def cmd_exp014(a: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_exp025(a: argparse.Namespace) -> int:
+    from argus.experiments import exp025
+
+    res = exp025.main(Path(a.data), a.out, fetch=a.fetch)
+    print(f"finished events {res['events']} of {res['config']['min_events']}, in progress {res['pending']}, {res['verdict']}")
+    print(f"report: {a.out / 'report.md'}")
+    return 0
+
+
 def cmd_exp024(a: argparse.Namespace) -> int:
     from argus.experiments import exp024
 
@@ -534,6 +543,10 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--out", type=Path, default=Path("docs/experiments/EXP-014"))
     s.add_argument("--fetch", action="store_true", help="download the Binance files that are not on disk yet")
     s.set_defaults(fn=cmd_exp014)
+    s = sub.add_parser("exp025", help="forward record of the listing short on 2027 listings; counts only until 100 events")
+    s.add_argument("--fetch", action="store_true", help="read the site's file names and download the 2027+ files of new listings first")
+    s.add_argument("--out", type=Path, default=Path("docs/experiments/EXP-025"))
+    s.set_defaults(fn=cmd_exp025)
     s = sub.add_parser("exp024", help="passive round trip on wide-tick perpetuals at maker fees (Bybit public history)")
     s.add_argument("--fetch", action="store_true", help="download the order-book and trade files of the picked symbol-days first")
     s.add_argument("--out", type=Path, default=Path("docs/experiments/EXP-024"))

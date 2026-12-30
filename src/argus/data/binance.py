@@ -98,7 +98,7 @@ def fetch_funding(root: Path, symbols: list[str], months: list[str], pause_s: fl
     """Download monthly funding files (month as YYYY-MM). A month the site does not have is marked and not asked again."""
     got = had = missing = 0
     for month in months:
-        if month >= "2026":
+        if month[:4] == "2026":
             raise ValueError("2026 is the untouched final segment; it is not fetched")
         for sym in symbols:
             p = funding_path(root, sym, month)
@@ -158,7 +158,7 @@ def fetch_daily(root: Path, symbols: list[str], months: list[str], pause_s: floa
     """Download monthly files of spot daily klines (month as YYYY-MM). A month the site does not have is marked and not asked again."""
     got = had = missing = 0
     for month in months:
-        if month >= "2026":
+        if month[:4] == "2026":
             raise ValueError("2026 is the untouched final segment; it is not fetched")
         for sym in symbols:
             p = daily_path(root, sym, month)
@@ -239,10 +239,13 @@ def um_symbols() -> list[str]:
     return sorted(set(_listing(UM_PREFIX, r"<Prefix>" + UM_PREFIX + r"([^/<]+)/</Prefix>")))
 
 
-def um_months(symbol: str) -> list[str]:
-    """Months (YYYY-MM) that have a daily-bar file for the symbol. Months from 2026 on are left out: they are never used."""
+def um_months(symbol: str, with_2026: bool = False) -> list[str]:
+    """Months (YYYY-MM) that have a daily-bar file for the symbol, from the file names alone. 2026 is left out unless asked for.
+
+    `with_2026` is for finding a symbol's first month only (EXP-025): the names are read, the 2026 files are never fetched.
+    """
     found = _listing(f"{UM_PREFIX}{symbol}/1d/", rf"{re.escape(symbol)}-1d-(\d{{4}}-\d{{2}})\.zip</Key>")
-    return sorted(m for m in set(found) if m < "2026")
+    return sorted(m for m in set(found) if with_2026 or m[:4] != "2026")
 
 
 def um_daily_path(root: Path, symbol: str, month: str) -> Path:
@@ -253,7 +256,7 @@ def fetch_um_daily(root: Path, symbol: str, months: list[str], pause_s: float = 
     """Download monthly daily-bar files of one futures symbol. A month the site does not have is marked and not asked again."""
     got = had = missing = 0
     for month in months:
-        if month >= "2026":
+        if month[:4] == "2026":
             raise ValueError("2026 is the untouched final segment; it is not fetched")
         p = um_daily_path(root, symbol, month)
         if p.exists() or p.with_suffix(".missing").exists():
@@ -288,7 +291,7 @@ def parse_ohlc(text: str) -> list[tuple[str, float, float, float, float]]:
 
 
 def um_daily(root: Path, symbol: str, months: list[str]) -> dict[str, tuple[float, float, float, float]]:
-    """(open, high, low, close) by UTC day from the files on disk. Days from 2026 on are dropped."""
+    """(open, high, low, close) by UTC day from the files on disk. Days of 2026 are dropped."""
     out: dict[str, tuple] = {}
     for month in months:
         p = um_daily_path(root, symbol, month)
@@ -296,6 +299,6 @@ def um_daily(root: Path, symbol: str, months: list[str]) -> dict[str, tuple[floa
             continue
         with zipfile.ZipFile(io.BytesIO(p.read_bytes())) as z:
             for day, *ohlc in parse_ohlc(z.read(z.namelist()[0]).decode("ascii", "replace")):
-                if day < "2026":
+                if day[:4] != "2026":
                     out[day] = tuple(ohlc)
     return out
