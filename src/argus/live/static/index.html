@@ -152,11 +152,11 @@
 
   <section class="panel blotter" aria-label="거래 내역">
     <h2 class="seg" role="tablist">
-      <button class="segb" id="tab-blotter" role="tab" aria-selected="true" aria-controls="view-blotter">거래 내역</button>
-      <button class="segb" id="tab-order" role="tab" aria-selected="false" aria-controls="view-order">주문</button>
-      <button class="segb" id="tab-research" role="tab" aria-selected="false" aria-controls="view-research">전략 검증 <span class="num" id="research-n"></span></button>
-      <button class="segb" id="tab-ready" role="tab" aria-selected="false" aria-controls="view-ready">실거래 준비 <span class="num" id="ready-n"></span></button>
-      <span class="sub" id="lower-sub">수수료 차감 후 기준</span></h2>
+      <button class="segb" id="tab-order" role="tab" aria-selected="true" aria-controls="view-order">주문</button>
+      <button class="segb" id="tab-blotter" role="tab" aria-selected="false" aria-controls="view-blotter">거래</button>
+      <button class="segb" id="tab-research" role="tab" aria-selected="false" aria-controls="view-research">검증 <span class="num" id="research-n"></span></button>
+      <button class="segb" id="tab-ready" role="tab" aria-selected="false" aria-controls="view-ready">실거래 <span class="num" id="ready-n"></span></button>
+      <span class="sub" id="lower-sub">모의 시장가</span></h2>
     <div class="scroll" id="view-research" role="tabpanel" hidden>
       <p class="empty" id="research-empty">실험 결과 파일이 없습니다. <code>uv run argus exp001</code>처럼 실험을 실행하면 판정이 여기에 표시됩니다.</p>
       <div id="research"></div>
@@ -167,7 +167,7 @@
         <tbody id="ready"></tbody>
       </table>
     </div>
-    <form class="scroll ticket" id="view-order" role="tabpanel" hidden autocomplete="off">
+    <form class="scroll ticket" id="view-order" role="tabpanel" autocomplete="off">
       <div class="tk-row">
         <span class="tk-mkt" id="tk-market">–</span>
         <span class="tk-side" role="group" aria-label="주문 방향">
@@ -201,7 +201,7 @@
         <span class="tk-msg" id="tk-msg" role="status"></span>
       </div>
     </form>
-    <div class="scroll" id="view-blotter" role="tabpanel">
+    <div class="scroll" id="view-blotter" role="tabpanel" hidden>
       <table class="tbl dense">
         <thead><tr><th>청산 시각</th><th>종목</th><th>수량</th><th>진입가</th><th>청산가</th><th>보유</th><th>수수료</th><th>손익 (원)</th><th>순수익률</th><th class="l">청산 사유</th></tr></thead>
         <tbody id="blotter"></tbody>
@@ -240,7 +240,7 @@
       <tr><td>auto on / auto off</td><td>자동 진입 켜기 / 끄기</td></tr>
       <tr><td>kill / kill off</td><td>비상 정지 / 해제</td></tr>
       <tr><td>flat</td><td>전량 청산. 5초 안에 한 번 더 입력해야 실행</td></tr>
-      <tr><td>order / trades / research / ready</td><td>아래 표 전환: 주문, 거래 내역, 전략 검증, 실거래 준비</td></tr>
+      <tr><td>order / trades / research / ready</td><td>아래 표 전환: 주문, 거래, 검증, 실거래</td></tr>
       <tr><td>multi, depth, analysis, watch, market, derivs, review, system, trade</td><td>화면 이동. 멀티, 히트맵, 분석, 감시, 시세, 파생, 점검, 주문도 됩니다</td></tr>
       <tr><td>log</td><td>로그 열기 / 닫기</td></tr>
       <tr><td>help</td><td>이 도움말</td></tr>
@@ -262,7 +262,7 @@
 
 <script src="/static/vendor/lightweight-charts.js"></script>
 <script src="/static/position.js?v=2"></script>
-<script src="/static/app.js?v=31"></script>
+<script src="/static/app.js?v=32"></script>
 <script type="module" src="/static/shell.js?v=31"></script>
 </body>
 </html>

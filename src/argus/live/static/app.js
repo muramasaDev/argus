@@ -254,7 +254,7 @@
       tr.append(td(c.group, "l"), td(c.name, "l"), td(state, "l vd " + (c.ok ? "ok" : c.blocking ? "block" : "weak")), td(c.detail, "l"));
       host.append(tr);
     }
-    $("ready-n").textContent = items.length ? "막는 항목 " + open : "";
+    $("ready-n").textContent = items.length ? "잠금 " + open : "";
   }
   const SUBS = { order: "모의 시장가", blotter: "수수료 차감 후", research: "사전 기준 판정", ready: "실주문 잠금" };
   function showLower(which) {
@@ -263,6 +263,7 @@
       $("tab-" + k).setAttribute("aria-selected", String(k === which));
     }
     $("lower-sub").textContent = SUBS[which];
+    try { localStorage.setItem("argus.lower", which); } catch { /* private mode: the choice lasts for this page only */ }
   }
   $("tab-blotter").onclick = () => showLower("blotter");
   $("tab-order").onclick = () => { showLower("order"); drawTicket(); };
@@ -314,6 +315,7 @@
   });
   $("tab-research").onclick = () => showLower("research");
   $("tab-ready").onclick = () => showLower("ready");
+  { const last = localStorage.getItem("argus.lower"); if (last && SUBS[last] && last !== "order") showLower(last); }
   function loadLower() {
     fetch("/api/research").then((r) => r.json()).then(drawResearch).catch(() => drawResearch([]));
     fetch("/api/readiness").then((r) => r.json()).then(drawReady).catch(() => drawReady([]));
