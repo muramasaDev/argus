@@ -94,6 +94,7 @@ kbd {
 .dot { display: inline-block; width: 8px; height: 8px; background: var(--faint); margin-right: 6px; }
 .dot.ok { background: var(--ok); }
 .dot.bad { background: var(--up); }
+.dot.warn { background: var(--amber); }
 
 /* The stop control fills the top-right corner: a corner target cannot be overshot. */
 .controls { display: flex; align-items: stretch; height: 100%; gap: 6px; }

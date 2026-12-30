@@ -27,13 +27,19 @@ async function draw() {
   const tb = root.querySelector(".sys-ready tbody");
   tb.replaceChildren(...items.map((it) => {
     const tr = document.createElement("tr");
-    const ok = it.ok === true || it.status === "ok";
-    tr.innerHTML = `<td class="l"><span class="dot ${ok ? "ok" : "bad"}"></span> ${ok ? "충족" : "미충족"}</td><td class="l"></td><td class="l muted"></td>`;
-    tr.children[1].textContent = it.name || it.item || it.title || "";
-    tr.children[2].textContent = it.detail || it.why || it.note || "";
+    // Three states: met, blocking real orders, or a caution that does not block them.
+    const state = it.ok ? ["ok", "충족"] : it.blocking ? ["bad", "미충족"] : ["warn", "주의"];
+    tr.innerHTML = `<td class="l muted"></td><td class="l"><span class="dot ${state[0]}"></span> ${state[1]}</td><td class="l"></td><td class="l muted"></td><td class="l"></td>`;
+    tr.children[0].textContent = it.group || "";
+    tr.children[2].textContent = it.name || "";
+    tr.children[3].textContent = it.detail || "";
+    tr.children[4].textContent = it.next || "";
     return tr;
   }));
-  root.querySelector(".sys-ready-n").textContent = items.length ? `미충족 ${items.filter((it) => !(it.ok === true || it.status === "ok")).length}건 / 전체 ${items.length}건` : "";
+  const open = items.filter((it) => !it.ok);
+  const blocking = open.filter((it) => it.blocking).length;
+  root.querySelector(".sys-ready-n").textContent = items.length
+    ? `실주문을 막는 항목 ${blocking}건 · 주의 ${open.length - blocking}건 · 전체 ${items.length}건` : "";
 }
 
 export function mount(el) {
@@ -47,7 +53,7 @@ export function mount(el) {
       </section>
       <section class="panel" aria-label="실주문 전 점검">
         <h2><span class="ttl">실주문 전 점검</span><span class="sub sys-ready-n"></span></h2>
-        <div class="sys-scroll"><table class="tbl sys-ready"><thead><tr><th class="l">판정</th><th class="l">항목</th><th class="l">근거</th></tr></thead><tbody></tbody></table></div>
+        <div class="sys-scroll"><table class="tbl sys-ready"><thead><tr><th class="l">구분</th><th class="l">판정</th><th class="l">항목</th><th class="l">근거</th><th class="l">충족하려면</th></tr></thead><tbody></tbody></table></div>
       </section>
     </div>`;
 }

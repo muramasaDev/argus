@@ -63,7 +63,10 @@ function init() {
   let saved = {};
   try { saved = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { /* first run */ }
   document.body.classList.toggle("rail-narrow", !!saved.narrow);
-  for (const a of document.querySelectorAll(".rail [data-go]")) a.onclick = () => go(a.dataset.go);
+  for (const a of document.querySelectorAll(".rail [data-go]")) {
+    a.onclick = () => go(a.dataset.go);
+    a.title = a.textContent.trim();      // the name still shows on hover when the rail is narrowed to icons
+  }
   const toggle = document.getElementById("rail-toggle");
   toggle.onclick = () => {
     const narrow = document.body.classList.toggle("rail-narrow");
