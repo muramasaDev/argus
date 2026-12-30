@@ -80,11 +80,11 @@ def test_gate_is_closed_by_default_and_each_condition_matters(tmp_path, monkeypa
         env = ENV_OK if word else {}
         permit, why = gate.Gate(broken, "S-X", tmp_path, env).permit("KRW-BTC", "bid", "price", None, 9000.0, 9000.0, 0.0, closing=False)
         assert permit is None and (word or "확인 문구") in why
-    limits = gate.Gate(_cfg(max_order_krw=10_000, max_position_krw=15_000, max_orders_per_hour=2), "S-X", tmp_path, ENV_OK)
+    limits = gate.Gate(_cfg(max_order_krw=10_000, max_position_krw=15_000, max_orders_per_hour=2), "S-X", tmp_path / "own-history", ENV_OK)
     ask = lambda krw, held=0.0, market="KRW-BTC": limits.permit(market, "bid", "price", None, krw, krw, held, closing=False, now=1000.0)
     assert "최소" in ask(4000)[1] and "한도" in ask(10_001)[1] and "보유 한도" in ask(9000, held=7000)[1] and "없는 종목" in ask(9000, market="KRW-ETH")[1]
     assert ask(9000)[0] and ask(9000)[0] and "시간당" in ask(9000)[1]
-    (tmp_path / "data").mkdir()
+    (tmp_path / "data").mkdir(exist_ok=True)
     (tmp_path / "data" / "KILL").write_text("stop")
     assert g.permit("KRW-BTC", "bid", "price", None, 9000.0, 9000.0, 0.0, closing=False)[0] is None
     assert g.permit("KRW-BTC", "ask", "market", 0.1, None, 0.0, 9000.0, closing=True)[0] is not None  # closing is never trapped
@@ -328,3 +328,24 @@ def test_readiness_counts_a_connection_test_only_when_both_sides_filled(tmp_path
     item = lambda root: next(c for c in readiness.checks(root, env={}, measure_clock=False) if c["name"] == "실제 거래소 주문 시험")
     assert item(tmp_path)["ok"] and "지정가와 취소는" in item(tmp_path)["detail"]
     assert not item(tmp_path / "empty")["ok"]
+
+
+def test_gate_limits_survive_a_restart_and_reset_only_on_a_new_kst_day(tmp_path, monkeypatch):
+    monkeypatch.setitem(gate.APPROVED, "S-X", True)
+    cfg = _cfg(max_daily_loss_krw=5000, max_orders_per_hour=2)
+    ask = lambda g, now: g.permit("KRW-BTC", "bid", "price", None, 9000.0, 9000.0, 0.0, closing=False, now=now)
+    day1 = 1_800_000_000.0                                   # 2027-01-15 08:00 UTC = 17:00 KST
+    g = gate.Gate(cfg, "S-X", tmp_path, ENV_OK)
+    assert ask(g, day1)[0] is not None
+    g.add_loss(6000, now=day1)
+    assert "일 손실 한도" in ask(g, day1 + 60)[1]
+    again = gate.Gate(cfg, "S-X", tmp_path, ENV_OK)          # the session is stopped and started again
+    assert again.day_loss_krw == 6000 and "일 손실 한도" in ask(again, day1 + 120)[1]
+    assert ask(again, day1 + 8 * 3600)[0] is not None        # 01:00 KST the next day: a new day's allowance
+    assert again.day_loss_krw == 0
+    hourly = gate.Gate(cfg, "S-X", tmp_path, ENV_OK)
+    assert ask(hourly, day1 + 8 * 3600 + 10)[0] is not None and "시간당" in ask(hourly, day1 + 8 * 3600 + 20)[1]   # the first order of the hour was remembered
+    (tmp_path / "data" / "live" / "gate-state.json").write_text("{broken", encoding="utf-8")
+    bad = gate.Gate(cfg, "S-X", tmp_path, ENV_OK)
+    assert "읽을 수 없음" in ask(bad, day1)[1]                 # an unreadable file halts new entries instead of resetting the limits
+    assert bad.permit("KRW-BTC", "ask", "market", 0.1, None, 0.0, 9000.0, closing=True)[0] is not None

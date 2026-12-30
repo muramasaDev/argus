@@ -90,7 +90,7 @@ class LiveBroker(PaperBroker):
         before = self.realized
         out = self._commit(fill)
         if self.realized < before:
-            self.gate.day_loss_krw += before - self.realized
+            self.gate.add_loss(before - self.realized)
         return out
 
     def buy(self, market: str, krw: float, asks: list, ts: int, reason: str = "") -> dict | None:
