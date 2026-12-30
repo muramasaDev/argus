@@ -10,7 +10,7 @@
 <link rel="apple-touch-icon" href="/static/brand/web/app-dark.png">
 <link rel="manifest" href="/static/brand/manifest.webmanifest">
 <meta name="theme-color" content="#000000">
-<link rel="stylesheet" href="/static/style.css?v=10">
+<link rel="stylesheet" href="/static/style.css?v=11">
 </head>
 <body>
 <header class="top">
@@ -43,6 +43,9 @@
   </div>
   <div class="rail-group"><h2>시장</h2>
     <button data-go="market"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="2" width="7" height="12" rx="1"/><rect x="9" y="2" width="5" height="6" rx="1"/><rect x="9" y="8" width="5" height="6" rx="1"/></svg><span>시세 현황</span></button>
+  </div>
+  <div class="rail-group"><h2>연구</h2>
+    <button data-go="review"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 2.5h10v11H3zM5.5 6l1.5 1.5L10.5 5M5.5 10.5h5"/></svg><span>전략 검증</span></button>
   </div>
   <div class="rail-group"><h2>운영</h2>
     <button data-go="system"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8h2.5l1.5-4 2.5 8 1.5-4H14"/></svg><span>연결·점검</span></button>
@@ -164,6 +167,7 @@
 </main>
 <section class="view" data-view="multi" hidden></section>
 <section class="view" data-view="market" hidden></section>
+<section class="view" data-view="review" hidden></section>
 <section class="view" data-view="system" hidden></section>
 </div>
 </div>
@@ -199,6 +203,6 @@
 
 <script src="/static/vendor/lightweight-charts.js"></script>
 <script src="/static/app.js?v=9"></script>
-<script type="module" src="/static/shell.js?v=10"></script>
+<script type="module" src="/static/shell.js?v=11"></script>
 </body>
 </html>

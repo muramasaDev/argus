@@ -64,3 +64,19 @@ def test_market_data_caches_candles_briefly_and_keeps_the_last_tickers_on_failur
     now[0] = 3.0
     md.candles("KRW-BTC", "1", 10)
     assert n[0] == before + 2
+
+
+def test_trade_stats_use_realised_pnl_and_leave_undefined_ratios_empty():
+    from argus.live.perf import trade_stats
+
+    t = lambda pnl, a, b: {"pnl": pnl, "ret": pnl / 1000, "fees": 1.0, "entry_ts": a, "exit_ts": b}
+    s = trade_stats([t(100, 0, 1000), t(-300, 2000, 5000), t(50, 6000, 7000), t(-50, 8000, 9000)], seed=1000)
+    assert (s["trades"], s["wins"], s["losses"], s["win_rate"]) == (4, 2, 2, 0.5)
+    assert s["total_pnl"] == -200 and s["total_ret"] == -0.2 and s["fees"] == 4.0
+    assert s["profit_factor"] == pytest.approx(150 / 350)
+    assert s["max_drawdown"] == 300 and s["max_drawdown_pct"] == pytest.approx(300 / 1100)   # peak 1100, trough 800
+    assert s["avg_hold_s"] == pytest.approx(1.5)
+    only_wins = trade_stats([t(10, 0, 1)], seed=1000)
+    assert only_wins["profit_factor"] is None and only_wins["max_drawdown"] == 0
+    empty = trade_stats([], seed=1000)
+    assert empty["trades"] == 0 and empty["win_rate"] is None and empty["avg_ret"] is None and empty["first_ts"] is None

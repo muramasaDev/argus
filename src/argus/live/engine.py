@@ -397,6 +397,16 @@ async def research_handler(request: web.Request) -> web.Response:
     return web.json_response(research.summary(Path("docs/experiments")), dumps=lambda o: json.dumps(o, ensure_ascii=False))
 
 
+async def trades_handler(request: web.Request) -> web.Response:
+    """Closed paper trades of this terminal with their summary figures."""
+    from argus.live import perf
+
+    broker = request.app["engine"].broker
+    closed = list(broker.closed)
+    body = {"seed": broker.seed, "stats": perf.trade_stats(closed, broker.seed), "trades": closed[-500:]}
+    return web.json_response(body, dumps=lambda o: json.dumps(o, ensure_ascii=False))
+
+
 async def readiness_handler(request: web.Request) -> web.Response:
     from argus import readiness
 
@@ -435,6 +445,7 @@ def make_app(engine: Engine, port: int, account=None) -> web.Application:
     app.router.add_get("/ws", ws_handler)
     app.router.add_get("/api/research", research_handler)
     app.router.add_get("/api/readiness", readiness_handler)
+    app.router.add_get("/api/trades", trades_handler)
     app.router.add_get("/api/account", account_handler)
     from argus.live import market_api
 
