@@ -88,7 +88,7 @@ kbd {
 .tab:hover { color: var(--text); background: var(--raise); }
 .tab[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--ink); background: var(--raise); }
 .tab .code { font-weight: 600; }
-.tabs.many .tab { gap: 4px; padding: 0 6px; }
+.tabs.many .tab { gap: 4px; padding: 0 8px; }
 .tabs.many .tab:not([aria-selected="true"]) .p { display: none; }
 .tabs.many .tab kbd { display: none; }   /* number keys still work; the help overlay lists them */
 
@@ -96,7 +96,7 @@ kbd {
 .feed div { display: flex; flex-direction: column; }
 .feed dt { color: var(--faint); font-size: 12px; line-height: 1.2; }
 .feed dd { margin: 0; line-height: 1.3; white-space: nowrap; }
-.dot { display: inline-block; width: 8px; height: 8px; background: var(--faint); margin-right: 6px; }
+.dot { display: inline-block; width: 8px; height: 8px; background: var(--faint); margin-right: 8px; }
 .dot.ok { background: var(--ok); }
 .dot.bad { background: var(--up); }
 .dot.warn { background: var(--amber); }
@@ -112,17 +112,17 @@ kbd {
 .btn:active { background: var(--raise); }
 .btn b { font-weight: 600; color: var(--ok); }
 .btn[aria-pressed="false"] b { color: var(--amber); }
-.btn kbd { margin-left: 6px; }
+.btn kbd { margin-left: 8px; }
 .btn.confirm { border-color: var(--amber); color: var(--amber); }
 .btn.danger {
-  align-self: stretch; height: auto; min-width: 150px; margin-left: 12px; padding: 0 18px;
+  align-self: stretch; height: auto; min-width: 150px; margin-left: 12px; padding: 0 16px;
   border: 0; border-left: 1px solid var(--up); border-radius: 0; color: var(--up); font-weight: 600;
 }
 .btn.danger:hover { background: var(--up-bg); color: var(--up); }
 .btn.danger[aria-pressed="true"] { background: var(--up); color: var(--black); }
 .btn.danger[aria-pressed="true"] kbd { color: var(--black); border-color: var(--black); background: transparent; }
 
-.banner { flex: none; padding: 6px 12px; font-weight: 600; border-bottom: 1px solid var(--line); }
+.banner { flex: none; padding: 8px 12px; font-weight: 600; border-bottom: 1px solid var(--line); }
 .banner.bad { background: var(--up); color: var(--black); }
 .banner.warn { background: var(--amber); color: var(--black); }
 
@@ -141,13 +141,13 @@ kbd {
 
 .panel { background: var(--panel); min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 .panel h2 {
-  display: flex; align-items: baseline; gap: 8px; margin: 0; padding: 6px 12px 6px;
+  display: flex; align-items: baseline; gap: 8px; margin: 0; padding: 8px 12px;
   font: 600 14px var(--sans); color: var(--ink); border-bottom: 1px solid var(--line-soft); white-space: nowrap;
 }
 .panel h3 { margin: 12px 12px 2px; font: 600 13px var(--sans); color: var(--muted); }
 .sub { font-weight: 400; color: var(--faint); font-size: 13px; overflow: hidden; text-overflow: ellipsis; }
 .scroll { overflow: auto; flex: 1; min-height: 0; }
-.tag { font: 600 12px var(--sans); padding: 2px 6px; border-radius: 4px; }
+.tag { font: 600 12px var(--sans); padding: 2px 8px; border-radius: 4px; }
 .tag.warn { color: var(--amber); background: var(--amber-bg); }
 
 /* ---- order book ---- */
@@ -171,7 +171,7 @@ kbd {
 .lv.bid i { background: var(--up-bg); }
 .lv.best { background: var(--raise); }
 .lv.mine::before { content: ""; position: absolute; left: 4px; top: 8px; width: 4px; height: 4px; background: var(--amber); }
-.mid { padding: 6px 12px 6px; border-block: 1px solid var(--line); background: var(--raise); }
+.mid { padding: 8px 12px; border-block: 1px solid var(--line); background: var(--raise); }
 .mid-row { display: flex; justify-content: space-between; line-height: 1.5; }
 .lbl { color: var(--muted); }
 .imb { position: relative; height: 6px; margin-top: 4px; background: var(--down-bg); }
@@ -217,8 +217,8 @@ kbd {
 .side:has(.racct[hidden]) { grid-template-rows: auto minmax(0, 1fr); }
 .racct .kv { padding-top: 4px; padding-bottom: 4px; }
 .racct .tbl { margin-bottom: 4px; }
-.ra-err { margin: 0; padding: 4px 12px 6px; color: var(--amber); font-size: 13px; overflow-wrap: anywhere; }
-.empty { margin: 14px 12px; color: var(--muted); max-width: 62ch; line-height: 1.6; }
+.ra-err { margin: 0; padding: 4px 12px 8px; color: var(--amber); font-size: 13px; overflow-wrap: anywhere; }
+.empty { margin: 16px 12px; color: var(--muted); max-width: 62ch; line-height: 1.6; }
 .empty code { color: var(--ink); }
 
 /* ---- tape: shares the book's column, so prices line up under the ladder ---- */
@@ -246,7 +246,7 @@ kbd {
 .lg.REJECT .x { color: var(--muted); }
 
 /* ---- lower-right panel: trades, research verdicts, readiness ---- */
-.seg { gap: 2px; padding: 0 12px 0 6px !important; align-items: stretch !important; height: 32px; }
+.seg { gap: 2px; padding: 0 12px 0 8px !important; align-items: stretch !important; height: 32px; }
 .seg::before { display: none; }
 .segb { font: 600 14px var(--sans); color: var(--muted); background: none; border: 0; border-bottom: 2px solid transparent; padding: 0 8px; cursor: pointer; }
 .segb:hover { color: var(--text); }
@@ -263,7 +263,7 @@ kbd {
 .tbl td.vd.pass { color: var(--ok); }
 .tbl td.vd.ok { color: var(--ok); }
 .tbl td.vd.block { color: var(--amber); }
-#research .tbl { margin-bottom: 6px; }
+#research .tbl { margin-bottom: 8px; }
 
 /* ---- command line: every control is also a typed command ---- */
 .cmdbar {
@@ -290,7 +290,7 @@ kbd {
   background: var(--black); border: 1px solid var(--ink); padding: 12px 16px 12px;
   box-shadow: 0 10px 28px var(--shade);
 }
-.help h2 { margin: 0 0 6px; font: 600 14px var(--sans); color: var(--ink); }
+.help h2 { margin: 0 0 8px; font: 600 14px var(--sans); color: var(--ink); }
 .help h3 { margin: 12px 0 4px; font: 600 13px var(--sans); color: var(--muted); }
 .help table { width: 100%; border-collapse: collapse; }
 .help td { padding: 2px 0; vertical-align: top; line-height: 1.6; }
@@ -571,9 +571,15 @@ section.view { display: flex; flex-direction: column; }
 .pnl div { display: flex; flex-direction: column; }
 .pnl dt { color: var(--faint); font-size: 12px; line-height: 1.2; }
 .pnl dd { margin: 0; font: 600 16px/1.3 var(--sans); color: var(--ink); white-space: nowrap; }
-.pnl dd small { font: 500 13px var(--sans); margin-left: 6px; }
+.pnl dd small { font: 500 13px var(--sans); margin-left: 8px; }
 .feed .minor { display: none; }       /* message rate, recorder and UTC live on the system view */
 .btn.primary[aria-pressed="true"] { background: var(--ink); color: var(--black); border-color: var(--ink); }
 .btn.primary[aria-pressed="true"] b, .btn.primary[aria-pressed="true"] kbd { color: var(--black); background: transparent; border-color: var(--black); }
 .controls .btn kbd { display: none; }   /* the keys are listed in help; the bar keeps the room for markets */
 .ticket[hidden] { display: none; }
+.kv div[hidden] { display: none; }
+/* the ticket in a narrow panel: labels stay on one line and the quick amounts drop below the field */
+.tk-row { flex-wrap: wrap; }
+.tk-label, .tk-unit, .tk-mkt, .chip { white-space: nowrap; flex: none; }
+.tk-input { width: 112px; }
+.log .scroll td, #log div { overflow-wrap: anywhere; }
