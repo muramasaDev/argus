@@ -15,13 +15,18 @@ async function draw() {
   const meta = marketsMeta();
   let acct = { linked: false };
   try { acct = await (await fetch("/api/account")).json(); } catch { /* shown as not linked */ }
+  let bybit = { linked: false };
+  try { bybit = await (await fetch("/api/bybit")).json(); } catch { /* shown as not linked */ }
   root.querySelector(".sys-conn tbody").innerHTML =
     row("업비트 실시간 시세", "WebSocket · 공개", feedText, feedText === "정상", `수신 지연 ${lag}`) +
     row("업비트 전 종목 시세", "REST · 공개 · 5초 주기", meta.error ? "실패" : ago(meta.ts), !meta.error && meta.ts != null, meta.error || "키 없이 조회") +
     row("업비트 봉", "REST · 공개 · 요청 시", "요청 시 조회", true, "초당 요청 한도를 넘으면 물러났다가 다시 시도") +
     (acct.linked
       ? row("업비트 계좌", "REST · 인증 · 15초 주기", acct.error ? "실패" : ago(acct.ts), !acct.error && acct.ts != null, acct.error || "잔고 조회만 가능. 주문 기능은 연결되지 않음")
-      : row("업비트 계좌", "REST · 인증", "연결 안 됨", false, "키 파일이 없으면 실계좌 잔고를 표시하지 않음"));
+      : row("업비트 계좌", "REST · 인증", "연결 안 됨", false, "키 파일이 없으면 실계좌 잔고를 표시하지 않음")) +
+    (bybit.linked
+      ? row("Bybit 계좌", "REST · 인증 · 15초 주기", bybit.error ? "실패" : ago(bybit.ts), !bybit.error && bybit.ts != null, bybit.error || "잔고 조회만 가능. 주문 기능 없음")
+      : row("Bybit 계좌", "REST · 인증", "연결 안 됨", false, "scripts\\set-bybit-keys.ps1로 조회 전용 키를 넣으면 표시"));
   let items = [];
   try { items = await (await fetch("/api/readiness")).json(); } catch { /* empty list below */ }
   const tb = root.querySelector(".sys-ready tbody");

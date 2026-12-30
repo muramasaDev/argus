@@ -466,13 +466,26 @@ def _account_watch():
     return AccountWatch(upbit.UpbitPrivate.from_env().accounts, listed=listed)
 
 
+def _bybit_watch():
+    """Read-only wallet balance of the real Bybit account, or None when no keys are set."""
+    import os
+
+    from argus.live import bybit_account as bybit
+
+    if not os.environ.get(bybit.ENV_KEY) or not os.environ.get(bybit.ENV_SECRET):
+        print("--bybit: no keys in the environment; the Bybit balance is not shown", file=sys.stderr)
+        return None
+    return bybit.BybitWatch(bybit.BybitReadOnly.from_env().wallet_balance)   # the one call it can make
+
+
 def cmd_live(a: argparse.Namespace) -> int:
     from argus.live import engine
 
     if a.real:
         return _live_real(a)
     engine.serve(a.market, a.data, a.seed, a.fee, a.port, not a.no_record, a.reset, auto=not a.no_auto,
-                 account=_account_watch() if a.account else None, rule=a.rule)
+                 account=_account_watch() if a.account else None, rule=a.rule,
+                 bybit=_bybit_watch() if a.bybit else None)
     return 0
 
 
@@ -611,6 +624,7 @@ def main(argv: list[str] | None = None) -> int:
                         "obi = market-order rule S-003 (rejected)")
     s.add_argument("--no-record", action="store_true", help="do not record trades and order book to disk")
     s.add_argument("--reset", action="store_true", help="archive the paper ledger and start from the seed")
+    s.add_argument("--bybit", action="store_true", help="show the real Bybit wallet balance, read-only (needs keys in the environment)")
     s.add_argument("--account", action="store_true", help="show the real account balance, read-only (needs keys in the environment); orders stay simulated")
     s.add_argument("--real", action="store_true", help="send REAL orders; refuses unless every condition in docs/GO_LIVE.md holds")
     s.add_argument("--strategy", help="approved strategy id for --real")

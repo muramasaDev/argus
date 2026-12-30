@@ -21,6 +21,18 @@ if (Test-Path $keyFile) {
         "$(Get-Date -Format o) could not read the key file; the real account is not shown" | Out-File -Append -Encoding utf8 $log
     }
 }
+# Bybit wallet balance, read-only, the same way: keys stored with set-bybit-keys.ps1 go to this process only.
+$bybitFile = Join-Path $env:LOCALAPPDATA "argus\bybit-keys.xml"
+if (Test-Path $bybitFile) {
+    try {
+        $b = Import-Clixml -Path $bybitFile
+        $env:ARGUS_BYBIT_KEY = [System.Net.NetworkCredential]::new("", $b.key).Password
+        $env:ARGUS_BYBIT_SECRET = [System.Net.NetworkCredential]::new("", $b.secret).Password
+        $account += "--bybit"
+    } catch {
+        "$(Get-Date -Format o) could not read the Bybit key file; its balance is not shown" | Out-File -Append -Encoding utf8 $log
+    }
+}
 while ($true) {
     "$(Get-Date -Format o) start" | Out-File -Append -Encoding utf8 $log
     & uv run argus live --market KRW-BTC KRW-ETH KRW-XRP KRW-HOME KRW-ICNT KRW-TRUST KRW-NEAR KRW-ZRX --port 8787 --no-record @account *>> $log

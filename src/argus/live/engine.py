@@ -540,8 +540,9 @@ async def _start(app: web.Application) -> None:
                         asyncio.create_task(clock.keep_measuring())]
     if hasattr(e.strategy, "update"):
         app["tasks"].append(asyncio.create_task(e.keep_trend()))
-    if app.get("account"):
-        app["tasks"].append(asyncio.create_task(app["account"].keep_refreshing()))
+    for name in ("account", "bybit"):
+        if app.get(name):
+            app["tasks"].append(asyncio.create_task(app[name].keep_refreshing()))
     if app.get("market_data"):
         app["tasks"].append(asyncio.create_task(app["market_data"].keep_polling()))
         app["tasks"].append(asyncio.create_task(app["market_data"].keep_checking_listings()))
@@ -586,6 +587,12 @@ async def account_handler(request: web.Request) -> web.Response:
     return web.json_response(w.state if w else {"linked": False}, dumps=lambda o: json.dumps(o, ensure_ascii=False))
 
 
+async def bybit_handler(request: web.Request) -> web.Response:
+    """Wallet balance of the real Bybit account, read-only. Without keys it says the account is not linked."""
+    w = request.app.get("bybit")
+    return web.json_response(w.state if w else {"linked": False}, dumps=lambda o: json.dumps(o, ensure_ascii=False))
+
+
 @web.middleware
 async def require_local_host(request: web.Request, handler):
     """Refuse any request whose Host is not this terminal's own loopback address.
@@ -602,10 +609,11 @@ async def require_local_host(request: web.Request, handler):
     return response
 
 
-def make_app(engine: Engine, port: int, account=None, liquidation_dir: Path | None = None) -> web.Application:
+def make_app(engine: Engine, port: int, account=None, liquidation_dir: Path | None = None, bybit=None) -> web.Application:
     app = web.Application(middlewares=[require_local_host])
     app["engine"] = engine
     app["account"] = account
+    app["bybit"] = bybit
     app["allowed_origins"] = {f"http://127.0.0.1:{port}", f"http://localhost:{port}"}
     app.router.add_get("/", index)
     app.router.add_get("/ws", ws_handler)
@@ -613,6 +621,7 @@ def make_app(engine: Engine, port: int, account=None, liquidation_dir: Path | No
     app.router.add_get("/api/readiness", readiness_handler)
     app.router.add_get("/api/trades", trades_handler)
     app.router.add_get("/api/account", account_handler)
+    app.router.add_get("/api/bybit", bybit_handler)
     from argus.live import market_api
 
     app["market_data"] = market_api.MarketData()
@@ -632,7 +641,7 @@ def make_app(engine: Engine, port: int, account=None, liquidation_dir: Path | No
 
 
 def serve(markets: list[str], data: Path, seed: float, fee: float, port: int, record: bool, reset: bool, auto: bool = True, broker=None,
-          account=None, rule: str = "limit") -> None:
+          account=None, rule: str = "limit", bybit=None) -> None:
     ledger = Path(data) / "paper" / "ledger.jsonl"
     if reset and ledger.exists():
         ledger.rename(ledger.with_name(f"ledger.{datetime.now():%Y%m%d-%H%M%S}.jsonl"))
@@ -648,4 +657,4 @@ def serve(markets: list[str], data: Path, seed: float, fee: float, port: int, re
     if broker.fills:
         engine.log("INFO", "", f"원장 복구: 체결 {len(broker.fills)}건, 현금 {broker.cash:,.0f}원")
     print(f"ARGUS terminal ({'REAL ORDERS' if getattr(broker, 'is_live', False) else 'PAPER'}): http://127.0.0.1:{port}")
-    web.run_app(make_app(engine, port, account, Path(data) / "raw" / "bybit" / "liquidations"), host="127.0.0.1", port=port, print=None)
+    web.run_app(make_app(engine, port, account, Path(data) / "raw" / "bybit" / "liquidations", bybit), host="127.0.0.1", port=port, print=None)

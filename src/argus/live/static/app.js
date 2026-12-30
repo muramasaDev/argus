@@ -356,6 +356,13 @@
   }
   function loadRealAccount() {
     fetch("/api/account").then((r) => r.json()).then(drawRealAccount).catch(() => {});
+    fetch("/api/bybit").then((r) => r.json()).then((b) => {
+      $("ra-bybit-row").hidden = !b.linked;
+      if (!b.linked) return;
+      $("ra-bybit").textContent = b.total_equity == null ? "조회 실패" : "$" + b.total_equity.toLocaleString("en-US", { maximumFractionDigits: 2 });
+      $("ra-bybit").title = b.error || "USD 총 평가, 조회 전용";
+      $("ra-bybit").classList.toggle("warn", !!b.error);
+    }).catch(() => {});
   }
   loadRealAccount();
   setInterval(loadRealAccount, 15000);
