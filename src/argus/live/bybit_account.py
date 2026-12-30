@@ -4,7 +4,7 @@ One signed GET to one endpoint, the wallet balance. There is no order, transfer 
 this module and no way to send another path or method through it. Facts below were read from
 bybit-exchange.github.io/docs/v5 (guide, account/wallet-balance) on 2026-12-31: the sign string of a GET
 is timestamp + api key + recv_window + query string, HMAC-SHA256 as lowercase hex, and the totals of the
-answer are in USD. Not exercised on the real exchange yet; every test uses a fake transport.
+answer are in USD. First answered by the real exchange on 2026-12-31 with a read-only key; every test uses a fake transport.
 
 Keys come from the environment only and are never logged, printed or put in an error.
 """
