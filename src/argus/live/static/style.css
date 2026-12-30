@@ -78,6 +78,9 @@ kbd {
 .tab:hover { color: var(--text); background: var(--raise); }
 .tab[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--ink); background: var(--raise); }
 .tab .code { font-weight: 700; }
+.tabs.many .tab { gap: 6px; padding: 0 9px; }
+.tabs.many .tab:not([aria-selected="true"]) .p { display: none; }
+.tabs.many .tab kbd { display: none; }   /* number keys still work; the help overlay lists them */
 
 .feed { display: flex; gap: 16px; margin: 0; }
 .feed div { display: flex; flex-direction: column; }

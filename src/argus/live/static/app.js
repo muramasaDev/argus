@@ -413,10 +413,12 @@
     Object.assign(S, { markets: m.markets, fee: m.fee, strategy: m.strategy, books: m.books, tickers: m.tickers,
       candles: m.candles, trades: m.trades, logs: m.logs, blotter: m.blotter, account: m.account, status: m.status });
     for (const c of Object.keys(m.books || {})) S.bookAt[c] = Date.now();
+    $("tabs").classList.toggle("many", m.markets.length > 4);   // with many markets only the selected tab shows its price
     $("tabs").replaceChildren(...m.markets.map((code, i) => {
       const b = document.createElement("button");
       b.className = "tab"; b.dataset.m = code; b.setAttribute("role", "tab");
-      b.innerHTML = `<span class="code">${code}</span><span class="p num">–</span><span class="c num">–</span><kbd>${i + 1}</kbd>`;
+      b.title = code;
+      b.innerHTML = `<span class="code">${code.replace(/^KRW-/, "")}</span><span class="p num">–</span><span class="c num">–</span><kbd>${i + 1}</kbd>`;
       b.onclick = () => select(code);
       return b;
     }));
@@ -424,7 +426,7 @@
     $("s-name").textContent = m.strategy.name;
     $("s-status").textContent = m.strategy.status;
     $("f-tp").textContent = `+${(p.tp * 100).toFixed(2)}% / -${(p.sl * 100).toFixed(2)}%`;
-    $("acct-fee").textContent = `수수료 편도 ${(m.fee * 100).toFixed(2)}% (가정)`;
+    $("acct-fee").textContent = `수수료 편도 ${(m.fee * 100).toFixed(2)}%`;
     $("ft-fee").textContent = `편도 ${(m.fee * 100).toFixed(2)}%`;
     $("imb-th").style.left = ((1 + p.imb_enter) / 2 * 100) + "%";
     addLogs(m.logs, true);
