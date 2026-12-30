@@ -467,3 +467,15 @@ section.view { display: flex; flex-direction: column; }
 /* native controls inside the views take the palette */
 .mc-market:focus-visible, .mk-filter:focus-visible { outline: none; border-color: var(--ink); }
 .mc-market option, .mc-market optgroup { background: #0b0b10; color: var(--text); }
+
+/* pattern watch */
+.wt-lbl { color: var(--faint); font-size: 12px; margin-right: -8px; white-space: nowrap; }
+.wt-panel { flex: 1; min-height: 0; }
+.wt-table thead th { position: sticky; top: 0; background: var(--bg); z-index: 1; }
+.wt-table tbody tr { cursor: pointer; }
+.wt-table tbody tr:focus-visible { outline: 1px solid var(--ink); outline-offset: -1px; }
+.wt-table td.wt-sym { color: var(--ink); font-weight: 600; width: 72px; }
+.wt-table td.wt-name { color: var(--muted); }
+.wt-table td.wt-gap { color: var(--muted); }
+.wt-msg { position: static; margin: 8px 16px; }
+.wt-msg.wt-busy { color: var(--muted); }

@@ -10,7 +10,7 @@
 <link rel="apple-touch-icon" href="/static/brand/web/app-dark.png">
 <link rel="manifest" href="/static/brand/manifest.webmanifest">
 <meta name="theme-color" content="#000000">
-<link rel="stylesheet" href="/static/style.css?v=15">
+<link rel="stylesheet" href="/static/style.css?v=17">
 </head>
 <body>
 <header class="top">
@@ -43,6 +43,7 @@
   </div>
   <div class="rail-group"><h2>시장</h2>
     <button data-go="analysis"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 11l3-6 3 4 2.5-5L14 11M2 13.5h12"/></svg><span>차트 분석</span></button>
+    <button data-go="watch"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5L14 14M5 8l1.5-2 1.5 1.5L9.5 6"/></svg><span>패턴 감시</span></button>
     <button data-go="market"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="2" width="7" height="12" rx="1"/><rect x="9" y="2" width="5" height="6" rx="1"/><rect x="9" y="8" width="5" height="6" rx="1"/></svg><span>시세 현황</span></button>
     <button data-go="derivs"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 13V8M6 13V3M9.5 13V6M13 13v-3"/></svg><span>파생 지표</span></button>
   </div>
@@ -168,6 +169,7 @@
   </div>
 </main>
 <section class="view" data-view="multi" hidden></section>
+<section class="view" data-view="watch" hidden></section>
 <section class="view" data-view="market" hidden></section>
 <section class="view" data-view="analysis" hidden></section>
 <section class="view" data-view="derivs" hidden></section>
@@ -207,6 +209,6 @@
 
 <script src="/static/vendor/lightweight-charts.js"></script>
 <script src="/static/app.js?v=11"></script>
-<script type="module" src="/static/shell.js?v=14"></script>
+<script type="module" src="/static/shell.js?v=16"></script>
 </body>
 </html>

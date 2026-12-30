@@ -181,6 +181,15 @@ function controls() {
   root.querySelector(".an-pane").value = state.pane || "";
 }
 
+// Called by other views to show a market here. Works before and after this view is mounted.
+export function open(market, unit, threshold) {
+  if (!state) load();
+  Object.assign(state, { market, unit, threshold });
+  picked = -1;
+  save();
+  if (root) root.querySelector(".an-market").value = market;
+}
+
 export async function mount(el) {
   root = el;
   load();

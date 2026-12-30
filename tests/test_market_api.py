@@ -148,3 +148,51 @@ def test_liquidations_are_appended_to_a_file_per_utc_day_and_a_write_error_does_
     bad = d.Derivs(record_dir=blocked / "sub")                 # the folder cannot be created
     bad.record([{"type": "connected"}])
     assert bad.record_error and bad._dir is None
+
+
+def _double_bottom_candles(tail=(94, 98, 101, 103, 102, 103)):
+    """Closed 60-minute candles that fall from 110 to 90 twice around a 100 peak; the default tail then closes above 100."""
+    path = [100, 105, 110, 104, 97, 90, 95, 100, 95, 90, *tail]
+    return [{"time": 3600 * i, "open": c, "high": c + 0.2, "low": c - 0.2, "close": c, "volume": 1.0, "value": c} for i, c in enumerate(path)]
+
+
+def test_pattern_watch_lists_standing_recent_patterns_and_skips_failed_markets():
+    from argus.live import market_api as m
+
+    rows = _double_bottom_candles()
+    found = m.recent_patterns(rows, 0.02)
+    db = [x for x in found if x["name"] == "double_bottom"]
+    assert db and db[0]["status"] == "breakout" and db[0]["direction"] == "bullish"
+    assert db[0]["bars_ago"] == len(rows) - 1 - db[0]["event_time"] // 3600 and db[0]["target"] > 100 > db[0]["stop"]
+    assert not [x for x in m.recent_patterns(rows, 0.02, recent=0) if x["name"] == "double_bottom"]      # too old for the window
+    waiting = [x for x in m.recent_patterns(_double_bottom_candles((94, 96)), 0.02) if x["name"] == "double_bottom"]
+    assert waiting and waiting[0]["status"] == "confirmed"                                                # no close above the neckline yet
+    assert not [x for x in m.recent_patterns(_double_bottom_candles((94, 85)), 0.02) if x["name"] == "double_bottom"]   # closed below both lows: invalidated
+
+    class MD:
+        tickers = [{"market": "KRW-A", "name": "가", "value_24h": 5.0}, {"market": "KRW-B", "name": "나", "value_24h": 9.0},
+                   {"market": "KRW-C", "name": "다", "value_24h": 1.0}]
+        asked = []
+
+        def candles(self, market, unit, count):
+            self.asked.append((market, unit, count))
+            if market == "KRW-B":
+                raise OSError("down")
+            return rows + [{**rows[-1], "time": 3600 * len(rows)}]      # the forming candle, which the scan drops
+
+    out = m.scan(MD(), "60", 2, 0.02)
+    assert [a[0] for a in MD.asked] == ["KRW-B", "KRW-A"] and MD.asked[0][1:] == ("60", m.SCAN_BARS)      # top 2 by traded value only
+    assert out["failed"] == ["KRW-B"] and out["scanned"] == 1
+    assert {r["market"] for r in out["rows"]} == {"KRW-A"} and out["rows"][0]["last_close"] == 103
+
+
+def test_pattern_watch_query_is_validated():
+    from aiohttp import web
+
+    from argus.live import market_api as m
+
+    assert m.parse_scan_query({}) == ("60", 20, 0.02)
+    assert m.parse_scan_query({"unit": "D", "top": "30", "threshold": "0.03"}) == ("D", 30, 0.03)
+    for bad in ({"unit": "1"}, {"top": "31"}, {"top": "x"}, {"threshold": "0.2"}):
+        with pytest.raises(web.HTTPBadRequest):
+            m.parse_scan_query(bad)
