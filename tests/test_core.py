@@ -1052,3 +1052,56 @@ def test_exp023_verdict_and_summary():
     assert exp023.verdict({"events": 50, "mean": 0.01}, {**s, "mean": -0.001}, 0.01, cfg) == "기각"
     assert exp023.verdict({"events": 50, "mean": 0.01}, {**s, "events": 99}, 0.01, cfg) == "데이터 부족"
     assert exp023.summarise([], cfg) == {"events": 0}
+
+
+# ---- EXP-024 ----
+
+def test_bybit_book_trades_and_tick():
+    from argus.data import bybit
+
+    msgs = [{"type": "snapshot", "ts": 1000, "data": {"b": [["9.98", "5"], ["9.99", "2"]], "a": [["10.01", "3"], ["10.00", "4"]]}},
+            {"type": "delta", "ts": 1100, "data": {"b": [["9.99", "0"], ["9.97", "1"]], "a": [["10.00", "6"]]}},
+            {"type": "snapshot", "ts": 1200, "data": {"b": [["9.90", "1"]], "a": [["10.10", "1"]]}}]
+    ev = list(bybit.book_events(msgs, depth=2))
+    assert ev[0] == (1000, 0, [(9.99, 2.0), (9.98, 5.0)], [(10.0, 4.0), (10.01, 3.0)])
+    assert ev[1] == (1100, 0, [(9.98, 5.0), (9.97, 1.0)], [(10.0, 6.0), (10.01, 3.0)])
+    assert ev[2] == (1200, 0, [(9.9, 1.0)], [(10.1, 1.0)])                    # a snapshot replaces the book
+    assert bybit.min_gap(msgs) == pytest.approx(0.01)
+    text = "timestamp,symbol,side,size,price,tickDirection\n1748736077.3014,X,Sell,168,0.04575,MinusTick\n1748736069.1294,X,Buy,845,0.04578,PlusTick\n"
+    assert bybit.parse_trades(text) == [(1748736069129, 1, 0.04578, 845.0, True), (1748736077301, 1, 0.04575, 168.0, False)]
+    with pytest.raises(ValueError):
+        bybit.fetch_day(".", "TRXUSDT", "2026-01-01")
+    with pytest.raises(ValueError):
+        bybit.daily("TRXUSDT", "2025-12-01", "2026-01-05")
+
+
+def test_exp024_pick_fees_strict_fill_and_verdict():
+    from argus.experiments import exp008, exp024
+
+    cfg = exp024.CONFIG
+    assert exp024.days("dev")[0] == "2024-01-01" and exp024.days("val")[-1] == "2025-12-01" and len(exp024.days("val")) == 12
+    census = {"WIDE": {"tick": 0.0001, "days": {"2024-12-31": [0.1, 5e6]}}, "THIN": {"tick": 0.0001, "days": {"2024-12-31": [0.1, 5e5]}},
+              "FINE": {"tick": 0.0001, "days": {"2024-12-31": [1.0, 9e7]}}, "WIDE2": {"tick": 0.001, "days": {"2024-12-31": [1.0, 9e6]}},
+              "NEW": {"tick": 0.001, "days": {"2025-01-01": [1.0, 9e9]}}}
+    assert exp024.pick(census, "2025-01-01") == ["WIDE2", "WIDE"]                  # turnover and tick floors, yesterday's bar only
+    assert exp024.net({"entry_px": 100.0, "exit_px": 100.1, "how": "limit"}) == pytest.approx(0.001 - 0.0004)
+    assert exp024.net({"entry_px": 100.0, "exit_px": 100.0, "how": "timeout"}) == pytest.approx(-0.00075)
+    book = lambda ts, bid, ask: (ts, 0, [(bid, 10.0)], [(ask, 10.0)])
+    ev = [book(0, 100.0, 100.1), (1000, 1, 100.0, 11.0, False),                     # sells at my bid use the queue up
+          book(2000, 100.0, 100.1), (3000, 1, 100.1, 11.0, True), book(4000, 100.0, 100.1)]
+    assert len(exp008.replay(ev)["trips"]) == 1 and exp008.replay(ev, strict=True)["trips"] == []
+    through = [book(0, 100.0, 100.1), (1000, 1, 99.9, 1.0, False), book(2000, 100.0, 100.1), (3000, 1, 100.2, 1.0, True), book(4000, 100.0, 100.1)]
+    assert len(exp008.replay(through, strict=True)["trips"]) == 1                  # a trade through the price fills in both
+    day = exp024.replay_day(ev)
+    assert day["nets"] == [pytest.approx(0.001 - 0.0004)] and day["limit"] == [True] and day["attempts"] >= 1
+    small = {**cfg, "bootstrap_n": 300}
+    cells = [{"normal": {"attempts": 40, "entry_fills": 25, "nets": [0.0004] * 15 + [-0.0001] * 5, "limit": [True] * 15 + [False] * 5},
+              "strict": {"attempts": 40, "entry_fills": 10, "nets": [0.0002] * 8, "limit": [True] * 8}} for _ in range(16)]
+    s = exp024.summarise(cells, small)
+    assert s["n"] == 320 and s["symbol_days"] == 16 and s["mean"] == pytest.approx(0.000275) and s["entry_fill_rate"] == 0.625 and s["limit_share"] == 0.75
+    assert s["net_timeout"] == pytest.approx(-0.0001) and s["strict_n"] == 128 and s["p"] < 0.05
+    assert exp024.verdict({"mean": 0.0001}, s, small) == "모의투자 후보" and exp024.verdict({"mean": -0.0001}, s, small) == "근거 부족"
+    assert exp024.verdict({"mean": 0.0001}, {**s, "strict_mean": -0.0001}, small) == "근거 부족"
+    assert exp024.verdict({"mean": 0.0001}, {**s, "mean": -0.0001}, small) == "기각"
+    assert exp024.verdict({"mean": 0.0001}, {**s, "symbol_days": 14}, small) == "데이터 부족" and exp024.verdict({"mean": 0.0001}, {**s, "n": 299}, small) == "데이터 부족"
+    assert exp024.boot([[], []], small)["n"] == 0

@@ -56,10 +56,11 @@ def _size_at(levels: list[tuple], price: float) -> float | None:
     return None
 
 
-def replay(events: list[tuple], cfg: dict = CONFIG, accept=None) -> dict:
+def replay(events: list[tuple], cfg: dict = CONFIG, accept=None, strict: bool = False) -> dict:
     """Run the fixed passive round-trip rule over one market's events.
 
     `accept(ts)` may veto an attempt (EXP-012); without it every attempt is placed, as registered for EXP-008.
+    `strict` (EXP-024) ignores trades at the order's own price: only a trade through it or a quote reaching it fills.
     """
     grid, wait_in, wait_out, gap = cfg["grid_s"] * 1000, cfg["entry_wait_s"] * 1000, cfg["exit_wait_s"] * 1000, cfg["gap_s"] * 1000
     trips: list[dict] = []
@@ -111,14 +112,14 @@ def replay(events: list[tuple], cfg: dict = CONFIG, accept=None) -> dict:
             if state == "entry" and not taker_buys:
                 if tpx < px:
                     state = "fill_entry"
-                elif tpx == px:
+                elif tpx == px and not strict:
                     queue -= vol
                     if queue < 0:
                         state = "fill_entry"
             elif state == "exit" and taker_buys:
                 if tpx > px:
                     state = "fill_exit"
-                elif tpx == px:
+                elif tpx == px and not strict:
                     queue -= vol
                     if queue < 0:
                         state = "fill_exit"
