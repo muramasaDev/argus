@@ -25,7 +25,7 @@ from argus.data.stream import BookDedup, HourlyWriter
 from argus.live import depth_api
 from argus.live.paper import PaperBroker
 from argus.live.limit import LimitBook
-from argus.live.strategy import ObiScalp, PassiveRoundTrip, Risk
+from argus.live.strategy import ObiScalp, PassiveRoundTrip, Risk, TrendHold
 
 UPBIT_WS = "wss://api.upbit.com/websocket/v1"
 STATIC = Path(__file__).parent / "static"
@@ -184,7 +184,7 @@ class Engine:
         if not ok:
             self._reject(m.code, block)
             return
-        fill = b.buy(m.code, equity * self.risk.limits.position_frac, m.asks, t, why)
+        fill = b.buy(m.code, equity * getattr(self.strategy, "position_frac", self.risk.limits.position_frac), m.asks, t, why)
         if fill is None:
             self._reject(m.code, "주문 금액이 최소 주문 5,000원 미만이거나 현금 부족")
             return
@@ -320,6 +320,20 @@ class Engine:
             m.candles = [c for c in hist if c["time"] not in live] + m.candles
             m.candles.sort(key=lambda c: c["time"])
 
+    async def keep_trend(self, every_s: float = 600.0) -> None:
+        """Daily closes for the trend rule, from 4-hour bars. A failed request leaves the last signal as it is; it goes stale by date."""
+        while True:
+            for code in self.strategy.p.markets:
+                if code not in self.markets:
+                    continue
+                try:
+                    raw = await asyncio.to_thread(upbit.fetch_minute_candles, code, 240, datetime.now(UTC), 200)
+                    self.strategy.update(code, [(int(r["ts"].timestamp()), r["close"]) for r in upbit.normalize(raw)], now_ms())
+                except Exception as e:
+                    self.log("WARN", code, f"일봉 추세 자료를 받지 못함 ({type(e).__name__})")
+                await asyncio.sleep(0.3)
+            await asyncio.sleep(every_s)
+
     # ---- browser side ----
 
     def status(self) -> dict:
@@ -333,6 +347,7 @@ class Engine:
             "uptime_s": (t - self.started) // 1000, "auto": self.auto, "now": t,
             "recording": self._writer is not None, "live": bool(getattr(self.broker, "is_live", False)),
             "clock_offset_ms": round(clock.offset_ms) if clock.measured_at else None,
+            **({"trend": self.strategy.signals(t)} if hasattr(self.strategy, "signals") else {}),
         }
 
     def _roll_day(self, day, equity: float) -> None:
@@ -467,6 +482,8 @@ async def _start(app: web.Application) -> None:
     e: Engine = app["engine"]
     app["tasks"] = [asyncio.create_task(e.feed()), asyncio.create_task(e.broadcast()), asyncio.create_task(e.seed_candles()),
                         asyncio.create_task(clock.keep_measuring())]
+    if hasattr(e.strategy, "update"):
+        app["tasks"].append(asyncio.create_task(e.keep_trend()))
     if app.get("account"):
         app["tasks"].append(asyncio.create_task(app["account"].keep_refreshing()))
     if app.get("market_data"):
@@ -567,8 +584,9 @@ def serve(markets: list[str], data: Path, seed: float, fee: float, port: int, re
         broker = PaperBroker.restore(ledger) if ledger.exists() else PaperBroker(seed, fee, ledger)
     # Resting orders exist on paper only. A real-order session keeps the market-order rule it was approved for.
     passive = rule == "limit" and not getattr(broker, "is_live", False)
+    paper = not getattr(broker, "is_live", False)
     engine = Engine(markets, broker, Path(data) / "raw" / "upbit" / "stream" if record else None,
-                    strategy=PassiveRoundTrip() if passive else ObiScalp())
+                    strategy=TrendHold() if rule == "trend" and paper else PassiveRoundTrip() if passive else ObiScalp())
     engine.auto = auto
     engine.restore_risk(now_ms())
     if broker.fills:

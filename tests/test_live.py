@@ -1,4 +1,5 @@
 """Paper broker, strategy gates and engine message handling. No network."""
+from datetime import UTC, datetime
 import pytest
 
 from argus.live.engine import Engine
@@ -433,3 +434,61 @@ def test_engine_limit_orders_time_out_and_obey_the_switches():
     e.risk.kill = True
     e.on_message(book_msg("KRW-X", 1005.0, 1000.0, 20.0, 50.0, nxt + 10_000), nxt + 10_000)
     assert e.limits.open() == [] and not e.broker.pos
+
+
+# ---- S-004 daily trend hold ----
+
+def _bars(days: int, closes, start="2027-03-01"):
+    """Six 4-hour bars a UTC day; the day's last bar carries the given close."""
+    t0 = int(datetime.fromisoformat(start).replace(tzinfo=UTC).timestamp())
+    return [(t0 + d * 86_400 + k * 14_400, closes[d] if k == 5 else closes[d] - 1) for d in range(days) for k in range(6)]
+
+
+def test_trend_signal_uses_finished_consecutive_days_only():
+    from argus.live.strategy import TrendHold, daily_closes, trend_signal
+
+    closes = [100.0] * 19 + [110.0, 999.0]                       # day 20 closes above the mean; day 21 is still running
+    days = daily_closes(_bars(21, closes), "2027-03-21")
+    assert len(days) == 20 and days[-1] == ("2027-03-20", 110.0)
+    sig = trend_signal(days, 20)
+    assert sig == {"day": "2027-03-20", "close": 110.0, "ma": pytest.approx(100.5), "on": True}
+    assert trend_signal(days[1:], 20) is None                    # 19 days: unknown, not off
+    assert trend_signal(days[:10] + days[11:] + [("2027-03-21", 1.0)], 20) is None      # a missing day inside the window
+    assert trend_signal([(d, 100.0) for d, _ in days], 20)["on"] is False               # equal to the mean is not above it
+    s = TrendHold()
+    now = int(datetime(2027, 3, 21, 0, 5, tzinfo=UTC).timestamp() * 1000)
+    s.update("KRW-BTC", _bars(21, closes), now)
+    book = ([(1001.0, 5.0)], [(1000.0, 5.0)])
+    assert s.entry("KRW-BTC", *book, now, 0.0005)[0] and "2027-03-20 종가 110 > 20일 평균 100" in s.entry("KRW-BTC", *book, now, 0.0005)[1]
+    assert not s.entry("KRW-ETH", *book, now, 0.0005)[0]         # no signal yet
+    assert not s.entry("KRW-XRP", *book, now, 0.0005)[0] and s.exit("KRW-XRP", *book, now, {}) == (True, "이 전략의 대상 종목이 아님")
+    late = now + 86_400_000                                      # a day later with no new bars: the signal is old
+    assert not s.entry("KRW-BTC", *book, late, 0.0005)[0] and s.exit("KRW-BTC", *book, late, {}) == (False, "")
+    assert s.signals(late)["KRW-BTC"]["fresh"] is False and s.signals(now)["KRW-BTC"]["fresh"] is True
+    s.update("KRW-BTC", _bars(21, [100.0] * 19 + [90.0, 1.0]), now)
+    out, why = s.exit("KRW-BTC", *book, now, {})
+    assert out and "≤ 20일 평균" in why and not s.entry("KRW-BTC", *book, now, 0.0005)[0]
+
+
+def test_engine_trend_rule_buys_half_and_sells_when_the_close_falls_under_the_mean():
+    from argus.live.strategy import TrendHold
+
+    e = Engine(["KRW-BTC"], PaperBroker(1_000_000, 0.0005), None, strategy=TrendHold())
+    e.listing_age = None
+    t = int(datetime(2027, 3, 21, 0, 5, tzinfo=UTC).timestamp() * 1000)
+    e.on_message(book_msg("KRW-BTC", 1000.5, 1000.0, 5000.0, 5000.0, t), t)
+    assert not e.broker.pos                                       # no daily bars yet: nothing happens
+    e.strategy.update("KRW-BTC", _bars(21, [100.0] * 19 + [110.0, 1.0]), t)
+    e.on_message(book_msg("KRW-BTC", 1000.5, 1000.0, 5000.0, 5000.0, t + 100), t + 100)
+    pos = e.broker.pos["KRW-BTC"]
+    assert pos["cost"] == pytest.approx(500_000, rel=1e-3) and e.logs[-1]["kind"] == "ENTRY" and "20일 평균" in e.logs[-1]["text"]
+    e.on_message(book_msg("KRW-BTC", 1000.5, 1000.0, 5000.0, 5000.0, t + 200), t + 200)
+    assert e.broker.pos["KRW-BTC"]["qty"] == pos["qty"]            # held, not bought again
+    assert e.status()["trend"]["KRW-BTC"]["on"] is True and e.init_payload()["strategy"]["trend"] is True
+    e.strategy.update("KRW-BTC", _bars(21, [100.0] * 19 + [90.0, 1.0]), t)
+    e.on_message(book_msg("KRW-BTC", 1000.5, 1000.0, 5000.0, 5000.0, t + 300), t + 300)
+    assert not e.broker.pos and "≤ 20일 평균" in e.broker.closed[-1]["exit_reason"]
+    e.command({"cmd": "auto", "on": False})
+    e.strategy.update("KRW-BTC", _bars(21, [100.0] * 19 + [110.0, 1.0]), t)
+    e.on_message(book_msg("KRW-BTC", 1000.5, 1000.0, 5000.0, 5000.0, t + 400), t + 400)
+    assert not e.broker.pos                                       # auto entry off: the signal alone buys nothing

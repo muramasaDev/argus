@@ -606,8 +606,9 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--fee", type=float, default=0.0005, help="fee per side for a new ledger (assumption)")
     s.add_argument("--port", type=int, default=8787)
     s.add_argument("--no-auto", action="store_true", help="start with automatic entries off (key A turns them on)")
-    s.add_argument("--rule", choices=["limit", "obi"], default="limit",
-                   help="paper rule: limit = resting limit round trips (S-006, untested), obi = market-order rule S-003 (rejected)")
+    s.add_argument("--rule", choices=["trend", "limit", "obi"], default="trend",
+                   help="paper rule: trend = hold BTC and ETH above the 20-day mean (S-004), limit = resting limit round trips (S-006), "
+                        "obi = market-order rule S-003 (rejected)")
     s.add_argument("--no-record", action="store_true", help="do not record trades and order book to disk")
     s.add_argument("--reset", action="store_true", help="archive the paper ledger and start from the seed")
     s.add_argument("--account", action="store_true", help="show the real account balance, read-only (needs keys in the environment); orders stay simulated")

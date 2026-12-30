@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from collections import deque
 from dataclasses import asdict, dataclass
+from datetime import UTC, datetime
 
 
 @dataclass
@@ -207,3 +208,99 @@ class Risk:
             "min_listed_days": L.min_listed_days,
             "stale_ms": L.stale_ms,
         }
+
+
+# ---- S-004: daily trend hold ----
+
+@dataclass
+class TrendParams:
+    ma_days: int = 20                              # the length EXP-005 registered
+    markets: tuple = ("KRW-BTC", "KRW-ETH")        # the two markets EXP-005 tested
+    position_frac: float = 0.5                     # half of equity a market: both on means fully invested
+    max_spread: float = 0.0015
+
+
+def daily_closes(bars: list[tuple[int, float]], today: str) -> list[tuple[str, float]]:
+    """(UTC day, close) of finished days from (bar open time in seconds, close) of intraday bars. The day in progress is left out.
+
+    A day's close is the close of its last bar. Nothing is filled in: a day with no bar is simply absent.
+    """
+    out: dict[str, tuple[int, float]] = {}
+    for ts, close in bars:
+        day = datetime.fromtimestamp(ts, UTC).strftime("%Y-%m-%d")
+        if day < today and (day not in out or ts > out[day][0]):
+            out[day] = (ts, close)
+    return [(d, out[d][1]) for d in sorted(out)]
+
+
+def trend_signal(closes: list[tuple[str, float]], n: int) -> dict | None:
+    """Hold while the last finished day's close is above the mean of the last n finished closes, that day included (EXP-005, rule T1).
+
+    None when fewer than n days exist or the n days are not consecutive: the signal is then unknown, not off.
+    """
+    if len(closes) < n:
+        return None
+    last = closes[-n:]
+    first, end = datetime.strptime(last[0][0], "%Y-%m-%d"), datetime.strptime(last[-1][0], "%Y-%m-%d")
+    if (end - first).days != n - 1:
+        return None
+    ma = sum(c for _, c in last) / n
+    return {"day": last[-1][0], "close": last[-1][1], "ma": ma, "on": last[-1][1] > ma}
+
+
+class TrendHold:
+    """Hold BTC and ETH only while the daily close is above its 20-day mean. EXP-005 rule T1, run forward on paper."""
+    sid = "S-004"
+    name = "일봉 추세 보유 v0"
+    status = "근거 부족"   # EXP-005: lower drawdown than holding, but not statistically separable from it
+    trend = True
+
+    def __init__(self, params: TrendParams | None = None):
+        self.p = params or TrendParams()
+        self.position_frac = self.p.position_frac
+        self.signal: dict[str, dict] = {}
+
+    def describe(self) -> dict:
+        return {"name": self.name, "status": self.status, "params": {**asdict(self.p), "markets": list(self.p.markets)}, "trend": True}
+
+    def update(self, market: str, bars: list[tuple[int, float]], now_ms: int) -> None:
+        today = datetime.fromtimestamp(now_ms / 1000, UTC).strftime("%Y-%m-%d")
+        sig = trend_signal(daily_closes(bars, today), self.p.ma_days)
+        if sig:
+            self.signal[market] = sig
+
+    def fresh(self, market: str, now_ms: int) -> dict | None:
+        """The signal, only when it is from yesterday's close (UTC). An older one is not acted on."""
+        sig = self.signal.get(market)
+        yesterday = datetime.fromtimestamp(now_ms / 1000 - 86_400, UTC).strftime("%Y-%m-%d")
+        return sig if sig and sig["day"] == yesterday else None
+
+    def signals(self, now_ms: int) -> dict:
+        return {m: {**s, "fresh": self.fresh(m, now_ms) is not None} for m, s in self.signal.items()}
+
+    def on_trade(self, market: str, ts_ms: int, is_buy: bool, krw: float) -> None:
+        pass
+
+    def note_exit(self, market: str, ts_ms: int) -> None:
+        pass
+
+    def features(self, market: str, asks: list, bids: list, now_ms: int) -> dict:
+        ask, bid = asks[0][0], bids[0][0]
+        return {"imb": 0.0, "flow": 0.0, "flow_krw": 0.0, "spread": (ask - bid) / ((ask + bid) / 2)}
+
+    def entry(self, market: str, asks: list, bids: list, now_ms: int, fee: float) -> tuple[bool, str, dict]:
+        f = self.features(market, asks, bids, now_ms)
+        if market not in self.p.markets:
+            return False, "", f
+        sig = self.fresh(market, now_ms)
+        if not sig or not sig["on"]:
+            return False, "", f      # cash is a normal state of this rule: not worth a log line
+        return True, f"{sig['day']} 종가 {sig['close']:,.0f} > {self.p.ma_days}일 평균 {sig['ma']:,.0f}", f
+
+    def exit(self, market: str, asks: list, bids: list, now_ms: int, pos: dict) -> tuple[bool, str]:
+        if market not in self.p.markets:
+            return True, "이 전략의 대상 종목이 아님"
+        sig = self.fresh(market, now_ms)
+        if sig and not sig["on"]:
+            return True, f"{sig['day']} 종가 {sig['close']:,.0f} ≤ {self.p.ma_days}일 평균 {sig['ma']:,.0f}"
+        return False, ""         # an unknown or old signal changes nothing

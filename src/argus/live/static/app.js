@@ -141,7 +141,14 @@
     const imb = sa + sb > 0 ? (sb - sa) / (sb + sa) : 0;
     $("mid-imb").textContent = (sb / (sa + sb) * 100).toFixed(0) + "%";
     $("imb-bar").style.width = (sb / (sa + sb) * 100).toFixed(1) + "%";
-    if (S.strategy && S.strategy.passive) {
+    if (S.strategy && S.strategy.trend) {
+      // The daily rule compares yesterday's close with its 20-day mean; the book only decides what the entry costs.
+      const g = S.status && S.status.trend && S.status.trend[S.sel];
+      if (!S.strategy.params.markets.includes(S.sel)) $("f-imb").textContent = "대상 종목 아님";
+      else if (!g) $("f-imb").textContent = "일봉 대기 중";
+      else setNum($("f-imb"), `${krw(g.close)} / ${krw(g.ma)} (${g.close >= g.ma ? "+" : ""}${((g.close / g.ma - 1) * 100).toFixed(2)}%)`, g.on ? 1 : undefined);
+      $("f-cost").textContent = ((2 * S.fee + (ask - bid) / ((ask + bid) / 2)) * 100).toFixed(3) + "%";
+    } else if (S.strategy && S.strategy.passive) {
       // A resting order earns the spread instead of paying it: what matters is whether the spread clears the fees.
       const edge = (ask - bid) / bid, need = 2 * S.fee + S.strategy.params.margin;
       setNum($("f-imb"), (edge * 100).toFixed(3) + "% / 기준 " + (need * 100).toFixed(2) + "% 초과", edge > need ? 1 : undefined);
@@ -164,6 +171,15 @@
 
   function drawFlow() {
     if (!S.strategy) return;
+    if (S.strategy.trend) {
+      const g = S.status && S.status.trend && S.status.trend[S.sel];
+      const el = $("f-flow");
+      if (!S.strategy.params.markets.includes(S.sel) || !g) { el.textContent = "–"; el.className = "num"; }
+      else if (!g.fresh) { el.textContent = `기준일 ${g.day} · 갱신 대기`; el.className = "num"; }
+      else setNum(el, g.on ? "보유" : "현금", g.on ? 1 : undefined);
+      $("f-tp").textContent = g ? `${g.day} 종가 (UTC)` : "–";
+      return;
+    }
     if (S.strategy.passive) {
       const o = ((S.account && S.account.orders) || []).find((x) => x.market === S.sel);
       $("f-flow").textContent = o ? `${o.side === "buy" ? "매수" : "매도"} ${krw(o.price)} · 앞 물량 ${qty(o.queue)}` : "없음";
@@ -472,7 +488,13 @@
     const p = m.strategy.params;
     $("s-name").textContent = m.strategy.name;
     $("s-status").textContent = m.strategy.status;
-    if (m.strategy.passive) {
+    if (m.strategy.trend) {
+      $("l-imb").textContent = `전일 종가 / ${p.ma_days}일 평균`;
+      $("l-flow").textContent = "추세 신호";
+      $("l-cost").textContent = "왕복 비용";
+      $("l-tp").textContent = "기준일";
+      $("imb-th").hidden = true;
+    } else if (m.strategy.passive) {
       $("l-imb").textContent = "스프레드 (매수 호가 대비)";
       $("l-flow").textContent = "대기 주문";
       $("l-cost").textContent = "왕복 수수료";
@@ -484,7 +506,7 @@
     }
     $("acct-fee").textContent = `수수료 편도 ${(m.fee * 100).toFixed(2)}%`;
     $("ft-fee").textContent = `편도 ${(m.fee * 100).toFixed(2)}%`;
-    if (!m.strategy.passive) $("imb-th").style.left = ((1 + p.imb_enter) / 2 * 100) + "%";
+    if (!m.strategy.passive && !m.strategy.trend) $("imb-th").style.left = ((1 + p.imb_enter) / 2 * 100) + "%";
     addLogs(m.logs, true);
     addTrades(m.blotter, true);
     eqBase = m.account.seed;
