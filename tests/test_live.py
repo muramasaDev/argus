@@ -492,3 +492,52 @@ def test_engine_trend_rule_buys_half_and_sells_when_the_close_falls_under_the_me
     e.strategy.update("KRW-BTC", _bars(21, [100.0] * 19 + [110.0, 1.0]), t)
     e.on_message(book_msg("KRW-BTC", 1000.5, 1000.0, 5000.0, 5000.0, t + 400), t + 400)
     assert not e.broker.pos                                       # auto entry off: the signal alone buys nothing
+
+
+# ---- manual paper orders ----
+
+def test_manual_orders_buy_by_amount_sell_by_share_and_stay_out_of_the_rule():
+    from argus.live import engine as eng
+    from argus.live.strategy import TrendHold
+
+    e = Engine(["KRW-BTC", "KRW-XRP"], PaperBroker(1_000_000, 0.0005), None, strategy=TrendHold())
+    e.listing_age = None
+    assert e.manual_order("KRW-XRP", "buy", krw=100_000) == (False, "이 종목의 호가가 아직 없습니다")
+    t = eng.now_ms()
+    e.on_message(book_msg("KRW-XRP", 1001.0, 1000.0, 5000.0, 5000.0, t), t)
+    assert e.manual_order("KRW-XRP", "buy", krw=1000)[0] is False                 # under the 5,000 won minimum
+    done, text = e.manual_order("KRW-XRP", "buy", krw=100_000)
+    assert done and "매수" in text and e.broker.pos["KRW-XRP"]["reason"] == "수동 매수"
+    e.on_message(book_msg("KRW-XRP", 1001.0, 1000.0, 5000.0, 5000.0, t + 10), t + 10)
+    assert "KRW-XRP" in e.broker.pos                                             # the trend rule would sell a market it does not cover; a manual one is left alone
+    qty = e.broker.pos["KRW-XRP"]["qty"]
+    assert e.manual_order("KRW-XRP", "sell", share=0.5)[0] and e.broker.pos["KRW-XRP"]["qty"] == pytest.approx(qty / 2, rel=1e-6)
+    assert e.manual_order("KRW-XRP", "sell", share=1.5)[0] is False
+    assert e.manual_order("KRW-XRP", "sell")[0] and "KRW-XRP" not in e.broker.pos and e.broker.closed[-1]["exit_reason"] == "수동 매도"
+    assert e.manual_order("KRW-XRP", "sell") == (False, "보유 수량이 없습니다")
+    e.risk.kill = True
+    assert e.manual_order("KRW-XRP", "buy", krw=100_000) == (False, "비상 정지 중에는 매수할 수 없습니다")
+    e.risk.kill = False
+    e.command({"cmd": "order", "market": "KRW-XRP", "side": "hold"})
+    assert e.logs[-1]["kind"] == "WARN" and "수동 주문 거절" in e.logs[-1]["text"]
+
+    # a rule position sold by hand is not bought back the same UTC day
+    now = datetime.fromtimestamp(t / 1000, UTC)
+    bars = _bars(21, [100.0] * 19 + [110.0, 1.0], start=(now.date() - __import__("datetime").timedelta(days=20)).isoformat())
+    e.strategy.update("KRW-BTC", bars, t)
+    e.on_message(book_msg("KRW-BTC", 1000.5, 1000.0, 5000.0, 5000.0, t + 20), t + 20)
+    assert "KRW-BTC" in e.broker.pos and e.broker.pos["KRW-BTC"]["reason"] != "수동 매수"
+    assert e.manual_order("KRW-BTC", "sell")[0]
+    e.on_message(book_msg("KRW-BTC", 1000.5, 1000.0, 5000.0, 5000.0, t + 30), t + 30)
+    assert "KRW-BTC" not in e.broker.pos
+
+
+def test_manual_order_is_refused_on_a_real_order_session():
+    class Live(PaperBroker):
+        is_live = True
+
+    from argus.live import engine as eng
+    e = Engine(["KRW-X"], Live(1_000_000, 0.0005), None)
+    t = eng.now_ms()
+    e.on_message(book_msg("KRW-X", 1001.0, 1000.0, 5000.0, 5000.0, t), t)
+    assert e.manual_order("KRW-X", "buy", krw=100_000) == (False, "실주문 세션에서는 수동 주문을 받지 않습니다") and not e.broker.pos

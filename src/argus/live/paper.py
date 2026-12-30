@@ -74,19 +74,22 @@ class PaperBroker:
         return self._commit({"type": "fill", "side": "buy", "market": market, "qty": qty, "value": value,
                              "fee": value * self.fee, "ts": ts, "reason": reason})
 
-    def sell(self, market: str, bids: list[Level], ts: int, reason: str = "") -> dict | None:
-        """Sell the whole position down the bids. If the quoted depth is too thin, the rest stays open."""
+    def sell(self, market: str, bids: list[Level], ts: int, reason: str = "", qty: float | None = None) -> dict | None:
+        """Sell the position down the bids: all of it, or `qty` of it. If the quoted depth is too thin, the rest stays open."""
         p = self.pos.get(market)
         if not p:
             return None
-        left, value = p["qty"], 0.0
+        want = p["qty"] if qty is None else min(floor8(qty), p["qty"])
+        if want <= 0:
+            return None
+        left, value = want, 0.0
         for price, size in bids:
             take = min(size, left)
             value += take * price
             left -= take
             if left <= 1e-12:
                 break
-        sold = p["qty"] - max(left, 0.0)
+        sold = want - max(left, 0.0)
         if sold <= 0:
             return None
         return self._commit({"type": "fill", "side": "sell", "market": market, "qty": sold, "value": value,

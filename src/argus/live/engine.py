@@ -28,6 +28,7 @@ from argus.live.limit import LimitBook
 from argus.live.strategy import ObiScalp, PassiveRoundTrip, Risk, TrendHold
 
 UPBIT_WS = "wss://api.upbit.com/websocket/v1"
+MANUAL = "수동"      # how a hand-typed paper order is marked in the ledger
 STATIC = Path(__file__).parent / "static"
 UTC = timezone.utc
 
@@ -78,6 +79,7 @@ class Engine:
         self.markets = {m: Market(m) for m in markets}
         self.broker = broker
         self.strategy = strategy or ObiScalp()
+        self.hands_off: dict[str, object] = {}   # market -> UTC day of a manual sale
         self.limits = LimitBook()    # resting paper orders; only a passive strategy places any
         self.risk = Risk()
         if hasattr(self.strategy, "position_frac"):      # a rule that sets its own allocation: one place holds the number shown and used
@@ -161,18 +163,20 @@ class Engine:
         """One decision per order book update. Exits first, and they are never blocked by the risk gate."""
         if not m.asks or not m.bids:
             return
+        b = self.broker
+        pos = b.pos.get(m.code)
+        if pos and pos["reason"].startswith(MANUAL):
+            return                      # a position opened by hand is left to the hand that opened it
         if getattr(self.strategy, "passive", False):
             self.step_passive(m, t)
             return
-        b = self.broker
-        pos = b.pos.get(m.code)
         if pos:
             out, why = self.strategy.exit(m.code, m.asks, m.bids, t, pos)
             if out:
                 self._sell(m, t, why)
             return
-        if not self.auto:
-            return
+        if not self.auto or self.hands_off.get(m.code) == datetime.fromtimestamp(t / 1000, UTC).date():
+            return                      # sold by hand today: the rule does not buy it straight back
         go, why, feats = self.strategy.entry(m.code, m.asks, m.bids, t, b.fee)
         if not go:
             if why:
@@ -277,6 +281,49 @@ class Engine:
         tr = fill["trade"]
         self.log("EXIT", m.code, why, px=fill["avg_px"], qty=fill["qty"], value=fill["value"], fee=fill["fee"],
                  pnl=tr["pnl"], ret=tr["ret"], trade=tr)
+
+    def manual_order(self, code: str, side: str, krw: float | None = None, share: float | None = None) -> tuple[bool, str]:
+        """A market order typed by the user, on paper only. Buy spends `krw`; sell closes `share` of the position (1 = all).
+
+        Returns (done, message). The risk gate's kill switch blocks a buy; nothing blocks a sale.
+        """
+        if getattr(self.broker, "is_live", False):
+            return False, "실주문 세션에서는 수동 주문을 받지 않습니다"
+        m = self.markets.get(code)
+        if m is None or not m.asks or not m.bids:
+            return False, "이 종목의 호가가 아직 없습니다"
+        t = now_ms()
+        if t - m.book_recv > self.risk.limits.stale_ms:
+            return False, "호가가 오래되어 주문하지 않았습니다"
+        if side == "buy":
+            if self.risk.kill:
+                return False, "비상 정지 중에는 매수할 수 없습니다"
+            if not krw or krw <= 0:
+                return False, "주문 금액을 입력하세요"
+            fill = self.broker.buy(code, float(krw), m.asks, t, MANUAL + " 매수")
+            if fill is None:
+                return False, "주문 금액이 최소 주문 5,000원 미만이거나 현금이 부족합니다"
+            self.log("ENTRY", code, MANUAL + " 매수", px=fill["avg_px"], qty=fill["qty"], value=fill["value"], fee=fill["fee"])
+            return True, f"{code} 매수 {fill['qty']:.8g} @ {fill['avg_px']:,.0f}"
+        if side == "sell":
+            pos = self.broker.pos.get(code)
+            if not pos:
+                return False, "보유 수량이 없습니다"
+            share = 1.0 if share is None else float(share)
+            if not 0 < share <= 1:
+                return False, "매도 비율은 0보다 크고 100% 이하여야 합니다"
+            for o in self.limits.open(code):
+                self.limits.cancel(o.oid)
+            fill = self.broker.sell(code, m.bids, t, MANUAL + " 매도", None if share == 1.0 else pos["qty"] * share)
+            if fill is None:
+                return False, "매도할 수 있는 호가 잔량이 없습니다"
+            self.hands_off[code] = datetime.fromtimestamp(t / 1000, UTC).date()
+            self.strategy.note_exit(code, t)
+            tr = fill["trade"]
+            self.log("EXIT", code, MANUAL + " 매도", px=fill["avg_px"], qty=fill["qty"], value=fill["value"], fee=fill["fee"],
+                     pnl=tr["pnl"], ret=tr["ret"], trade=tr)
+            return True, f"{code} 매도 {fill['qty']:.8g} @ {fill['avg_px']:,.0f}"
+        return False, "매수 또는 매도만 받습니다"
 
     def flatten(self) -> None:
         for code in list(self.broker.pos):
@@ -449,6 +496,10 @@ class Engine:
             self.log("INFO", "", "자동 진입 켜짐" if self.auto else "자동 진입 꺼짐: 보유 포지션의 청산 규칙은 유지")
         elif cmd == "flatten":
             self.flatten()
+        elif cmd == "order":
+            done, text = self.manual_order(str(msg.get("market", "")), str(msg.get("side", "")), msg.get("krw"), msg.get("share"))
+            if not done:
+                self.log("WARN", str(msg.get("market", "")), "수동 주문 거절: " + text)
 
 
 async def ws_handler(request: web.Request) -> web.WebSocketResponse:
