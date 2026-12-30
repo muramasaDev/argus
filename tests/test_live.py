@@ -375,3 +375,61 @@ def test_broker_books_limit_fills_at_the_order_price_and_survives_a_restart(tmp_
     assert out["trade"]["ret"] == pytest.approx(202 * 0.9995 / (200 * 1.0005) - 1)
     again = PaperBroker.restore(ledger)
     assert again.cash == pytest.approx(b.cash) and len(again.closed) == 1 and again.pos == {}
+
+
+def passive_engine():
+    from argus.live.strategy import PassiveRoundTrip
+
+    return Engine(["KRW-X"], PaperBroker(10_000_000.0, 0.0005), None, strategy=PassiveRoundTrip())
+
+
+def test_engine_runs_a_limit_round_trip_on_paper():
+    e, t = passive_engine(), 1_000_000
+    e.on_message(book_msg("KRW-X", 1005.0, 1000.0, 20.0, 50.0, t), t)
+    (buy,) = e.limits.open()
+    assert (buy.side, buy.price, buy.qty, buy.queue) == ("buy", 1000.0, 1000.0, 50.0) and e.logs[-1]["kind"] == "ORDER"
+    assert e.account()["orders"][0]["price"] == 1000.0 and not e.broker.pos
+    e.on_message(trade_msg("KRW-X", 1000.0, 50.0, "ASK", t + 100, 1), t + 100)       # eats the queue, nothing for us yet
+    assert not e.broker.pos
+    e.on_message(trade_msg("KRW-X", 1000.0, 400.0, "ASK", t + 200, 2), t + 200)      # part fill
+    assert e.broker.pos["KRW-X"]["qty"] == 400.0 and e.logs[-1]["kind"] == "ENTRY" and len(e.risk._entries) == 1
+    e.on_message(trade_msg("KRW-X", 999.0, 1.0, "ASK", t + 300, 3), t + 300)         # prints through: the rest fills
+    assert e.broker.pos["KRW-X"]["qty"] == 1000.0 and e.limits.open() == [] and len(e.risk._entries) == 1
+    e.on_message(book_msg("KRW-X", 1005.0, 1000.0, 20.0, 50.0, t + 400), t + 400)
+    (sell,) = e.limits.open()
+    assert (sell.side, sell.price, sell.qty, sell.queue) == ("sell", 1005.0, 1000.0, 20.0)
+    assert sell.expires_ts == t + 200 + 300_000                                      # five minutes from the first fill
+    e.on_message(trade_msg("KRW-X", 1005.0, 2000.0, "BID", t + 500, 4), t + 500)
+    assert not e.broker.pos and e.limits.open() == [] and e.logs[-1]["kind"] == "EXIT"
+    assert e.broker.closed[0]["ret"] == pytest.approx(1005 * 0.9995 / (1000 * 1.0005) - 1)
+    e.on_message(book_msg("KRW-X", 1005.0, 1000.0, 20.0, 50.0, t + 600), t + 600)    # before the next grid time: no new order
+    assert e.limits.open() == []
+    e.on_message(book_msg("KRW-X", 1005.0, 1000.0, 20.0, 50.0, t + 10_000), t + 10_000)
+    assert len(e.limits.open()) == 1
+
+
+def test_engine_limit_orders_time_out_and_obey_the_switches():
+    e, t = passive_engine(), 1_000_000
+    e.on_message(book_msg("KRW-X", 1001.0, 1000.0, 20.0, 50.0, t), t)                # spread 0.1%: not above the fee plus margin
+    assert e.limits.open() == []
+    e.on_message(book_msg("KRW-X", 1005.0, 1000.0, 20.0, 50.0, t), t)
+    e.on_message(trade_msg("KRW-X", 1000.0, 150.0, "ASK", t + 100, 1), t + 100)      # 100 of ours fills
+    assert e.broker.pos["KRW-X"]["qty"] == 100.0
+    e.on_message(book_msg("KRW-X", 1005.0, 1000.0, 20.0, 50.0, t + 60_000), t + 60_000)
+    assert any(l["kind"] == "CANCEL" and "체결 10%" in l["text"] for l in e.logs)     # the unfilled part of the buy is pulled
+    (sell,) = e.limits.open()
+    assert sell.side == "sell" and sell.qty == 100.0
+    late = t + 100 + 300_000
+    e.on_message(book_msg("KRW-X", 1004.0, 999.0, 20.0, 500.0, late), late)          # never filled: sold at the bid
+    assert not e.broker.pos and e.limits.open() == [] and "시장가 청산" in e.logs[-1]["text"]
+    assert e.broker.closed[0]["exit_px"] == 999.0 and e.broker.closed[0]["ret"] < 0
+    nxt = (late // 10_000 + 1) * 10_000
+    e.on_message(book_msg("KRW-X", 1005.0, 1000.0, 20.0, 50.0, nxt), nxt)
+    assert len(e.limits.open()) == 1
+    e.command({"cmd": "auto", "on": False})
+    e.on_message(book_msg("KRW-X", 1005.0, 1000.0, 20.0, 50.0, nxt + 100), nxt + 100)
+    assert e.limits.open() == [] and e.logs[-1]["kind"] == "CANCEL"
+    e.command({"cmd": "auto", "on": True})
+    e.risk.kill = True
+    e.on_message(book_msg("KRW-X", 1005.0, 1000.0, 20.0, 50.0, nxt + 10_000), nxt + 10_000)
+    assert e.limits.open() == [] and not e.broker.pos
