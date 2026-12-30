@@ -291,8 +291,12 @@
   function addLogs(ls, reset) {
     const host = $("log");
     if (reset) host.replaceChildren();
-    for (const l of ls) host.prepend(logRow(l));
+    const con = $("console-list");          // the same lines in the console drawer, which every view can open
+    if (reset) con.replaceChildren();
+    for (const l of ls) { host.prepend(logRow(l)); con.prepend(logRow(l)); }
     while (host.children.length > 300) host.lastChild.remove();
+    while (con.children.length > 300) con.lastChild.remove();
+    $("console-n").textContent = con.children.length ? con.children.length + "건" : "기록 없음";
   }
   function blotterRow(t) {
     const r = document.createElement("tr");
@@ -498,7 +502,11 @@
   // ---------- command line ----------
   // Every control is also a typed command, so the keyboard alone runs the terminal.
   const LOWER = { trades: "blotter", "거래": "blotter", research: "research", "검증": "research", ready: "ready", "준비": "ready" };
-  const WORDS = ["auto on", "auto off", "kill", "kill off", "flat", "trades", "research", "ready", "help"];
+  const VIEW_WORDS = { trade: "trade", "주문": "trade", multi: "multi", "멀티": "multi", depth: "depth", "히트맵": "depth", analysis: "analysis", "분석": "analysis",
+    watch: "watch", "감시": "watch", market: "market", "시세": "market", derivs: "derivs", "파생": "derivs", review: "review", system: "system", "점검": "system" };
+  const WORDS = ["auto on", "auto off", "kill", "kill off", "flat", "trades", "research", "ready", "log", "help",
+    "trade", "multi", "depth", "analysis", "watch", "market", "derivs", "review", "system"];
+  const toggleConsole = (on) => { const c = $("console"); c.hidden = on === undefined ? !c.hidden : !on; return !c.hidden; };
   const say = (text, kind) => { const o = $("cmd-out"); o.textContent = text; o.className = "out " + (kind || ""); };
   const toggleHelp = (on) => { const h = $("help"); h.hidden = on === undefined ? !h.hidden : !on; };
   const findMarket = (w) => {
@@ -528,6 +536,8 @@
       cmdFlat = Date.now() + 5000;
       return say("보유분을 모두 청산합니다. 실행하려면 5초 안에 flat을 한 번 더 입력하세요.", "err");
     }
+    if (t === "log" || t === "로그") return say(toggleConsole() ? "로그를 열었습니다. log를 다시 입력하거나 L로 닫습니다." : "로그를 닫았습니다.", "done");
+    if (VIEW_WORDS[t]) { dispatchEvent(new CustomEvent("argus:go", { detail: VIEW_WORDS[t] })); return say("화면 이동: " + t, "done"); }
     if (LOWER[t]) { showLower(LOWER[t]); return say("아래 표: " + $("tab-" + LOWER[t]).textContent.trim(), "done"); }
     const m = findMarket(t);
     if (m) { select(m); return say(m, "done"); }
@@ -566,10 +576,12 @@
     if (k >= "1" && k <= "9") select(S.markets[+k - 1]);
     else if (k === "k") $("btn-kill").click();
     else if (k === "a") $("btn-auto").click();
+    else if (k === "l") toggleConsole();
     else if (k === "/" || k === ":") { e.preventDefault(); cmd.focus(); }
     else if (k === "?") toggleHelp();
     else if (k === "escape") toggleHelp(false);
   });
+  $("console-close").onclick = () => toggleConsole(false);
   addEventListener("pointerdown", (e) => { if (!$("help").hidden && !$("help").contains(e.target)) toggleHelp(false); });
 
   setInterval(() => {

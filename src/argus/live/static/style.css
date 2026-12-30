@@ -490,3 +490,14 @@ section.view { display: flex; flex-direction: column; }
 .dp-side .an-note { border-bottom: 0; border-top: 1px solid var(--line-soft); }
 .dp-walls td { height: 24px; }
 .wt-table td.wt-name.warn { color: var(--amber); }
+
+/* log console: a drawer above the command line, the same in every view */
+.console { position: absolute; left: 0; right: 0; bottom: 30px; height: 220px; z-index: 4; display: flex; flex-direction: column;
+  background: #000; border-top: 1px solid var(--ink); white-space: normal; }
+.console h2 { flex: none; display: flex; align-items: center; gap: 8px; height: 28px; margin: 0; padding: 0 12px; border-bottom: 1px solid var(--line-soft); font: 700 12px var(--sans); color: var(--ink); }
+.console h2 .sub { font-weight: 400; color: var(--muted); }
+.console .scroll { flex: 1; min-height: 0; overflow: auto; }
+.console-x { margin-left: auto; height: 20px; padding: 0 8px; background: transparent; border: 1px solid var(--line); border-radius: 2px; color: var(--text); font: 12px var(--sans); cursor: pointer; }
+.console-x:hover { border-color: var(--ink); color: var(--ink); }
+.console-x:focus-visible { outline: 1px solid var(--ink); outline-offset: 1px; }
+.help td:first-child { white-space: normal; padding-right: 12px; }

@@ -72,6 +72,7 @@ function init() {
     window.dispatchEvent(new Event("resize"));
   };
   toggle.setAttribute("aria-expanded", !saved.narrow);
+  addEventListener("argus:go", (e) => go(e.detail));      // typed in the command line (app.js)
   pollMarkets().then(() => go(saved.view in VIEWS ? saved.view : "trade"));
   setInterval(pollMarkets, 5000);
 }

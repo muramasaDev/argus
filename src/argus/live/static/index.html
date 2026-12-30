@@ -10,7 +10,7 @@
 <link rel="apple-touch-icon" href="/static/brand/web/app-dark.png">
 <link rel="manifest" href="/static/brand/manifest.webmanifest">
 <meta name="theme-color" content="#000000">
-<link rel="stylesheet" href="/static/style.css?v=20">
+<link rel="stylesheet" href="/static/style.css?v=21">
 </head>
 <body>
 <header class="top">
@@ -188,6 +188,7 @@
       <tr><td><kbd>1</kbd> – <kbd>9</kbd></td><td>종목 전환</td></tr>
       <tr><td><kbd>A</kbd></td><td>자동 진입 켜기 / 끄기</td></tr>
       <tr><td><kbd>K</kbd></td><td>비상 정지 / 해제 (신규 진입만 막음)</td></tr>
+      <tr><td><kbd>L</kbd></td><td>로그 열기 / 닫기 (모든 화면)</td></tr>
       <tr><td><kbd>?</kbd></td><td>이 도움말 열기 / 닫기</td></tr>
     </table>
     <h3>명령 (명령 줄에 입력 후 Enter, Tab으로 자동 완성, 위 화살표로 이전 명령)</h3>
@@ -197,9 +198,16 @@
       <tr><td>kill / kill off</td><td>비상 정지 / 해제</td></tr>
       <tr><td>flat</td><td>전량 청산. 5초 안에 한 번 더 입력해야 실행</td></tr>
       <tr><td>trades / research / ready</td><td>아래 표 전환: 거래 내역, 전략 검증, 실거래 준비</td></tr>
+      <tr><td>multi, depth, analysis, watch, market, derivs, review, system, trade</td><td>화면 이동. 멀티, 히트맵, 분석, 감시, 시세, 파생, 점검, 주문도 됩니다</td></tr>
+      <tr><td>log</td><td>로그 열기 / 닫기</td></tr>
       <tr><td>help</td><td>이 도움말</td></tr>
     </table>
     <p>색: 빨강은 상승과 매수, 파랑은 하락과 매도, 초록은 수익, 자홍은 손실, 호박색은 경고와 모의투자, 초록은 정상 상태와 선택.</p>
+  </section>
+  <section class="console" id="console" hidden aria-label="로그">
+    <h2><span class="ttl">로그</span> <span class="sub" id="console-n">기록 없음</span><span class="sub">전략 판단, 주문, 연결 상태 · 최근 300건</span>
+      <button type="button" id="console-close" class="console-x" aria-label="로그 닫기">닫기</button></h2>
+    <div class="scroll" id="console-list"></div>
   </section>
   <label class="prompt" for="cmd">argus&gt;</label>
   <input id="cmd" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="명령 ( / 로 이동, ? 도움말 )" aria-describedby="cmd-out">
@@ -210,7 +218,7 @@
 </footer>
 
 <script src="/static/vendor/lightweight-charts.js"></script>
-<script src="/static/app.js?v=11"></script>
-<script type="module" src="/static/shell.js?v=23"></script>
+<script src="/static/app.js?v=12"></script>
+<script type="module" src="/static/shell.js?v=24"></script>
 </body>
 </html>
