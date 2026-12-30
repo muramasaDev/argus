@@ -80,6 +80,8 @@ class Engine:
         self.strategy = strategy or ObiScalp()
         self.limits = LimitBook()    # resting paper orders; only a passive strategy places any
         self.risk = Risk()
+        if hasattr(self.strategy, "position_frac"):      # a rule that sets its own allocation: one place holds the number shown and used
+            self.risk.limits.position_frac = self.strategy.position_frac
         self.auto = True
         self.listing_age = None      # market -> (looked up, days since a recent listing); set when the market overview is attached
         self.depth = depth
@@ -184,7 +186,7 @@ class Engine:
         if not ok:
             self._reject(m.code, block)
             return
-        fill = b.buy(m.code, equity * getattr(self.strategy, "position_frac", self.risk.limits.position_frac), m.asks, t, why)
+        fill = b.buy(m.code, equity * self.risk.limits.position_frac, m.asks, t, why)
         if fill is None:
             self._reject(m.code, "주문 금액이 최소 주문 5,000원 미만이거나 현금 부족")
             return
