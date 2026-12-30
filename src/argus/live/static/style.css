@@ -502,3 +502,13 @@ section.view { display: flex; flex-direction: column; }
 .console-x:focus-visible { outline: 1px solid var(--ink); outline-offset: 1px; }
 .help td:first-child { white-space: normal; padding-right: 12px; }
 .console[hidden] { display: none; }
+
+/* position status over the order chart */
+.chart { position: relative; }
+.ch-pos { position: absolute; left: 8px; top: 36px; z-index: 3; display: flex; gap: 12px; margin: 0; padding: 4px 8px;
+  background: rgba(0, 0, 0, 0.82); border: 1px solid var(--line-soft); pointer-events: none; font-size: 11px; }
+.ch-pos div { display: flex; gap: 4px; align-items: baseline; }
+.ch-pos dt { color: var(--faint); }
+.ch-pos dd { margin: 0; color: var(--ink); }
+.ch-pos dd.gain { color: var(--gain); }
+.ch-pos dd.loss { color: var(--loss); }
