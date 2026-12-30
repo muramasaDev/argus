@@ -36,7 +36,7 @@
 | `/api/depth` | GET | 쿼리 `market`, `since`(초, 이보다 뒤의 스냅샷만), `limit`(1~1800) | `rows`(시각, 매도 가격·잔량, 매수 가격·잔량), `walls`(금액이 큰 호가 8개), `trades`, `markets` | 터미널이 구독하는 종목의 1초 간격 호가 이력(메모리, 최대 30분). 구독하지 않는 종목은 404 |
 | `/api/analysis/catalog` | GET | 없음 | 지표와 패턴 매개변수 목록 | |
 | `/api/analysis/indicator`, `/api/analysis/patterns` | GET | 쿼리 `market`, `tf`(분) | 위와 같음 | 터미널이 보관한 1분 봉(종목당 최대 600개)으로 계산 |
-| `/api/derivs/summary` | GET | 쿼리 `symbol`(예: `BTCUSDT`) | `summary`, `oi`, `funding`, `ratio` | 바이비트 공개 REST. 요약 5초, 계열 60~300초 캐시 |
+| `/api/derivs/summary` | GET | 쿼리 `symbol`(예: `BTCUSDT`) | `summary`, `oi`, `funding`, `ratio`, `upbit`(업비트 원화 가격, KRW-USDT 가격, 테더 환산 괴리. 업비트에 없는 종목은 `null`) | 바이비트 공개 REST. 요약 5초, 계열 60~300초 캐시 |
 | `/api/derivs/liquidations` | GET | 쿼리 `symbol` | 수집 상태, 합계, 가격대별 금액, 최근 200건 | 프로세스 시작 뒤 받은 체결만. 연결이 끊기면 `since_ms`가 `null` |
 
 `/api/research` 응답의 각 원소는 실험 하나이고 필드는 `id`, `title`, `generated_at`, `final_run`(최종 구간 실행 여부), `counts`, `rows`다(`live/research.py` `summary`). `rows`의 각 행은 `market`, `rule`, `kind`, `val`, `trades`, `verdict`를 가진다. 실험 종류에 따라 행에 다른 값이 더 붙는지는 이 문서에서 전부 대조하지 않았다(미확인).

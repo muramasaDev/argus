@@ -147,6 +147,20 @@ class Derivs:
             pause = min(pause * 2, 60.0)
 
 
+def tether_gap(symbol: str, summary: dict, tickers: list[dict]) -> dict | None:
+    """Upbit's won price against the Bybit index price turned into won at Upbit's own KRW-USDT price.
+
+    This is the coin's gap measured in tether, so it leaves out tether's own premium over the dollar.
+    None when Upbit does not list the coin or a price is missing.
+    """
+    by = {t["market"]: t["price"] for t in tickers}
+    krw, usdt = by.get("KRW-" + symbol.removesuffix("USDT")), by.get("KRW-USDT")
+    ref = summary.get("index") or summary.get("last")
+    if not krw or not usdt or not ref:
+        return None
+    return {"krw": krw, "usdt_krw": usdt, "gap": krw / (ref * usdt) - 1}
+
+
 def _symbol(request: web.Request) -> str:
     s = request.query.get("symbol", "")
     if not SYMBOL_RE.match(s):
@@ -167,6 +181,8 @@ async def summary_handler(request: web.Request) -> web.Response:
             body[kind] = await asyncio.to_thread(d.series, symbol, kind)
     except Exception as e:
         raise web.HTTPBadGateway(text=f"바이비트 조회 실패: {type(e).__name__}") from None
+    md = request.app.get("market_data")
+    body["upbit"] = tether_gap(symbol, body["summary"], md.tickers if md else [])
     return _json({"venue": "Bybit USDT 무기한", "symbols": list(d.symbols), **body})
 
 
