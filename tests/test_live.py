@@ -320,3 +320,58 @@ def test_position_box_figures_when_holding():
     assert gain[3] == ["익절까지", "-0.69%", ""] and gain[4] == ["손절까지", "-1.19%", ""]   # price is already past the target
     assert loss[2] == ["평가손익", "-106원 (-0.82%)", "loss"] and len(loss) == 3              # no exits without parameters
     assert flat == [["보유", "없음", ""], ["자동 진입", "꺼짐", ""]]
+
+
+# ---- paper limit orders ----
+
+def test_limit_order_waits_behind_the_queue_then_fills_in_parts():
+    from argus.live.limit import LimitBook
+
+    bids, asks = [(100.0, 5.0), (99.0, 9.0)], [(101.0, 4.0)]
+    lb = LimitBook()
+    assert lb.place("KRW-X", "buy", 101.0, 1.0, 0, bids, asks) is None           # would cross: not a resting order
+    assert lb.place("KRW-X", "sell", 100.0, 1.0, 0, bids, asks) is None
+    o = lb.place("KRW-X", "buy", 100.0, 2.0, 0, bids, asks, ttl_ms=60_000)
+    assert o.queue == 5.0 and lb.open("KRW-X") == [o]
+    assert lb.on_trade("KRW-X", 1, 100.0, 3.0, taker_buys=True) == [] and o.queue == 5.0    # buys do not hit a resting buy
+    assert lb.on_trade("KRW-X", 2, 100.0, 3.0, taker_buys=False) == [] and o.queue == 2.0
+    assert lb.on_book("KRW-X", 3, [(100.0, 1.5), (99.0, 9.0)], asks) == [] and o.queue == 1.5   # cancellations ahead
+    part = lb.on_trade("KRW-X", 4, 100.0, 2.0, taker_buys=False)
+    assert [(f["qty"], f["done"], f["how"]) for f in part] == [(0.5, False, "queue used up")] and o.queue == 0.0
+    rest = lb.on_trade("KRW-X", 5, 100.0, 9.0, taker_buys=False)
+    assert rest[0]["qty"] == pytest.approx(1.5) and rest[0]["done"] and rest[0]["waited_ms"] == 5 and lb.open() == []
+
+
+def test_limit_order_fills_at_once_when_the_market_comes_through_it_and_expires_otherwise():
+    from argus.live.limit import LimitBook
+
+    bids, asks = [(100.0, 5.0)], [(102.0, 4.0)]
+    lb = LimitBook()
+    sell = lb.place("KRW-X", "sell", 102.0, 1.0, 0, bids, asks)
+    assert lb.on_trade("KRW-X", 1, 103.0, 0.1, taker_buys=True)[0]["how"] == "trade through the price"
+    buy = lb.place("KRW-X", "buy", 100.0, 1.0, 2, bids, asks, ttl_ms=1000)
+    assert lb.on_book("KRW-X", 3, [(99.0, 1.0)], [(100.0, 2.0)])[0]["how"] == "quote reached the price"
+    inside = lb.place("KRW-X", "buy", 101.0, 1.0, 4, bids, asks, ttl_ms=1000)
+    assert inside.queue == 0.0                                                   # nobody was quoting 101
+    lb.on_book("KRW-X", 5, [(100.0, 5.0)], asks)
+    assert lb.on_trade("KRW-X", 6, 101.0, 0.4, taker_buys=False)[0]["qty"] == pytest.approx(0.4)
+    assert lb.expire(1003) == [] and [o.oid for o in lb.expire(1004)] == [inside.oid] and inside.filled == pytest.approx(0.4)
+    other = lb.place("KRW-Y", "buy", 100.0, 1.0, 0, bids, asks)
+    assert lb.on_trade("KRW-X", 7, 1.0, 9.0, taker_buys=False) == [] and lb.cancel(other.oid) is other and lb.cancel(other.oid) is None
+    assert sell.filled == 1.0 and buy.filled == 1.0
+
+
+def test_broker_books_limit_fills_at_the_order_price_and_survives_a_restart(tmp_path):
+    ledger = tmp_path / "ledger.jsonl"
+    b = PaperBroker(100_000, 0.0005, ledger)
+    assert b.fill_at("KRW-X", "buy", 1000.0, 200.0, 1) is None                    # 200,000 plus fee: not enough cash
+    assert b.fill_at("KRW-X", "sell", 1.0, 200.0, 1) is None                      # nothing held
+    f1 = b.fill_at("KRW-X", "buy", 100.0, 200.0, 1, "지정가 매수")
+    f2 = b.fill_at("KRW-X", "buy", 50.0, 200.0, 2, "지정가 매수")
+    assert f1["avg_px"] == 200.0 and f1["limit"] and b.pos["KRW-X"]["qty"] == 150.0
+    assert b.cash == pytest.approx(100_000 - 30_000 * 1.0005)
+    out = b.fill_at("KRW-X", "sell", 999.0, 202.0, 3, "지정가 매도")               # capped at what is held
+    assert out["qty"] == 150.0 and "KRW-X" not in b.pos
+    assert out["trade"]["ret"] == pytest.approx(202 * 0.9995 / (200 * 1.0005) - 1)
+    again = PaperBroker.restore(ledger)
+    assert again.cash == pytest.approx(b.cash) and len(again.closed) == 1 and again.pos == {}
