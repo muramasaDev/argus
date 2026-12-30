@@ -43,7 +43,7 @@ function drawRows() {
   tb.replaceChildren(...(e ? e.rows : []).map((r) => {
     const tr = document.createElement("tr");
     for (const [text, cls] of [[r.market, "l"], [r.rule, "l"], [r.kind, "l muted"],
-      [r.val == null ? "–" : (r.val >= 0 ? "+" : "") + Number(r.val).toFixed(3), "num " + pnlClass(r.val)],
+      [r.val == null ? "–" : (r.val >= 0 ? "+" : "") + (r.val * 100).toFixed(Math.abs(r.val) < 0.05 ? 3 : 1) + "%", "num " + pnlClass(r.val)],
       [r.trades == null ? "–" : Number(r.trades).toLocaleString("ko-KR"), "num"], [r.verdict, "l " + (VERDICT_CLASS[r.verdict] ?? "ok")]]) {
       const td = tr.insertCell(); td.textContent = text ?? ""; td.className = cls;
     }
@@ -91,8 +91,8 @@ export function mount(el) {
         <div class="mk-scroll"><table class="tbl rv-exps"><thead><tr><th class="l">번호</th><th class="l">가설</th><th class="l">판정 분포</th></tr></thead><tbody></tbody></table></div>
       </section>
       <section class="panel" aria-label="실험 판정">
-        <h2><span class="ttl rv-rows-ttl">판정</span><span class="sub">효과는 실험마다 단위가 다릅니다. 보고서의 정의를 따릅니다</span></h2>
-        <div class="mk-scroll"><table class="tbl rv-rows"><thead><tr><th class="l">종목</th><th class="l">규칙</th><th class="l">종류</th><th>검증 구간 효과</th><th>거래 수</th><th class="l">판정</th></tr></thead><tbody></tbody></table>
+        <h2><span class="ttl rv-rows-ttl">판정</span><span class="sub">효과의 뜻은 '종류' 열에 있습니다. 연 단위는 로그수익률, 나머지는 한 건 또는 하루의 평균입니다</span></h2>
+        <div class="mk-scroll"><table class="tbl rv-rows"><thead><tr><th class="l">종목</th><th class="l">규칙</th><th class="l">종류</th><th>검증 구간 효과</th><th>표본 수</th><th class="l">판정</th></tr></thead><tbody></tbody></table>
           <p class="rv-rows-empty" hidden></p></div>
       </section>
       <section class="panel rv-paper" aria-label="모의 거래 성과">

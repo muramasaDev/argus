@@ -225,7 +225,7 @@ def test_research_summary_reads_result_files(tmp_path):
     (tmp_path / "EXP-009" / "results.json").write_text("{broken", encoding="utf-8")
     (s,) = research.summary(tmp_path)
     assert s["id"] == "EXP-003" and s["counts"] == {"기각": 1} and s["final_run"] is False
-    assert s["rows"] == [{"market": "KRW-BTC", "rule": "1시간 봉, B1", "kind": "전략 수익", "val": -0.04, "trades": 226, "verdict": "기각"}]
+    assert s["rows"] == [{"market": "KRW-BTC", "rule": "1시간 봉, B1", "kind": "연율 로그수익률", "val": -0.04, "trades": 226, "verdict": "기각"}]
 
 
 def test_research_summary_parses_the_committed_results():
@@ -238,6 +238,10 @@ def test_research_summary_parses_the_committed_results():
     assert [len(x["rows"]) for x in out][:5] == [8, 4, 16, 13, 4]
     assert all(r["val"] is not None for x in out[:3] for r in x["rows"])
     assert all(r["verdict"] for x in out for r in x["rows"])
+    assert all(x["rows"] and x["title"] for x in out)                      # no experiment is listed without its verdict rows
+    by_id = {x["id"]: x for x in out}
+    assert by_id["EXP-010"]["counts"] == {"기각": 4, "예측력 있음": 12} and len(by_id["EXP-014"]["rows"]) == 6
+    assert by_id["EXP-016"]["counts"] == {"기각": 4} and all(r["val"] < 0 for r in by_id["EXP-016"]["rows"])
 
 
 def test_restart_keeps_the_daily_loss_and_hourly_entry_counts(tmp_path):
