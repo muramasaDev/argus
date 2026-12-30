@@ -408,8 +408,20 @@ async def account_handler(request: web.Request) -> web.Response:
     return web.json_response(w.state if w else {"linked": False}, dumps=lambda o: json.dumps(o, ensure_ascii=False))
 
 
+@web.middleware
+async def require_local_host(request: web.Request, handler):
+    """Refuse any request whose Host is not this terminal's own loopback address.
+
+    Without this, a web page on another site could point its own domain name at 127.0.0.1 (DNS rebinding)
+    and read the balance or the readiness list through the visitor's browser.
+    """
+    if f"http://{(request.host or '').lower()}" not in request.app["allowed_origins"]:
+        raise web.HTTPForbidden(text="this terminal answers only on its own local address")
+    return await handler(request)
+
+
 def make_app(engine: Engine, port: int, account=None) -> web.Application:
-    app = web.Application()
+    app = web.Application(middlewares=[require_local_host])
     app["engine"] = engine
     app["account"] = account
     app["allowed_origins"] = {f"http://127.0.0.1:{port}", f"http://localhost:{port}"}

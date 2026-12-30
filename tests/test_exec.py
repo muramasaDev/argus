@@ -266,3 +266,30 @@ def test_account_endpoint_reports_not_linked_without_keys():
     class W:
         state = {"linked": True, "ts": 1, "krw": 5.0}
     assert asyncio.run(call(W()))["krw"] == 5.0
+
+
+def test_terminal_refuses_requests_addressed_to_another_host_name():
+    import asyncio
+
+    from aiohttp import web
+    from aiohttp.test_utils import make_mocked_request
+
+    from argus.live import engine
+
+    class App(dict):
+        pass
+
+    app = App(allowed_origins={"http://127.0.0.1:8787", "http://localhost:8787"})
+
+    async def ok(_):
+        return web.Response(text="ok")
+
+    async def call(host):
+        req = make_mocked_request("GET", "/api/account", headers={"Host": host}, app=app)
+        return await engine.require_local_host(req, ok)
+
+    assert asyncio.run(call("127.0.0.1:8787")).text == "ok"
+    assert asyncio.run(call("LOCALHOST:8787")).text == "ok"
+    for bad in ("evil.example:8787", "127.0.0.1:9999", "127.0.0.1"):
+        with pytest.raises(web.HTTPForbidden):
+            asyncio.run(call(bad))
