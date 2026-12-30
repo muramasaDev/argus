@@ -168,6 +168,27 @@ def cmd_exp014(a: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_exp026(a: argparse.Namespace) -> int:
+    from argus.experiments import exp026
+
+    res = exp026.main(Path(a.data), a.out)
+    print(f"check: {'ok' if res['check']['ok'] else 'FAILED'} ({res['check']['got']:.4f} vs {res['check']['expected']:.4f})")
+    for v in res["verdicts"]:
+        print(f"{v['market']} {v['variant']}: {v['verdict']}")
+    print(f"report: {a.out / 'report.md'}")
+    return 0 if res["check"]["ok"] else 1
+
+
+def cmd_exp027(a: argparse.Namespace) -> int:
+    from argus.experiments import exp027
+
+    res = exp027.main(Path(a.data), a.out)
+    for v in res["verdicts"]:
+        print(f"{v['market']} {v['variant']}: {v['verdict']}")
+    print(f"report: {a.out / 'report.md'}")
+    return 0
+
+
 def cmd_exp025(a: argparse.Namespace) -> int:
     from argus.experiments import exp025
 
@@ -556,6 +577,12 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--out", type=Path, default=Path("docs/experiments/EXP-014"))
     s.add_argument("--fetch", action="store_true", help="download the Binance files that are not on disk yet")
     s.set_defaults(fn=cmd_exp014)
+    s = sub.add_parser("exp026", help="the daily trend rule with its weight scaled by volatility")
+    s.add_argument("--out", type=Path, default=Path("docs/experiments/EXP-026"))
+    s.set_defaults(fn=cmd_exp026)
+    s = sub.add_parser("exp027", help="a combined score of fourteen indicator and pattern votes")
+    s.add_argument("--out", type=Path, default=Path("docs/experiments/EXP-027"))
+    s.set_defaults(fn=cmd_exp027)
     s = sub.add_parser("exp025", help="forward record of the listing short on 2027 listings; counts only until 100 events")
     s.add_argument("--fetch", action="store_true", help="read the site's file names and download the 2027+ files of new listings first")
     s.add_argument("--out", type=Path, default=Path("docs/experiments/EXP-025"))
@@ -619,8 +646,9 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--fee", type=float, default=0.0005, help="fee per side for a new ledger (assumption)")
     s.add_argument("--port", type=int, default=8787)
     s.add_argument("--no-auto", action="store_true", help="start with automatic entries off (key A turns them on)")
-    s.add_argument("--rule", choices=["trend", "limit", "obi"], default="trend",
-                   help="paper rule: trend = hold BTC and ETH above the 20-day mean (S-004), limit = resting limit round trips (S-006), "
+    s.add_argument("--rule", choices=["combo", "trend", "limit", "obi"], default="combo",
+                   help="paper rule: combo = hold BTC and ETH while the combined score of fourteen votes is above zero (S-010), "
+                        "trend = hold them above the 20-day mean (S-004), limit = resting limit round trips (S-006), "
                         "obi = market-order rule S-003 (rejected)")
     s.add_argument("--no-record", action="store_true", help="do not record trades and order book to disk")
     s.add_argument("--reset", action="store_true", help="archive the paper ledger and start from the seed")

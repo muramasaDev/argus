@@ -304,3 +304,92 @@ class TrendHold:
         if sig and not sig["on"]:
             return True, f"{sig['day']} 종가 {sig['close']:,.0f} ≤ {self.p.ma_days}일 평균 {sig['ma']:,.0f}"
         return False, ""         # an unknown or old signal changes nothing
+
+
+@dataclass
+class ComboParams:
+    markets: tuple = ("KRW-BTC", "KRW-ETH")        # the two markets EXP-027 tested
+    position_frac: float = 0.5
+    max_spread: float = 0.0015
+    ma_days: int = 20                              # shown beside the score, as the S-004 reading
+    history_days: int = 320                        # the slowest component needs 200 finished days
+
+
+def daily_bars(rows: list[dict], today: str) -> list[dict]:
+    """Finished UTC days from 4-hour bars (ts in seconds, open, high, low, close, volume), oldest first.
+
+    A day counts only when both its first (00:00) and last (20:00) bars exist, so its open and close are
+    real prices. Nothing is filled: any other day is simply absent.
+    """
+    days: dict[str, list[dict]] = {}
+    for r in rows:
+        day = datetime.fromtimestamp(r["ts"], UTC).strftime("%Y-%m-%d")
+        if day < today:
+            days.setdefault(day, []).append(r)
+    out = []
+    for day in sorted(days):
+        b = sorted(days[day], key=lambda r: r["ts"])
+        if b[0]["ts"] % 86_400 != 0 or b[-1]["ts"] % 86_400 != 72_000:
+            continue
+        out.append({"day": day, "open": b[0]["open"], "high": max(r["high"] for r in b), "low": min(r["low"] for r in b),
+                    "close": b[-1]["close"], "volume": sum(r["volume"] for r in b)})
+    return out
+
+
+class ComboHold(TrendHold):
+    """Hold BTC and ETH while the combined score of fourteen indicator and pattern votes is above zero. EXP-027 rule C1, run forward on paper."""
+    sid = "S-010"
+    name = "결합 점수 v0"
+    status = "근거 부족"   # EXP-027: positive in both segments and at twice the cost, not separable from zero after correction
+    ohlcv = True            # the engine feeds 4-hour OHLCV rows, not closes
+
+    def __init__(self, params: ComboParams | None = None):
+        self.p = params or ComboParams()
+        self.position_frac = self.p.position_frac
+        self.signal: dict[str, dict] = {}
+        self._chart: dict[str, tuple[str, list]] = {}     # market -> (last day, chart-pattern events): slow to find, the same all day
+
+    def describe(self) -> dict:
+        return {"name": self.name, "status": self.status, "params": {**asdict(self.p), "markets": list(self.p.markets)}, "trend": True, "combo": True}
+
+    def update(self, market: str, rows: list[dict], now_ms: int) -> None:
+        import numpy as np
+
+        from argus import combo
+
+        today = datetime.fromtimestamp(now_ms / 1000, UTC).strftime("%Y-%m-%d")
+        days = daily_bars(rows, today)[-self.p.history_days:]
+        if len(days) <= combo.WARMUP:
+            return
+        o, h, l, c, v = (np.array([d[k] for d in days], dtype=float) for k in ("open", "high", "low", "close", "volume"))
+        last = days[-1]["day"]
+        if self._chart.get(market, ("", []))[0] != last:
+            self._chart[market] = (last, combo.chart_events(o, h, l, c))
+        vs = combo.votes(o, h, l, c, v, self._chart[market][1])
+        e = combo.explain(vs)
+        if e["score"] is None:
+            return
+        self.signal[market] = {"day": last, "close": float(c[-1]), "ma": float(c[-self.p.ma_days:].mean()),
+                               "score": e["score"], "groups": e["groups"], "on": e["score"] > 0}
+
+    @staticmethod
+    def _reason(sig: dict) -> str:
+        parts = ", ".join(f"{g['name']} {g['mean']:+.2f}" for g in sig["groups"])
+        return f"{sig['day']} 결합 점수 {sig['score']:+.2f} ({parts})"
+
+    def entry(self, market: str, asks: list, bids: list, now_ms: int, fee: float) -> tuple[bool, str, dict]:
+        f = self.features(market, asks, bids, now_ms)
+        if market not in self.p.markets:
+            return False, "", f
+        sig = self.fresh(market, now_ms)
+        if not sig or not sig["on"]:
+            return False, "", f
+        return True, self._reason(sig), f
+
+    def exit(self, market: str, asks: list, bids: list, now_ms: int, pos: dict) -> tuple[bool, str]:
+        if market not in self.p.markets:
+            return True, "이 전략의 대상 종목이 아님"
+        sig = self.fresh(market, now_ms)
+        if sig and not sig["on"]:
+            return True, self._reason(sig) + " ≤ 0"
+        return False, ""

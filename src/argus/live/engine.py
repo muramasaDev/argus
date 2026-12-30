@@ -25,7 +25,7 @@ from argus.data.stream import BookDedup, HourlyWriter
 from argus.live import depth_api
 from argus.live.paper import PaperBroker
 from argus.live.limit import LimitBook
-from argus.live.strategy import ObiScalp, PassiveRoundTrip, Risk, TrendHold
+from argus.live.strategy import ComboHold, ObiScalp, PassiveRoundTrip, Risk, TrendHold
 
 UPBIT_WS = "wss://api.upbit.com/websocket/v1"
 MANUAL = "수동"      # how a hand-typed paper order is marked in the ledger
@@ -85,6 +85,8 @@ class Engine:
         if hasattr(self.strategy, "position_frac"):      # a rule that sets its own allocation: one place holds the number shown and used
             self.risk.limits.position_frac = self.strategy.position_frac
         self.auto = True
+        self._bars4h: dict[str, dict] = {}
+        self._bars4h_full: dict[str, bool] = {}
         self.listing_age = None      # market -> (looked up, days since a recent listing); set when the market overview is attached
         self.depth = depth
         self.connected = False
@@ -369,6 +371,24 @@ class Engine:
             m.candles = [c for c in hist if c["time"] not in live] + m.candles
             m.candles.sort(key=lambda c: c["time"])
 
+    async def _feed_ohlcv(self, code: str) -> None:
+        """4-hour bars for a rule that needs open, high, low and volume. The first call pages back through the history; later calls take the newest page."""
+        have = self._bars4h.setdefault(code, {})
+        want = self.strategy.p.history_days * 6
+        to = datetime.now(UTC)
+        while True:
+            raw = await asyncio.to_thread(upbit.fetch_minute_candles, code, 240, to, 200)
+            rows = upbit.normalize(raw)
+            for r in rows:
+                have[int(r["ts"].timestamp())] = {"ts": int(r["ts"].timestamp()), **{k: r[k] for k in ("open", "high", "low", "close", "volume")}}
+            if len(rows) < 200 or len(have) >= want + 200 or self._bars4h_full.get(code):
+                break
+            to = min(r["ts"] for r in rows)
+        self._bars4h_full[code] = True
+        for ts in sorted(have)[:-(want + 400)]:
+            del have[ts]
+        await asyncio.to_thread(self.strategy.update, code, list(have.values()), now_ms())   # pattern search takes about a second once a day
+
     async def keep_trend(self, every_s: float = 600.0) -> None:
         """Daily closes for the trend rule, from 4-hour bars. A failed request leaves the last signal as it is; it goes stale by date."""
         while True:
@@ -376,6 +396,9 @@ class Engine:
                 if code not in self.markets:
                     continue
                 try:
+                    if getattr(self.strategy, "ohlcv", False):
+                        await self._feed_ohlcv(code)
+                        continue
                     raw = await asyncio.to_thread(upbit.fetch_minute_candles, code, 240, datetime.now(UTC), 200)
                     self.strategy.update(code, [(int(r["ts"].timestamp()), r["close"]) for r in upbit.normalize(raw)], now_ms())
                 except Exception as e:
@@ -651,7 +674,8 @@ def serve(markets: list[str], data: Path, seed: float, fee: float, port: int, re
     passive = rule == "limit" and not getattr(broker, "is_live", False)
     paper = not getattr(broker, "is_live", False)
     engine = Engine(markets, broker, Path(data) / "raw" / "upbit" / "stream" if record else None,
-                    strategy=TrendHold() if rule == "trend" and paper else PassiveRoundTrip() if passive else ObiScalp())
+                    strategy=ComboHold() if rule == "combo" and paper else TrendHold() if rule in ("trend", "combo") and paper
+                    else PassiveRoundTrip() if passive else ObiScalp())
     engine.auto = auto
     engine.restore_risk(now_ms())
     if broker.fills:

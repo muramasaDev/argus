@@ -141,12 +141,13 @@ def _rows(exp_id: str, res: dict) -> list[dict]:
             rule = f"{UNIT.get(v['unit'], v['unit'])}, {v['variant']}"
         else:
             run = m["segments"]["val"]["runs"][v["variant"]]
-            rule = v["variant"]
+            rule = RULE.get(v["variant"], v["variant"])
         out.append({"market": v["market"], "rule": rule, "kind": "연율 로그수익률",
                     "val": run["ann_log"], "trades": run["trades"], "verdict": v["verdict"]})
     return out
 
 
+RULE = {"V1": "20일 이동평균 × 변동성 비중", "C1": "결합 점수 > 0", "C2": "결합 점수 > 0 × 변동성 비중"}
 TITLES = {
     "EXP-001": "돌파와 거래량·추세 필터 (15분 봉)",
     "EXP-002": "Strategy001 규칙 재구현 (5분 봉)",
@@ -171,6 +172,8 @@ TITLES = {
     "EXP-023": "선물 신규 상장 공매도 (BTC 헤지)",
     "EXP-024": "호가 단위 넓은 선물의 지정가 왕복",
     "EXP-025": "선물 신규 상장 공매도의 전진 기록",
+    "EXP-026": "변동성으로 비중을 조절한 일봉 추세",
+    "EXP-027": "결합 점수: 지표와 패턴 14개의 투표",
 }
 
 
