@@ -23,11 +23,11 @@ function lineChart(el, format) {
   return { chart, series: chart.addLineSeries({ color: css("--text"), lineWidth: 1, priceLineVisible: false }) };
 }
 
-function drawBuckets(b) {
-  const box = root.querySelector(".dv-buckets");
+function drawBuckets(b, name = "dv-buckets") {
+  const box = root.querySelector("." + name);
   const max = Math.max(1, ...b.long_usd, ...b.short_usd);
   const rows = b.long_usd.map((l, i) => [b.edges[i], b.edges[i + 1], l, b.short_usd[i]]).filter((r) => r[2] || r[3]).reverse();
-  root.querySelector(".dv-buckets-empty").hidden = rows.length > 0;
+  root.querySelector(`.${name}-empty`).hidden = rows.length > 0;
   box.replaceChildren(...rows.map(([lo, hi, l, s]) => {
     const row = document.createElement("div");
     row.className = "dv-brow";
@@ -36,6 +36,7 @@ function drawBuckets(b) {
     lu.textContent = l ? usd(l) : ""; su.textContent = s ? usd(s) : "";
     lb.style.setProperty("--w", (l / max) * 100 + "%"); sb.style.setProperty("--w", (s / max) * 100 + "%");
     rg.textContent = `${px(lo)} – ${px(hi)}`;
+    if (b.last != null && lo <= b.last && b.last < hi) row.classList.add("now");      // the range the price is in
     return row;
   }));
 }
@@ -79,6 +80,7 @@ async function draw() {
   root.querySelector(".dv-liq-state").textContent = q.tracked ? `${q.state} · ${since} · ${q.count}건` : "이 종목은 수집하지 않습니다";
   root.querySelector(".dv-liq-sum").innerHTML = `<div><dt>롱 청산</dt><dd class="num">${usd(q.long_usd)}</dd></div><div><dt>숏 청산</dt><dd class="num">${usd(q.short_usd)}</dd></div>`;
   drawBuckets(q.buckets);
+  drawEstimate();
   const tb = root.querySelector(".dv-tape tbody");
   tb.replaceChildren(...q.recent.slice().reverse().map((r) => {
     const tr = document.createElement("tr");
@@ -88,6 +90,21 @@ async function draw() {
     return tr;
   }));
   root.querySelector(".dv-tape-empty").hidden = q.recent.length > 0;
+}
+
+let estimateAt = 0, estimateFor = "";
+async function drawEstimate() {
+  // The estimate changes slowly (hourly inputs), so it is asked for once a minute or on a symbol change.
+  if (estimateFor === symbol && Date.now() - estimateAt < 60000) return;
+  estimateAt = Date.now(); estimateFor = symbol;
+  const note = root.querySelector(".dv-est-note");
+  try {
+    const r = await fetch(`/api/derivs/liqmap?symbol=${symbol}`);
+    if (!r.ok) throw new Error(await r.text());
+    const m = await r.json();
+    drawBuckets(m, "dv-est");
+    note.textContent = `최근 ${m.hours}시간의 미결제약정 증가분 · 레버리지 ${m.leverages.join("·")}배 균등 가정 · 현재가 ${px(m.last)}`;
+  } catch (e) { note.textContent = "조회 실패: " + e.message; }
 }
 
 export function mount(el) {
@@ -104,6 +121,9 @@ export function mount(el) {
       <section class="panel dv-liq"><h2><span class="ttl">청산 체결</span><span class="sub dv-liq-state"></span></h2>
         <dl class="mk-sum dv-liq-sum"></dl>
         <div class="dv-liq-body">
+          <div class="dv-map"><h3>추정 청산 가격대 <span class="dv-est-note"></span></h3>
+            <p class="dv-caveat">측정값이 아닌 추정입니다. 미결제약정이 늘어난 시간의 가격에 포지션이 열렸다고 보고, 롱·숏 반반, 레버리지 균등으로 가정했습니다. 이미 지나간 가격대는 뺐고, 그 뒤 정리된 포지션은 빼지 못해 실제보다 많게 나옵니다</p>
+            <div class="dv-est"></div><p class="rv-rows-empty dv-est-empty">표시할 가격대가 없습니다</p></div>
           <div class="dv-map"><h3>가격대별 청산 금액 <span>왼쪽 롱 청산 · 오른쪽 숏 청산 · 수집 시작 이후 실제 체결만, 추정 없음</span></h3>
             <div class="dv-buckets"></div><p class="rv-rows-empty dv-buckets-empty">수집을 시작한 뒤 청산 체결이 아직 없습니다</p></div>
           <div class="mk-scroll"><table class="tbl dv-tape"><thead><tr><th class="l">시각</th><th class="l">구분</th><th>가격</th><th>금액</th></tr></thead><tbody></tbody></table>

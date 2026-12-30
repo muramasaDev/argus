@@ -25,7 +25,8 @@ STREAM = "wss://stream.bybit.com/v5/public/linear"
 SYMBOL_RE = re.compile(r"^[A-Z0-9]{2,15}USDT$")
 SYMBOLS = ("BTCUSDT", "ETHUSDT", "XRPUSDT", "SOLUSDT", "DOGEUSDT")
 KEEP = 5000
-TTL_S = {"summary": 5.0, "oi": 60.0, "funding": 300.0, "ratio": 60.0}
+TTL_S = {"summary": 5.0, "oi": 60.0, "funding": 300.0, "ratio": 60.0, "bars": 60.0}
+LEVERAGES = (10, 25, 50, 100)      # assumed for the estimated map; the real mix is not public
 
 
 def _get(path: str, params: dict) -> dict:
@@ -59,6 +60,45 @@ def parse_liquidations(msg: dict) -> list[dict]:
         return []
     return [{"ts": int(d["T"]), "symbol": d["s"], "side": "long" if d["S"] == "Buy" else "short",
              "qty": float(d["v"]), "price": float(d["p"]), "usd": float(d["v"]) * float(d["p"])} for d in msg.get("data", [])]
+
+
+def parse_bars(result: dict) -> list[list[float]]:
+    """[[start in UTC seconds, open, high, low, close], ...] oldest first, from the kline endpoint."""
+    return sorted([int(r[0]) // 1000, float(r[1]), float(r[2]), float(r[3]), float(r[4])] for r in result["list"])
+
+
+def estimate_liq_map(oi: list[list[float]], bars: list[list[float]], last: float,
+                     leverages=LEVERAGES, bins: int = 24, span: float = 0.2) -> dict:
+    """Where positions opened in the last days would be liquidated, as an estimate. Not measured data.
+
+    Assumptions, all of them rough: an hour in which open interest rose opened that many contracts at the
+    hour's typical price; half were longs and half shorts; they are spread evenly over the leverage tiers;
+    a long at leverage L is liquidated at price x (1 - 1/L) and a short at price x (1 + 1/L), with no
+    maintenance margin. A level the price has traded through since is dropped. Positions closed later are
+    not removed (a fall in open interest cannot be assigned to a level), so the map overstates.
+    """
+    by_ts = {b[0]: b for b in bars}
+    levels = []                                   # (liquidation price, side, usd, hour opened)
+    for (t0, a), (t1, b) in zip(oi, oi[1:]):
+        bar = by_ts.get(t0)                       # open interest at t1 minus at t0 is what the hour starting at t0 added
+        if b <= a or bar is None:
+            continue
+        price = (bar[2] + bar[3] + bar[4]) / 3
+        usd = (b - a) * price / 2 / len(leverages)
+        for lev in leverages:
+            levels.append((price * (1 - 1 / lev), "long", usd, t0))
+            levels.append((price * (1 + 1 / lev), "short", usd, t0))
+    lo, hi = last * (1 - span), last * (1 + span)
+    width = (hi - lo) / bins
+    long_usd, short_usd = [0.0] * bins, [0.0] * bins
+    for price, side, usd, t in levels:
+        later = [x for x in bars if x[0] > t]
+        swept = any(x[3] <= price for x in later) if side == "long" else any(x[2] >= price for x in later)
+        if swept or not lo <= price < hi:
+            continue
+        (long_usd if side == "long" else short_usd)[int((price - lo) / width)] += usd
+    return {"edges": [lo + width * i for i in range(bins + 1)], "long_usd": long_usd, "short_usd": short_usd,
+            "last": last, "leverages": list(leverages), "hours": len(oi)}
 
 
 def price_buckets(rows: list[dict], bins: int = 24) -> dict:
@@ -106,6 +146,10 @@ class Derivs:
         }[kind]
         return self._cached((kind, symbol), TTL_S[kind],
                             lambda: parse_series(kind, self._get(path, {"category": "linear", "symbol": symbol, **params})))
+
+    def bars(self, symbol: str) -> list[list[float]]:
+        return self._cached(("bars", symbol), TTL_S["bars"],
+                            lambda: parse_bars(self._get("kline", {"category": "linear", "symbol": symbol, "interval": "60", "limit": 200})))
 
     def record(self, rows: list[dict], now_ms: int | None = None) -> None:
         """Append rows to the day's file (UTC date of arrival). A write error stops recording, not the stream."""
@@ -196,5 +240,19 @@ async def liquidations_handler(request: web.Request) -> web.Response:
                   "buckets": price_buckets(rows), "recent": rows[-200:]})
 
 
+async def liqmap_handler(request: web.Request) -> web.Response:
+    d: Derivs = request.app["derivs"]
+    symbol = _symbol(request)
+    try:
+        last = (await asyncio.to_thread(d.summary, symbol))["last"]
+        oi, bars = await asyncio.to_thread(d.series, symbol, "oi"), await asyncio.to_thread(d.bars, symbol)
+    except Exception as e:
+        raise web.HTTPBadGateway(text=f"바이비트 조회 실패: {type(e).__name__}") from None
+    if not last:
+        raise web.HTTPBadGateway(text="바이비트 조회 실패: 가격 없음")
+    return _json({"symbol": symbol, "estimate": True, **estimate_liq_map(oi, bars, last)})
+
+
 def routes() -> list[tuple[str, str, object]]:
-    return [("GET", "/api/derivs/summary", summary_handler), ("GET", "/api/derivs/liquidations", liquidations_handler)]
+    return [("GET", "/api/derivs/summary", summary_handler), ("GET", "/api/derivs/liquidations", liquidations_handler),
+            ("GET", "/api/derivs/liqmap", liqmap_handler)]
