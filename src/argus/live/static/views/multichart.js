@@ -78,7 +78,7 @@ function cellEl(i) {
       chg.textContent = fmtPct(m.change); chg.className = "num mc-chg " + signClass(m.change);
       const young = el.querySelector(".mc-young");       // EXP-018: new listings lagged BTC for at least a month
       young.hidden = m.young_days == null;
-      if (m.young_days != null) { young.textContent = `상장 ${m.young_days}일`; young.title = "상장 60일 이내 종목은 과거에 BTC보다 크게 약했습니다 (EXP-018)"; }
+      if (m.young_days != null) { young.textContent = `상장 ${m.young_days}일`; young.title = "상장 180일 이내 종목은 과거에 기존 종목보다 약했습니다 (EXP-018, EXP-020)"; }
     },
     // full: load the whole window again (market or timeframe changed). Otherwise fetch only the newest bars and merge them.
     async reload(full) {
