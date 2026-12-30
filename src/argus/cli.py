@@ -168,6 +168,16 @@ def cmd_exp014(a: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_exp022(a: argparse.Namespace) -> int:
+    from argus.experiments import exp022
+
+    res = exp022.main(Path(a.data), a.out, fetch=a.fetch)
+    s = res["summary"]
+    print(f"matched {len(res['matched'])} of {res['upbit_coins']} coins, months {s['months']}, {s['verdict']}")
+    print(f"report: {a.out / 'report.md'}")
+    return 0
+
+
 def cmd_exp021(a: argparse.Namespace) -> int:
     from argus.experiments import exp021
 
@@ -505,6 +515,10 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--out", type=Path, default=Path("docs/experiments/EXP-014"))
     s.add_argument("--fetch", action="store_true", help="download the Binance files that are not on disk yet")
     s.set_defaults(fn=cmd_exp014)
+    s = sub.add_parser("exp022", help="altcoin funding: do last month's highest payers keep paying (descriptive)")
+    s.add_argument("--fetch", action="store_true", help="download the Binance funding files for matched tickers first")
+    s.add_argument("--out", type=Path, default=Path("docs/experiments/EXP-022"))
+    s.set_defaults(fn=cmd_exp022)
     s = sub.add_parser("exp021", help="daily distribution of funding received by spot long + perpetual short (descriptive)")
     s.add_argument("--out", type=Path, default=Path("docs/experiments/EXP-021"))
     s.set_defaults(fn=cmd_exp021)
