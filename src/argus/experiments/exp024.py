@@ -51,7 +51,7 @@ def net(trip: dict, cfg: dict = CONFIG) -> float:
     return trip["exit_px"] / trip["entry_px"] - 1 - cfg["maker"] - (cfg["maker"] if trip["how"] == "limit" else cfg["taker"])
 
 
-def replay_day(events: list[tuple], cfg: dict = CONFIG, strict: bool = False) -> dict:
+def replay_day(events, cfg: dict = CONFIG, strict: bool = False) -> dict:
     r = exp008.replay(events, {**exp008.CONFIG, **cfg["rule"]}, strict=strict)
     nets = [net(t, cfg) for t in r["trips"]]
     lim = [t["how"] == "limit" for t in r["trips"]]
@@ -127,14 +127,21 @@ def run(data: Path, do_fetch: bool = False, log=print) -> dict:
                 if not (bybit.ob_path(data, sym, day).exists() and bybit.trades_path(data, sym, day).exists()):
                     res["dropped"].append({"day": day, "symbol": sym, "why": "file missing"})
                     continue
-                ev = bybit.events(data, sym, day)
+                kept = Path(data) / "external" / "bybit" / "exp024" / f"{day}_{sym}.json"
+                if kept.exists():                       # a finished symbol-day is not replayed again
+                    res["cells" if "normal" in (cell := json.loads(kept.read_text(encoding="utf-8"))) else "dropped"].append(cell)
+                    continue
+                kept.parent.mkdir(parents=True, exist_ok=True)
+                ev = lambda: bybit.events(data, sym, day)
                 gap = bybit.min_gap(bybit.book_lines(bybit.ob_path(data, sym, day)))
-                mid = next(((e[2][0][0] + e[3][0][0]) / 2 for e in ev if e[1] == 0 and e[2] and e[3]), None)
+                mid = next(((e[2][0][0] + e[3][0][0]) / 2 for e in ev() if e[1] == 0 and e[2] and e[3]), None)
                 if not gap or not mid or gap / mid < cfg["min_tick"]:
                     res["dropped"].append({"day": day, "symbol": sym, "why": "real tick under the floor", "tick_bp": gap / mid * 1e4 if gap and mid else None})
+                    kept.write_text(json.dumps(res["dropped"][-1]), encoding="utf-8")
                     continue
-                cell = {"seg": seg, "day": day, "symbol": sym, "tick_bp": gap / mid * 1e4, "normal": replay_day(ev, cfg), "strict": replay_day(ev, cfg, strict=True)}
+                cell = {"seg": seg, "day": day, "symbol": sym, "tick_bp": gap / mid * 1e4, "normal": replay_day(ev(), cfg), "strict": replay_day(ev(), cfg, strict=True)}
                 res["cells"].append(cell)
+                kept.write_text(json.dumps(cell), encoding="utf-8")
                 n = cell["normal"]["nets"]
                 log(f"{day} {sym} tick {cell['tick_bp']:.1f}bp trips {len(n)} mean {np.mean(n) * 1e4 if n else float('nan'):+.1f}bp", flush=True)
     res["dev"] = summarise([c for c in res["cells"] if c["seg"] == "dev"], cfg)

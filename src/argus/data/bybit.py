@@ -112,21 +112,36 @@ def book_lines(path: Path) -> Iterator[dict]:
 
 
 def book_events(messages, depth: int = DEPTH) -> Iterator[tuple]:
-    """(ts, 0, bids, asks) after every message, best first, `depth` levels a side. A snapshot replaces the book; size 0 removes a level."""
+    """(ts, 0, bids, asks) after every message that changes the best `depth` levels, best first. A snapshot replaces the book; size 0 removes a level."""
     bids: dict[float, float] = {}
     asks: dict[float, float] = {}
+    top_b: list[tuple] = []
+    top_a: list[tuple] = []
     for m in messages:
         d = m["data"]
+        stale_b = stale_a = False
         if m["type"] == "snapshot":
-            bids, asks = {}, {}
-        for side, rows in ((bids, d["b"]), (asks, d["a"])):
-            for price, size in rows:
-                p, s = float(price), float(size)
-                if s == 0:
-                    side.pop(p, None)
-                else:
-                    side[p] = s
-        yield (int(m["ts"]), 0, [(p, bids[p]) for p in heapq.nlargest(depth, bids)], [(p, asks[p]) for p in heapq.nsmallest(depth, asks)])
+            bids, asks, stale_b, stale_a = {}, {}, True, True
+        for price, size in d["b"]:
+            p, s = float(price), float(size)
+            stale_b = stale_b or len(top_b) < depth or p >= top_b[-1][0]     # only a change inside the shown levels matters
+            if s == 0:
+                bids.pop(p, None)
+            else:
+                bids[p] = s
+        for price, size in d["a"]:
+            p, s = float(price), float(size)
+            stale_a = stale_a or len(top_a) < depth or p <= top_a[-1][0]
+            if s == 0:
+                asks.pop(p, None)
+            else:
+                asks[p] = s
+        if stale_b:
+            top_b = [(p, bids[p]) for p in heapq.nlargest(depth, bids)]
+        if stale_a:
+            top_a = [(p, asks[p]) for p in heapq.nsmallest(depth, asks)]
+        if stale_b or stale_a:
+            yield (int(m["ts"]), 0, top_b, top_a)
 
 
 def min_gap(messages) -> float | None:
@@ -151,6 +166,6 @@ def trade_events(path: Path) -> list[tuple]:
     return parse_trades(gzip.decompress(Path(path).read_bytes()).decode("ascii", "replace"))
 
 
-def events(root: Path, symbol: str, day: str) -> list[tuple]:
-    """Books and trades of one day merged by time; at the same millisecond a book comes first."""
-    return list(heapq.merge(book_events(book_lines(ob_path(root, symbol, day))), trade_events(trades_path(root, symbol, day)), key=lambda e: (e[0], e[1])))
+def events(root: Path, symbol: str, day: str) -> Iterator[tuple]:
+    """Books and trades of one day merged by time; at the same millisecond a book comes first. A stream: a day is not held in memory."""
+    return heapq.merge(book_events(book_lines(ob_path(root, symbol, day))), trade_events(trades_path(root, symbol, day)), key=lambda e: (e[0], e[1]))

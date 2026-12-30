@@ -1066,6 +1066,8 @@ def test_bybit_book_trades_and_tick():
     assert ev[0] == (1000, 0, [(9.99, 2.0), (9.98, 5.0)], [(10.0, 4.0), (10.01, 3.0)])
     assert ev[1] == (1100, 0, [(9.98, 5.0), (9.97, 1.0)], [(10.0, 6.0), (10.01, 3.0)])
     assert ev[2] == (1200, 0, [(9.9, 1.0)], [(10.1, 1.0)])                    # a snapshot replaces the book
+    deep = msgs[:1] + [{"type": "delta", "ts": 1050, "data": {"b": [["9.00", "7"]], "a": []}}]
+    assert len(list(bybit.book_events(deep, depth=2))) == 1                     # a change below the shown levels emits nothing
     assert bybit.min_gap(msgs) == pytest.approx(0.01)
     text = "timestamp,symbol,side,size,price,tickDirection\n1748736077.3014,X,Sell,168,0.04575,MinusTick\n1748736069.1294,X,Buy,845,0.04578,PlusTick\n"
     assert bybit.parse_trades(text) == [(1748736069129, 1, 0.04578, 845.0, True), (1748736077301, 1, 0.04575, 168.0, False)]
