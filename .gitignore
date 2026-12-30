@@ -5,3 +5,18 @@
 /data/
 /data-server/
 __pycache__/
+
+# secrets and local-only files: never tracked, wherever they sit
+.env
+.env.*
+*.pem
+*.key
+*.pfx
+upbit-keys.xml
+*.log
+*.jsonl
+# editor and tool directories
+.claude/
+.vscode/
+.idea/
+graphify-out/

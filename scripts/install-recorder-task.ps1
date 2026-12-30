@@ -13,7 +13,7 @@ $trigger = @(
 )
 $tasks = @{
     "ARGUS Recorder" = @("record.ps1", "Records Upbit public order book and trades for ARGUS research. No orders, no keys.")
-    "ARGUS Terminal" = @("terminal.ps1", "ARGUS paper-trading terminal on 127.0.0.1:8787. No orders, no keys.")
+    "ARGUS Terminal" = @("terminal.ps1", "ARGUS paper-trading terminal on 127.0.0.1:8787. Sends no orders; reads the account balance when a key file is present.")
 }
 # Stopping a task does not always end the programs it started. End this project's own leftovers
 # first, or a second recorder would write the same data twice.

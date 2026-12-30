@@ -51,7 +51,7 @@ scp -r -i <키 파일> ubuntu@<서버 주소>:argus/data/raw/upbit/stream/ data-
 
 ## 3. 시계
 
-PC 시계는 NTP보다 약 2.2초 늦다(2026-12-30 측정). Windows 시계를 맞추려면 관리자 권한이 필요해 자동으로 하지 못했다. 대신 두 가지를 한다.
+PC 시계는 NTP보다 약 2.2초 늦다(2026-12-30 측정). Windows 시계를 맞추려면 관리자 권한이 필요하다. 대신 두 가지를 한다.
 
 - **프로그램 안 보정.** `src/argus/clock.py`가 NTP 서버 네 곳(time.google.com, time.cloudflare.com, time.windows.com, pool.ntp.org)에 10분마다 물어 중앙값을 쓴다. 두 곳 이상이 답하고 서로 1초 안에서 일치할 때만 받아들인다. 터미널의 수신 지연과 판단 시각이 이 보정을 쓴다.
 - **기록 데이터.** `recv_ts`는 보정하지 않은 PC 시각 그대로 저장한다. 측정한 오차는 `data/raw/upbit/clock/날짜.jsonl`에 남겨 나중에 적용할 수 있다. 실험은 거래소 시각을 쓰므로 영향이 작다.
