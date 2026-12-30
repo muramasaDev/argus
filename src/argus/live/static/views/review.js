@@ -3,7 +3,7 @@ import { fmtPrice, fmtPct, pnlClass } from "../shell.js";
 
 let root, timer = null, exps = [], picked = null;
 const won = (x) => (x == null ? "–" : Math.round(x).toLocaleString("ko-KR") + "원");
-const VERDICT_CLASS = { "기각": "muted", "근거 부족": "muted", "데이터 부족": "muted" };
+const VERDICT_CLASS = { "기각": "muted", "근거 부족": "muted", "데이터 부족": "muted", "판정 없음": "muted" };
 const kst = (ms) => new Date(ms + 9 * 3600e3).toISOString().slice(5, 16).replace("T", " ");
 const hold = (s) => (s == null ? "–" : s < 90 ? Math.round(s) + "초" : s < 5400 ? Math.round(s / 60) + "분" : (s / 3600).toFixed(1) + "시간");
 
