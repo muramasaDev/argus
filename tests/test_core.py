@@ -650,6 +650,8 @@ def test_exp015_exit_rules_stop_first_gaps_at_the_open_and_time_limit():
     late = simulate(_b([100, 101, 102, 103], [101] * 4, [99] * 4), 0, 200, 50, 2)
     assert (late["reason"], late["exit_px"], late["bars"]) == ("time", 102.0, 2)
     assert simulate(_b([100, 101], [101, 102], [99, 100]), 0, 200, 50, 10) is None        # data ended before any exit
+    gappy = simulate(_b([100, 101, 102, 103], [101] * 4, [99] * 4, slot=[0, 1, 5, 6]), 0, 200, 50, 3)
+    assert (gappy["reason"], gappy["exit_px"], gappy["bars"]) == ("time", 102.0, 2)       # the limit is time on the grid, not a count of existing bars
 
 
 def test_exp015_signals_use_confirmation_for_harmonics_and_breakout_for_necklines():
@@ -772,3 +774,17 @@ def test_exp016_verdict_rules():
     assert verdict({**good, "excess": {"mean": 0.001, "p": 0.3}}, dev) == "근거 부족"      # no better than holding the whole group
     assert verdict({**good, "net": net(0.002, 0.06)}, dev) == "근거 부족"
     assert verdict(good, {"days": 2000, "net": net(-0.001)}) == "근거 부족"
+
+
+def test_exp015_control_enters_only_on_days_that_pass_the_same_filter():
+    from datetime import date
+
+    from argus.experiments import exp015
+
+    n = 96 * 3                                                              # three days of 15-minute bars from 2018-01-01
+    b = _b([100.0] * n, [100.5] * n, [99.5] * n)
+    b["low"][98:192] = 90.0                                                 # almost any entry on the second day is stopped out
+    sig = {"cell": "D", "bar": 2, "target": 105.0, "stop": 95.0, "name": "double_bottom"}
+    for seed in range(8):
+        got, _ = exp015.market_trades(b, 1, 2, [sig], lambda d: d != date(2018, 1, 2), np.random.default_rng(seed))
+        assert got[0]["control"] == pytest.approx(got[0]["net"])            # flat prices on allowed days: control ends like the trade, by time
