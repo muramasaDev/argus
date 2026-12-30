@@ -72,6 +72,8 @@ class MarketData:
         self.tickers_at: float | None = None      # wall-clock ms of the last successful poll
         self.error: str | None = None
         self._candles: dict[tuple, tuple[float, list]] = {}
+        self.scans: dict[tuple, tuple[float, dict]] = {}
+        self.scan_lock = asyncio.Lock()
 
     def listing(self) -> dict[str, dict]:
         if self._clock() - self._names_at > LISTING_TTL_S:
@@ -206,5 +208,82 @@ async def indicator_handler(request: web.Request) -> web.Response:
     return await _analysis(request, compute)
 
 
+# ---- pattern watch: the same detection over the most traded markets ----
+
+SCAN_UNITS = ("15", "60", "240", "D")
+SCAN_BARS = 200          # candles asked per market: one request each
+SCAN_RECENT = 12         # a pattern is listed while its confirmation or breakout is at most this many closed bars old
+SCAN_TTL_S = 120.0
+
+
+def recent_patterns(rows: list[dict], threshold: float, recent: int = SCAN_RECENT) -> list[dict]:
+    """Harmonic and classical patterns on closed candles whose latest event is within `recent` bars and that still stand.
+
+    The latest event is the breakout when there is one, otherwise the confirmation. Invalidated patterns are left out.
+    """
+    from argus.analysis import api
+
+    index = {r["time"]: i for i, r in enumerate(rows)}
+    out = []
+    for x in api.detect_patterns(rows, ["harmonic", "classical"], {"threshold": threshold}):
+        if x.get("invalidated_time") is not None:
+            continue
+        event = x.get("breakout_time") or x["confirmed_time"]
+        ago = len(rows) - 1 - index[event]
+        if ago > recent:
+            continue
+        conv = x.get("convention") or {}
+        out.append({"kind": x["kind"], "name": x["name"], "name_ko": x["name_ko"], "direction": x["direction"],
+                    "status": "breakout" if x.get("breakout_time") else "confirmed", "event_time": event, "bars_ago": ago,
+                    "target": conv.get("target", conv.get("target1")), "stop": conv.get("stop")})
+    return out
+
+
+def scan(md: MarketData, unit: str, top: int, threshold: float) -> dict:
+    """Run recent_patterns over the `top` markets by 24h traded value. One market failing does not stop the rest."""
+    ranked = sorted(md.tickers, key=lambda t: -t["value_24h"])[:top]
+    rows, failed = [], []
+    for t in ranked:
+        try:
+            candles = _closed(md.candles(t["market"], unit, SCAN_BARS))
+            found = recent_patterns(candles, threshold)
+        except Exception:
+            failed.append(t["market"])
+            continue
+        last = candles[-1]["close"] if candles else None
+        rows += [{"market": t["market"], "name_market": t["name"], "last_close": last, **x} for x in found]
+    rows.sort(key=lambda r: (r["bars_ago"], r["market"]))
+    return {"unit": unit, "threshold": threshold, "scanned": len(ranked) - len(failed), "failed": failed, "bars": SCAN_BARS - 1,
+            "recent": SCAN_RECENT, "ts": time.time() * 1000, "rows": rows}
+
+
+def parse_scan_query(q) -> tuple[str, int, float]:
+    unit = q.get("unit", "60")
+    if unit not in SCAN_UNITS:
+        raise web.HTTPBadRequest(text=f"unit은 {', '.join(SCAN_UNITS)} 중 하나여야 합니다")
+    try:
+        top, threshold = int(q.get("top", "20")), float(q.get("threshold", "0.02"))
+    except ValueError:
+        raise web.HTTPBadRequest(text="top과 threshold는 숫자여야 합니다") from None
+    if not 5 <= top <= 30 or not 0.005 <= threshold <= 0.05:
+        raise web.HTTPBadRequest(text="top은 5~30, threshold는 0.005~0.05여야 합니다")
+    return unit, top, threshold
+
+
+async def scan_handler(request: web.Request) -> web.Response:
+    from argus.analysis import patterns
+
+    key = parse_scan_query(request.query)
+    md: MarketData = request.app["market_data"]
+    cache = md.scans
+    async with md.scan_lock:                          # one scan at a time: each costs a request per market
+        hit = cache.get(key)
+        if not hit or time.monotonic() - hit[0] > SCAN_TTL_S:
+            if not md.tickers:
+                raise web.HTTPServiceUnavailable(text="전 종목 시세를 아직 받지 못했습니다")
+            cache[key] = hit = (time.monotonic(), await asyncio.to_thread(scan, md, *key))
+    return web.json_response({**hit[1], "note_ko": patterns.NOTE_KO}, dumps=lambda o: json.dumps(o, ensure_ascii=False, allow_nan=False))
+
+
 def analysis_routes() -> list[tuple[str, str, object]]:
-    return [("GET", "/api/patterns", patterns_handler), ("GET", "/api/indicator", indicator_handler)]
+    return [("GET", "/api/patterns", patterns_handler), ("GET", "/api/indicator", indicator_handler), ("GET", "/api/patterns/scan", scan_handler)]

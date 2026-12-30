@@ -1,0 +1,114 @@
+// Pattern watch: the chart-analysis detection run over the most traded markets at one timeframe.
+// A row is a pattern that still stands and whose confirmation or breakout is recent. It is a list to look at, not a signal.
+import { markets, fmtPrice, fmtPct, go } from "../shell.js";
+import { open as openAnalysis } from "./analysis.js";
+
+const KEY = "argus.watch.v1";
+const KST = 9 * 3600;
+const UNITS = [["15", "15분"], ["60", "60분"], ["240", "4시간"], ["D", "일"]];
+const SENS = [[0.01, "1%"], [0.02, "2%"], [0.03, "3%"]];
+const TOPS = [10, 20, 30];
+const DIR = { bullish: ["상승형", "up"], bearish: ["하락형", "down"], neutral: ["중립", "muted"] };
+const STATUS = { breakout: "이탈 확인", confirmed: "확정" };
+
+let root, state, timer = null, seq = 0, data = null;
+
+function load() {
+  try { state = JSON.parse(localStorage.getItem(KEY)); } catch { state = null; }
+  state = { unit: "60", threshold: 0.02, top: 20, direction: "all", ...(state || {}) };
+}
+const save = () => localStorage.setItem(KEY, JSON.stringify(state));
+const kst = (t) => new Date((t + KST) * 1000).toISOString().slice(5, 16).replace("T", " ");
+const gap = (level, close) => (level == null || !close ? "" : fmtPct(level / close - 1));
+
+function controls() {
+  const press = (group, test) => root.querySelectorAll(`${group} button`).forEach((b) => b.setAttribute("aria-pressed", test(b)));
+  press(".wt-units", (b) => b.dataset.u === state.unit);
+  press(".wt-sens", (b) => Number(b.dataset.t) === state.threshold);
+  press(".wt-tops", (b) => Number(b.dataset.n) === state.top);
+  press(".wt-dirs", (b) => b.dataset.d === state.direction);
+}
+
+function draw() {
+  const tb = root.querySelector(".wt-table tbody");
+  const rows = (data?.rows || []).filter((r) => state.direction === "all" || r.direction === state.direction);
+  const live = new Map(markets().map((m) => [m.market, m]));
+  tb.replaceChildren(...rows.map((r) => {
+    const tr = document.createElement("tr");
+    tr.tabIndex = 0;
+    const [dir, dc] = DIR[r.direction] || DIR.neutral;
+    const now = live.get(r.market)?.price ?? r.last_close;
+    const cells = [
+      [r.market.slice(4), "l wt-sym"], [r.name_market, "l wt-name"], [r.name_ko, "l"], [dir, "l " + dc], [STATUS[r.status], "l"],
+      [kst(r.event_time), "num l"], [r.bars_ago === 0 ? "직전 봉" : `${r.bars_ago}봉 전`, "num"],
+      [fmtPrice(now), "num"], [r.target == null ? "–" : fmtPrice(r.target), "num"], [gap(r.target, now), "num wt-gap"],
+      [r.stop == null ? "–" : fmtPrice(r.stop), "num"], [gap(r.stop, now), "num wt-gap"],
+    ];
+    for (const [text, cls] of cells) { const td = tr.insertCell(); td.textContent = text; td.className = cls; }
+    tr.onclick = () => { openAnalysis(r.market, state.unit, state.threshold); go("analysis"); };
+    tr.onkeydown = (e) => { if (e.key === "Enter") tr.onclick(); };
+    return tr;
+  }));
+  const empty = root.querySelector(".wt-empty");
+  empty.hidden = rows.length > 0 || !data;
+  if (data) {
+    const failed = data.failed.length ? ` · 조회 실패 ${data.failed.length}종목` : "";
+    root.querySelector(".wt-count").textContent = `${rows.length}건 · ${data.scanned}종목 탐색${failed}`;
+    root.querySelector(".wt-age").textContent = `${new Date(data.ts + KST * 1000).toISOString().slice(11, 19)} KST 기준 · 종목당 최근 ${data.bars}개 확정 봉 · 최근 ${data.recent}봉 안의 확정·이탈만`;
+    root.querySelector(".wt-note").textContent = data.note_ko;
+  }
+}
+
+async function refresh() {
+  const my = ++seq;
+  const msg = root.querySelector(".wt-msg");
+  if (!data) { msg.hidden = false; msg.classList.add("wt-busy"); msg.textContent = "탐색 중 (종목마다 봉을 한 번씩 조회합니다)"; }
+  try {
+    const r = await fetch(`/api/patterns/scan?${new URLSearchParams({ unit: state.unit, top: state.top, threshold: state.threshold })}`);
+    if (!r.ok) throw new Error((await r.text()) || `HTTP ${r.status}`);
+    const body = await r.json();
+    if (my !== seq) return;
+    data = body; msg.hidden = true;
+  } catch (e) {
+    if (my !== seq) return;
+    msg.hidden = false; msg.classList.remove("wt-busy"); msg.textContent = "탐색 실패: " + e.message;
+  }
+  draw();
+}
+
+export function mount(el) {
+  root = el;
+  load();
+  const group = (cls, label, items, attr) => `<div class="sgroup ${cls}" role="group" aria-label="${label}">${items.map(([v, l]) => `<button data-${attr}="${v}">${l}</button>`).join("")}</div>`;
+  el.innerHTML = `
+    <header class="view-bar">
+      <h1>패턴 감시</h1>
+      ${group("wt-units", "봉 주기", UNITS, "u")}
+      <span class="wt-lbl">전환 폭</span>${group("wt-sens", "전환 기준 폭", SENS, "t")}
+      <span class="wt-lbl">거래대금 상위</span>${group("wt-tops", "탐색 종목 수", TOPS.map((n) => [n, n]), "n")}
+      ${group("wt-dirs", "방향", [["all", "전체"], ["bullish", "상승형"], ["bearish", "하락형"]], "d")}
+      <span class="view-note wt-age"></span>
+    </header>
+    <section class="panel wt-panel" aria-label="탐지된 패턴">
+      <h2><span class="ttl">유효한 최근 패턴</span><span class="sub wt-count"></span></h2>
+      <p class="an-note wt-note"></p>
+      <p class="ra-err wt-msg" hidden></p>
+      <div class="mk-scroll"><table class="tbl wt-table">
+        <thead><tr><th class="l">종목</th><th class="l"></th><th class="l">패턴</th><th class="l">방향</th><th class="l">상태</th><th class="l">발생 (KST)</th><th>경과</th>
+          <th>현재가</th><th>관례 목표가</th><th>현재가 대비</th><th>관례 손절가</th><th>현재가 대비</th></tr></thead>
+        <tbody></tbody></table>
+        <p class="empty wt-empty" hidden>조건에 맞는 패턴이 없습니다. 전환 폭을 낮추거나 봉 주기를 바꾸면 더 많이 잡힙니다.</p>
+      </div>
+    </section>`;
+  const bind = (cls, key, read) => el.querySelectorAll(`${cls} button`).forEach((b) => (b.onclick = () => {
+    state[key] = read(b); save(); controls();
+    if (key === "direction") draw(); else { data = null; draw(); refresh(); }
+  }));
+  bind(".wt-units", "unit", (b) => b.dataset.u);
+  bind(".wt-sens", "threshold", (b) => Number(b.dataset.t));
+  bind(".wt-tops", "top", (b) => Number(b.dataset.n));
+  bind(".wt-dirs", "direction", (b) => b.dataset.d);
+}
+
+export function show() { controls(); refresh(); timer = setInterval(refresh, 60000); }
+export function hide() { clearInterval(timer); }
