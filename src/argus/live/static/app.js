@@ -65,13 +65,15 @@
     const p = S.account && S.account.positions.find((x) => x.market === S.sel);
     const prm = S.strategy && S.strategy.params;
     const entry = p ? p.avg_cost / (1 + S.fee) : null;
-    const key = p ? `${S.sel}|${entry}|${prm && prm.tp}|${prm && prm.sl}` : "";
+    const resting = ((S.account && S.account.orders) || []).filter((o) => o.market === S.sel);
+    const key = `${S.sel}|${p ? entry : ""}|${prm && prm.tp}|${prm && prm.sl}|${resting.map((o) => o.oid + ":" + o.price).join(",")}`;
     if (key === levelKey) return;
     levelKey = key;
     for (const l of levelLines) candle.removePriceLine(l);
     levelLines = [];
-    if (!p) return;
     const add = (price, title, color, style) => levelLines.push(candle.createPriceLine({ price, title, color, lineWidth: 1, lineStyle: style, axisLabelVisible: true }));
+    for (const o of resting) add(o.price, o.side === "buy" ? "매수 대기" : "매도 대기", C(o.side === "buy" ? "--up" : "--down"), 1);
+    if (!p) return;
     add(entry, "매수 평단", C("--amber"), 0);
     if (prm && prm.tp) add(entry * (1 + prm.tp), "익절 기준", C("--gain"), 2);
     if (prm && prm.sl) add(entry * (1 - prm.sl), "손절 기준", C("--loss"), 2);
@@ -79,7 +81,8 @@
   function drawPosition() {
     // Status box over the chart: what is held in this market and how far the exits are. The figures come from position.js.
     const p = S.account && S.account.positions.find((x) => x.market === S.sel);
-    const items = window.ArgusPosition.positionItems(p, S.sel || "", S.fee, S.strategy && S.strategy.params, S.status && S.status.auto);
+    const resting = ((S.account && S.account.orders) || []).filter((o) => o.market === S.sel);
+    const items = window.ArgusPosition.positionItems(p, S.sel || "", S.fee, S.strategy && S.strategy.params, S.status && S.status.auto, resting);
     $("ch-pos").innerHTML = items.map(([k, v, cls]) => `<div><dt>${k}</dt><dd class="num ${cls}">${v}</dd></div>`).join("");
   }
   function drawMarkers() {
@@ -138,9 +141,16 @@
     const imb = sa + sb > 0 ? (sb - sa) / (sb + sa) : 0;
     $("mid-imb").textContent = (sb / (sa + sb) * 100).toFixed(0) + "%";
     $("imb-bar").style.width = (sb / (sa + sb) * 100).toFixed(1) + "%";
-    setNum($("f-imb"), (imb > 0 ? "+" : "") + imb.toFixed(2) + " / 기준 +" + S.strategy.params.imb_enter.toFixed(2), imb >= S.strategy.params.imb_enter ? 1 : undefined);
-    const cost = 2 * S.fee + (ask - bid) / ((ask + bid) / 2);
-    $("f-cost").textContent = (cost * 100).toFixed(3) + "%";
+    if (S.strategy && S.strategy.passive) {
+      // A resting order earns the spread instead of paying it: what matters is whether the spread clears the fees.
+      const edge = (ask - bid) / bid, need = 2 * S.fee + S.strategy.params.margin;
+      setNum($("f-imb"), (edge * 100).toFixed(3) + "% / 기준 " + (need * 100).toFixed(2) + "% 초과", edge > need ? 1 : undefined);
+      $("f-cost").textContent = (2 * S.fee * 100).toFixed(2) + "%";
+    } else if (S.strategy) {
+      setNum($("f-imb"), (imb > 0 ? "+" : "") + imb.toFixed(2) + " / 기준 +" + S.strategy.params.imb_enter.toFixed(2), imb >= S.strategy.params.imb_enter ? 1 : undefined);
+      const cost = 2 * S.fee + (ask - bid) / ((ask + bid) / 2);
+      $("f-cost").textContent = (cost * 100).toFixed(3) + "%";
+    }
     bidRows[0].r.classList.toggle("mine", !!pos);
   }
   // How old the visible book is. Past one second it turns amber: the numbers may no longer be the market.
@@ -154,6 +164,11 @@
 
   function drawFlow() {
     if (!S.strategy) return;
+    if (S.strategy.passive) {
+      const o = ((S.account && S.account.orders) || []).find((x) => x.market === S.sel);
+      $("f-flow").textContent = o ? `${o.side === "buy" ? "매수" : "매도"} ${krw(o.price)} · 앞 물량 ${qty(o.queue)}` : "없음";
+      return;
+    }
     const w = S.strategy.params.flow_window_s * 1000, now = Date.now();
     let buy = 0, sell = 0;
     for (const t of S.trades[S.sel] || []) if (t.ts > now - w - 2000) (t.b ? (buy += t.p * t.v) : (sell += t.p * t.v));
@@ -282,7 +297,7 @@
   setInterval(loadLower, 60000);  // reports are regenerated on disk while the terminal stays open
 
   // ---------- log and blotter ----------
-  const KIND = { ENTRY: "진입", EXIT: "청산", REJECT: "거절", RISK: "위험", WARN: "경고", INFO: "안내" };
+  const KIND = { ENTRY: "진입", EXIT: "청산", ORDER: "주문", CANCEL: "취소", REJECT: "거절", RISK: "위험", WARN: "경고", INFO: "안내" };
   function logRow(l) {
     const r = document.createElement("div");
     r.className = "lg " + l.kind;
@@ -457,10 +472,19 @@
     const p = m.strategy.params;
     $("s-name").textContent = m.strategy.name;
     $("s-status").textContent = m.strategy.status;
-    $("f-tp").textContent = `+${(p.tp * 100).toFixed(2)}% / -${(p.sl * 100).toFixed(2)}%`;
+    if (m.strategy.passive) {
+      $("l-imb").textContent = "스프레드 (매수 호가 대비)";
+      $("l-flow").textContent = "대기 주문";
+      $("l-cost").textContent = "왕복 수수료";
+      $("l-tp").textContent = "주문 유지 시간";
+      $("f-tp").textContent = `매수 ${p.entry_wait_s}초 / 매도 ${p.exit_wait_s}초`;
+      $("imb-th").hidden = true;
+    } else {
+      $("f-tp").textContent = `+${(p.tp * 100).toFixed(2)}% / -${(p.sl * 100).toFixed(2)}%`;
+    }
     $("acct-fee").textContent = `수수료 편도 ${(m.fee * 100).toFixed(2)}%`;
     $("ft-fee").textContent = `편도 ${(m.fee * 100).toFixed(2)}%`;
-    $("imb-th").style.left = ((1 + p.imb_enter) / 2 * 100) + "%";
+    if (!m.strategy.passive) $("imb-th").style.left = ((1 + p.imb_enter) / 2 * 100) + "%";
     addLogs(m.logs, true);
     addTrades(m.blotter, true);
     eqBase = m.account.seed;

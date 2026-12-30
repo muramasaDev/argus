@@ -7,9 +7,16 @@
   const qty = (x) => x.toFixed(x >= 100 ? 2 : 4);
   const tone = (x) => (x > 0 ? "gain" : x < 0 ? "loss" : "");
 
-  function positionItems(position, market, fee, params, autoOn) {
+  // A resting order: side, price, how much of it has filled, and the size assumed to be ahead of it in the queue.
+  function orderItems(orders) {
+    return (orders || []).map((o) => [
+      o.side === "buy" ? "매수 대기" : "매도 대기",
+      `${o.price.toLocaleString("en-US")} × ${qty(o.qty - o.filled)} · 앞 물량 ${qty(o.queue)}`, ""]);
+  }
+
+  function positionItems(position, market, fee, params, autoOn, orders) {
     if (!position || !(position.qty > 0)) {
-      return [["보유", "없음", ""], ["자동 진입", autoOn ? "켜짐" : "꺼짐", ""]];
+      return [["보유", "없음", ""], ["자동 진입", autoOn ? "켜짐" : "꺼짐", ""], ...orderItems(orders)];
     }
     const mark = position.value / position.qty;
     const entry = position.avg_cost / (1 + fee);
@@ -21,7 +28,7 @@
     ];
     if (params && params.tp) items.push(["익절까지", pct(entry * (1 + params.tp) / mark - 1), ""]);
     if (params && params.sl) items.push(["손절까지", pct(entry * (1 - params.sl) / mark - 1), ""]);
-    return items;
+    return items.concat(orderItems(orders));
   }
 
   root.ArgusPosition = { positionItems };
