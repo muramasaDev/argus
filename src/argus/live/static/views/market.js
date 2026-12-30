@@ -2,8 +2,11 @@
 import { markets, marketsMeta, fmtPrice, fmtPct, fmtValue, signClass, go } from "../shell.js";
 import * as multichart from "./multichart.js";
 import { INK, tint } from "./chartkit.js";
+import * as watch from "./watchlist.js";
 
-let root, sort = { key: "value_24h", dir: -1 }, timer = null, filter = "";
+let root, sort = { key: "value_24h", dir: -1 }, timer = null, filter = "", favOnly = false, alertFor = null;
+const STAR = '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M8 1.8l1.9 3.9 4.3.6-3.1 3 .7 4.3L8 11.6l-3.8 2 .7-4.3-3.1-3 4.3-.6z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>';
+const BELL = '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M4 11V7.5a4 4 0 018 0V11l1.2 1.5H2.8zM6.6 14h2.8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/></svg>';
 const TOP = 48;
 
 // Squarified treemap (Bruls, Huizing, van Wijk 2000): rectangles with area proportional to weight and aspect ratios near 1.
@@ -57,7 +60,8 @@ function drawMap() {
 
 function drawTable() {
   const q = filter.trim().toUpperCase();
-  const rows = markets().filter((m) => !q || m.market.includes(q) || m.name.includes(filter.trim()))
+  const waiting = new Set(watch.alerts().filter((a) => !a.hit).map((a) => a.market));
+  const rows = markets().filter((m) => (!favOnly || watch.isFav(m.market)) && (!q || m.market.includes(q) || m.name.includes(filter.trim())))
     .sort((a, b) => (typeof a[sort.key] === "string" ? a[sort.key].localeCompare(b[sort.key]) : a[sort.key] - b[sort.key]) * sort.dir);
   const tb = root.querySelector(".mk-table tbody");
   tb.replaceChildren(...rows.map((m, i) => {
@@ -65,6 +69,17 @@ function drawTable() {
     tr.tabIndex = 0;
     const cell = (text, cls) => { const td = tr.insertCell(); td.textContent = text; if (cls) td.className = cls; };
     cell(i + 1, "num rank");
+    const act = tr.insertCell(); act.className = "mk-act";
+    const icon = (svg, on, label, fn) => {
+      const b = document.createElement("button");
+      b.type = "button"; b.className = "mk-ico"; b.innerHTML = svg; b.title = label; b.setAttribute("aria-label", `${m.market.slice(4)} ${label}`);
+      b.setAttribute("aria-pressed", String(on));
+      b.onclick = (e) => { e.stopPropagation(); fn(); };
+      b.onkeydown = (e) => e.stopPropagation();
+      act.append(b);
+    };
+    icon(STAR, watch.isFav(m.market), watch.isFav(m.market) ? "관심 종목에서 빼기" : "관심 종목에 넣기", () => watch.toggleFav(m.market));
+    icon(BELL, waiting.has(m.market), "가격 알림", () => { alertFor = m.market; drawAlerts(true); });
     const name = tr.insertCell(); name.className = "l";
     name.innerHTML = `<b>${m.market.slice(4)}</b> <span class="muted"></span>`; name.lastChild.textContent = m.name;
     cell(fmtPrice(m.price), "num " + signClass(m.change));
@@ -78,6 +93,27 @@ function drawTable() {
     return tr;
   }));
   root.querySelectorAll(".mk-table th[data-k]").forEach((th) => th.setAttribute("aria-sort", th.dataset.k === sort.key ? (sort.dir < 0 ? "descending" : "ascending") : "none"));
+}
+
+function drawAlerts(focus) {
+  const bar = root.querySelector(".mk-alerts"), list = watch.alerts();
+  bar.hidden = !alertFor && !list.length;
+  const form = bar.querySelector("form");
+  form.hidden = !alertFor;
+  if (alertFor) {
+    const m = markets().find((x) => x.market === alertFor);
+    bar.querySelector(".mk-al-mkt").textContent = alertFor.slice(4);
+    bar.querySelector(".mk-al-now").textContent = m ? "현재가 " + fmtPrice(m.price) : "";
+    if (focus) { const i = bar.querySelector("input"); i.value = ""; i.focus(); }
+  }
+  bar.querySelector(".mk-al-list").replaceChildren(...list.map((a) => {
+    const c = document.createElement("button");
+    c.type = "button"; c.className = "chip mk-al" + (a.hit ? " hit" : "");
+    c.textContent = `${a.market.slice(4)} ${fmtPrice(a.price)} ${a.up ? "이상" : "이하"}${a.hit ? " · 도달" : ""}`;
+    c.title = "눌러서 지우기";
+    c.onclick = () => watch.removeAlert(a.id);
+    return c;
+  }));
 }
 
 function drawSummary() {
@@ -94,7 +130,7 @@ function drawSummary() {
   else if (meta.ts) { age.textContent = `${Math.max(0, Math.round((Date.now() - meta.ts) / 1000))}초 전 시세`; age.className = "view-note mk-age"; }
 }
 
-function draw() { drawSummary(); drawMap(); drawTable(); }
+function draw() { drawSummary(); drawMap(); drawTable(); drawAlerts(); }
 
 export function mount(el) {
   root = el;
@@ -111,9 +147,16 @@ export function mount(el) {
         <div class="mk-map"></div>
       </section>
       <section class="panel mk-list" aria-label="전 종목 시세">
-        <h2><span class="ttl">전 종목 시세</span><input class="mk-filter" type="search" placeholder="종목 검색" aria-label="종목 검색"></h2>
+        <h2><span class="ttl">전 종목 시세</span><button type="button" class="chip mk-fav" aria-pressed="false">관심 종목</button><input class="mk-filter" type="search" placeholder="종목 검색" aria-label="종목 검색"></h2>
+        <div class="mk-alerts" hidden>
+          <form autocomplete="off"><b class="mk-al-mkt"></b><span class="muted mk-al-now"></span>
+            <input class="tk-input num" inputmode="decimal" placeholder="알림 가격" aria-label="알림 가격">
+            <button type="submit" class="chip">알림 추가</button><button type="button" class="chip mk-al-cancel">취소</button>
+            <span class="mk-al-msg" role="status"></span></form>
+          <div class="mk-al-list"></div>
+        </div>
         <div class="mk-scroll"><table class="tbl mk-table">
-          <thead><tr><th>순위</th><th data-k="market" class="l">종목</th><th data-k="price">현재가</th><th data-k="change">등락률</th>
+          <thead><tr><th>순위</th><th aria-label="관심·알림"></th><th data-k="market" class="l">종목</th><th data-k="price">현재가</th><th data-k="change">등락률</th>
             <th data-k="value_24h">거래대금</th><th data-k="high">고가</th><th data-k="low">저가</th><th>구분</th></tr></thead>
           <tbody></tbody></table></div>
       </section>
@@ -123,6 +166,17 @@ export function mount(el) {
     drawTable();
   }));
   el.querySelector(".mk-filter").oninput = (e) => { filter = e.target.value; drawTable(); };
+  el.querySelector(".mk-fav").onclick = (e) => { favOnly = !favOnly; e.currentTarget.setAttribute("aria-pressed", String(favOnly)); drawTable(); };
+  el.querySelector(".mk-al-cancel").onclick = () => { alertFor = null; drawAlerts(); };
+  el.querySelector(".mk-alerts form").onsubmit = (e) => {
+    e.preventDefault();
+    const m = markets().find((x) => x.market === alertFor), msg = el.querySelector(".mk-al-msg");
+    const price = Number(e.currentTarget.querySelector("input").value.replace(/,/g, ""));
+    if (!m || !watch.addAlert(alertFor, price, m.price)) { msg.textContent = "현재가와 다른 0보다 큰 가격을 입력하세요"; return; }
+    msg.textContent = ""; alertFor = null;
+    drawAlerts();
+  };
+  addEventListener("argus:watch", () => { if (root) { drawTable(); drawAlerts(); } });
   new ResizeObserver(() => drawMap()).observe(el.querySelector(".mk-map"));
 }
 export function show() { draw(); timer = setInterval(draw, 5000); }

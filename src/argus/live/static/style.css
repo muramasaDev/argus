@@ -541,3 +541,21 @@ section.view { display: flex; flex-direction: column; }
 .tk-msg.done { color: var(--text); }
 .ticket .btn:disabled { opacity: 0.4; cursor: default; }
 .tk-row[hidden] { display: none; }
+
+/* watchlist and price alerts */
+.mk-act { width: 52px; white-space: nowrap; padding-right: 0 !important; }
+.mk-ico { width: 24px; height: 24px; padding: 0; background: none; border: 0; border-radius: 4px; color: var(--faint); cursor: pointer; vertical-align: middle; }
+.mk-ico:hover { color: var(--text); }
+.mk-ico[aria-pressed="true"] { color: var(--amber); }
+.mk-ico:focus-visible { outline: 1px solid var(--ink); outline-offset: -1px; }
+.mk-fav { margin-left: 12px; }
+.mk-list h2 .mk-filter { margin-left: auto; }
+.mk-alerts { padding: 8px 12px; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; }
+.mk-alerts[hidden], .mk-alerts form[hidden] { display: none; }
+.mk-alerts form { display: flex; align-items: center; gap: 8px; }
+.mk-al-list { display: flex; flex-wrap: wrap; gap: 4px; }
+.mk-al-list:empty { display: none; }
+.mk-al.hit { color: var(--amber); border-color: var(--amber); }
+.mk-al-msg { color: var(--amber); }
+.toasts { position: fixed; right: 12px; bottom: 40px; z-index: 30; display: flex; flex-direction: column; gap: 8px; }
+.toast { display: flex; align-items: center; gap: 12px; padding: 8px 12px; background: var(--raise); border: 1px solid var(--amber); border-radius: 4px; color: var(--ink); font: 500 13px var(--sans); }

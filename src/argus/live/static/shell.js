@@ -15,6 +15,7 @@ let snapshot = { ts: null, error: null, markets: [] };
 let current = "trade";
 const mounted = new Set();
 
+import * as watchlist from "./views/watchlist.js";
 export const markets = () => snapshot.markets;
 export const marketsMeta = () => ({ ts: snapshot.ts, error: snapshot.error });
 export const signClass = (x) => (x > 0 ? "up" : x < 0 ? "down" : "");      // price direction
@@ -32,10 +33,25 @@ export function fmtValue(krw) {
   return Math.round(krw / 1e6).toLocaleString("ko-KR") + "백만";
 }
 
+// A fired price alert stays on screen until it is dismissed: it is the one message that must not scroll away.
+function toast(a) {
+  const host = document.getElementById("toasts"), el = document.createElement("div");
+  el.className = "toast";
+  const text = document.createElement("span"), close = document.createElement("button");
+  text.textContent = `${a.market.slice(4)} ${fmtPrice(a.at)} · 알림가 ${fmtPrice(a.price)} ${a.up ? "이상" : "이하"} 도달`;
+  close.type = "button"; close.textContent = "닫기"; close.className = "chip";
+  close.onclick = () => el.remove();
+  el.append(text, close);
+  host.append(el);
+}
+
 async function pollMarkets() {
   try {
     const r = await fetch("/api/markets");
-    if (r.ok) snapshot = await r.json();
+    if (r.ok) {
+      snapshot = await r.json();
+      for (const a of watchlist.check(snapshot.markets)) toast(a);
+    }
   } catch { /* keep the last snapshot; its age shows in the views */ }
 }
 

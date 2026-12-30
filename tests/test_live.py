@@ -557,3 +557,38 @@ def test_risk_day_does_not_start_before_a_held_market_has_a_quote(tmp_path):
     e.on_message(book_msg("KRW-X", 1001.0, 1000.0, 5000.0, 5000.0, t), t)
     a = e.account()
     assert e.risk._day is not None and abs(a["risk"]["day_pnl"]) < 0.01 and e.risk._day_start > 900_000
+
+
+def test_price_alert_fires_once_when_the_price_crosses_from_its_side():
+    """Watchlist and alerts live in the browser, so the module is run through node with a stand-in store."""
+    import json
+    from pathlib import Path
+    import shutil
+    import subprocess
+
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("node is not installed")
+    module = Path(__file__).resolve().parents[1] / "src" / "argus" / "live" / "static" / "views" / "watchlist.js"
+    script = """
+const store = {}; globalThis.localStorage = { getItem: (k) => store[k] ?? null, setItem: (k, v) => { store[k] = v; } };
+globalThis.dispatchEvent = () => {}; globalThis.Event = class {};
+const w = await import(process.argv[1]);
+const px = (p) => [{ market: "KRW-BTC", price: p }];
+w.toggleFav("KRW-ETH");
+const out = { fav: w.favs(), same: w.addAlert("KRW-BTC", 100, 100), zero: w.addAlert("KRW-BTC", 0, 100),
+  added: [w.addAlert("KRW-BTC", 110, 100), w.addAlert("KRW-BTC", 90, 100)] };
+out.before = w.check(px(105)).length;
+out.up = w.check(px(111)).map((a) => [a.price, a.up, a.at]);
+out.again = w.check(px(120)).length;
+out.down = w.check(px(89)).map((a) => [a.price, a.up, a.at]);
+out.saved = JSON.parse(store["argus.watch.v1"]).alerts.filter((a) => a.hit).length;
+w.removeAlert(w.alerts()[0].id); out.left = w.alerts().length;
+console.log(JSON.stringify(out));
+"""
+    out = subprocess.run([node, "--input-type=module", "-e", script, module.as_uri()], capture_output=True, text=True,
+                         encoding="utf-8", check=True).stdout
+    got = json.loads(out)
+    assert got["fav"] == ["KRW-ETH"] and got["same"] is False and got["zero"] is False and got["added"] == [True, True]
+    assert got["before"] == 0 and got["up"] == [[110, True, 111]] and got["again"] == 0 and got["down"] == [[90, False, 89]]
+    assert got["saved"] == 2 and got["left"] == 1
