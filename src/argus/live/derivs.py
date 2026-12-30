@@ -13,6 +13,7 @@ import json
 import re
 import time
 from collections import deque
+from pathlib import Path
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
@@ -76,12 +77,14 @@ def price_buckets(rows: list[dict], bins: int = 24) -> dict:
 
 
 class Derivs:
-    def __init__(self, symbols=SYMBOLS, get=_get, clock=time.monotonic):
+    def __init__(self, symbols=SYMBOLS, get=_get, clock=time.monotonic, record_dir: Path | None = None):
         self.symbols, self._get, self._clock = tuple(symbols), get, clock
+        self._dir = record_dir                       # liquidation prints are appended here; no free source has their history
         self._cache: dict[tuple, tuple[float, object]] = {}
         self.liquidations: deque[dict] = deque(maxlen=KEEP)
         self.stream_since_ms: int | None = None      # start of the current uninterrupted collection
         self.stream_state = "연결 전"
+        self.record_error: str | None = None
 
     def _cached(self, key: tuple, ttl: float, make):
         hit = self._cache.get(key)
@@ -104,6 +107,20 @@ class Derivs:
         return self._cached((kind, symbol), TTL_S[kind],
                             lambda: parse_series(kind, self._get(path, {"category": "linear", "symbol": symbol, **params})))
 
+    def record(self, rows: list[dict], now_ms: int | None = None) -> None:
+        """Append rows to the day's file (UTC date of arrival). A write error stops recording, not the stream."""
+        if self._dir is None or not rows:
+            return
+        now_ms = int(time.time() * 1000) if now_ms is None else now_ms
+        try:
+            self._dir.mkdir(parents=True, exist_ok=True)
+            day = time.strftime("%Y-%m-%d", time.gmtime(now_ms / 1000))
+            with open(self._dir / f"{day}.jsonl", "a", encoding="utf-8") as f:
+                for r in rows:
+                    f.write(json.dumps({**r, "recv_ms": now_ms}, ensure_ascii=False) + "\n")
+        except OSError as e:
+            self._dir, self.record_error = None, f"{type(e).__name__}: {e}"
+
     async def keep_streaming(self) -> None:
         """Collect liquidation prints until cancelled; reconnect with a growing pause after a drop."""
         pause = 1.0
@@ -112,15 +129,19 @@ class Derivs:
                 async with aiohttp.ClientSession() as session, session.ws_connect(STREAM, heartbeat=20) as ws:
                     await ws.send_json({"op": "subscribe", "args": [f"allLiquidation.{s}" for s in self.symbols]})
                     self.stream_since_ms, self.stream_state, pause = int(time.time() * 1000), "수신 중", 1.0
+                    self.record([{"type": "connected"}])      # marks where an uninterrupted stretch begins
                     async for m in ws:
                         if m.type != aiohttp.WSMsgType.TEXT:
                             break
-                        self.liquidations.extend(parse_liquidations(json.loads(m.data)))
+                        rows = parse_liquidations(json.loads(m.data))
+                        self.liquidations.extend(rows)
+                        self.record(rows)
                 self.stream_state = "끊김, 재연결 대기"
             except asyncio.CancelledError:
                 raise
             except Exception as e:
                 self.stream_state = f"오류: {type(e).__name__}"
+            self.record([{"type": "disconnected"}])
             self.stream_since_ms = None          # a gap: totals before and after it must not be read as one period
             await asyncio.sleep(pause)
             pause = min(pause * 2, 60.0)
