@@ -291,6 +291,7 @@
     $("tk-fee").textContent = q > 0 && px ? krw(q * px * S.fee) + "원" : "–";
     const send = $("tk-send");
     send.textContent = buy ? "모의 매수" : "모의 매도";
+    send.classList.toggle("sell", !buy);
     send.disabled = buy ? amount < 5000 : !pos;
   }
   const ticketSay = (text, kind) => { const o = $("tk-msg"); o.textContent = text; o.className = "tk-msg " + (kind || ""); };
@@ -514,7 +515,7 @@
     }
     if (t.price != null) S.lastPx[S.sel] = t.price;
     setNum($("ch-chg"), t.chg == null ? "–" : pct(t.chg) + "  " + signed(t.chg_abs), t.chg);
-    $("ch-stats").textContent = t.high ? `고 ${krw(t.high)}  저 ${krw(t.low)}  24시간 거래대금 ${(t.val24 / 1e8).toFixed(0)}억` : "";
+    $("ch-stats").textContent = t.high ? `고 ${krw(t.high)}  저 ${krw(t.low)}  ${(t.val24 / 1e8).toFixed(0)}억` : "";
     for (const el of document.querySelectorAll(".tab")) {
       const k = S.tickers[el.dataset.m] || {};
       el.querySelector(".p").textContent = krw(k.price);

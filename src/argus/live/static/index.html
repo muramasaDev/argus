@@ -10,7 +10,7 @@
 <link rel="apple-touch-icon" href="/static/brand/web/app-dark.png">
 <link rel="manifest" href="/static/brand/manifest.webmanifest">
 <meta name="theme-color" content="#000000">
-<link rel="stylesheet" href="/static/style.css?v=45">
+<link rel="stylesheet" href="/static/style.css?v=48">
 </head>
 <body>
 <header class="top">
@@ -84,10 +84,10 @@
 
   <section class="panel chart" aria-label="차트">
     <h2><span class="ttl" id="ch-code"></span> <span class="px num" id="ch-px">–</span> <span class="num" id="ch-chg">–</span>
-      <span class="right sub" id="ch-stats"></span></h2>
+      <span class="right sub" id="ch-stats" title="고가, 저가, 24시간 거래대금"></span></h2>
     <div id="chart" class="chart-box"></div>
     <dl class="ch-pos" id="ch-pos" aria-label="이 종목의 보유 상태"></dl>
-    <div class="chart-note">1분 봉, KST. 화살표는 이 터미널의 매수와 매도, 가로선은 보유분의 평단과 익절·손절 기준, 왼쪽 위는 이 종목의 보유 상태</div>
+    <div class="chart-note" title="화살표는 이 터미널의 매수와 매도, 가로선은 보유분의 평단과 익절·손절 기준, 왼쪽 위는 이 종목의 보유 상태">1분 봉, KST</div>
   </section>
 
   <aside class="side">
@@ -263,7 +263,7 @@
 
 <script src="/static/vendor/lightweight-charts.js"></script>
 <script src="/static/position.js?v=2"></script>
-<script src="/static/app.js?v=33"></script>
+<script src="/static/app.js?v=34"></script>
 <script type="module" src="/static/shell.js?v=31"></script>
 </body>
 </html>
