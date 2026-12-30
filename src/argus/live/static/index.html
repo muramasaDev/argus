@@ -10,7 +10,7 @@
 <link rel="apple-touch-icon" href="/static/brand/web/app-dark.png">
 <link rel="manifest" href="/static/brand/manifest.webmanifest">
 <meta name="theme-color" content="#000000">
-<link rel="stylesheet" href="/static/style.css?v=53">
+<link rel="stylesheet" href="/static/style.css?v=54">
 </head>
 <body>
 <header class="top">
@@ -90,39 +90,36 @@
     <div class="chart-note" title="화살표는 이 터미널의 매수와 매도, 가로선은 보유분의 평단과 익절·손절 기준, 왼쪽 위는 이 종목의 보유 상태">1분 봉, KST</div>
   </section>
 
-  <aside class="side">
-    <section class="panel acct" aria-label="계좌">
-      <h2><span class="ttl" id="acct-ttl">모의 계좌</span> <span class="right sub" id="acct-fee"></span></h2>
-      <div class="equity"><span class="lbl">평가자산</span><span class="num big" id="a-equity">–</span><span class="num" id="a-ret">–</span></div>
-      <div id="eq-chart" class="eq-box"></div>
-      <dl class="kv">
-        <div><dt>시드</dt><dd class="num" id="a-seed">–</dd></div>
-        <div><dt>현금</dt><dd class="num" id="a-cash">–</dd></div>
-        <div><dt>매매 중인 금액</dt><dd class="num" id="a-pos">–</dd></div>
-        <div><dt>미실현 손익</dt><dd class="num" id="a-unreal">–</dd></div>
-        <div><dt>실현 손익</dt><dd class="num" id="a-real">–</dd></div>
-        <div><dt>누적 수수료</dt><dd class="num" id="a-fees">–</dd></div>
-        <div><dt>청산 거래</dt><dd class="num" id="a-trades">–</dd></div>
-        <div><dt>승률</dt><dd class="num" id="a-win">–</dd></div>
-      </dl>
-      <table class="tbl pos" id="pos-tbl">
-        <thead><tr><th>보유</th><th>수량</th><th>평단</th><th>평가액</th><th title="지금 청산할 때의 수익률, 수수료 차감 후">수익률</th></tr></thead>
-        <tbody id="pos"></tbody>
-      </table>
-    </section>
 
-    <section class="panel racct" aria-label="실계좌 잔고" id="racct" hidden>
-      <h2><span class="ttl">실계좌</span> <span class="sub">조회 전용</span><span class="right sub" id="ra-age"></span></h2>
-      <dl class="kv">
-        <div><dt>총 평가</dt><dd class="num" id="ra-total">–</dd></div>
-        <div><dt>원화</dt><dd class="num" id="ra-krw">–</dd></div>
-        <div id="ra-bybit-row" hidden><dt>Bybit</dt><dd class="num" id="ra-bybit">–</dd></div>
-      </dl>
-      <table class="tbl pos">
-        <thead><tr><th>보유</th><th>수량</th><th>평균 단가</th><th>평가액</th><th>수익률</th></tr></thead>
-        <tbody id="ra-coins"></tbody>
-      </table>
-      <p class="ra-err" id="ra-err" hidden></p>
+  <aside class="side">
+    <section class="panel order" aria-label="주문">
+      <h2><span class="ttl">주문</span> <span class="sub">모의 시장가</span><span class="right sub" id="acct-fee"></span></h2>
+      <form class="ticket" id="view-order" autocomplete="off">
+        <div class="tk-seg" role="group" aria-label="주문 방향">
+          <button type="button" id="tk-buy" aria-pressed="true">매수</button>
+          <button type="button" id="tk-sell" aria-pressed="false">매도</button>
+        </div>
+        <div class="tk-line"><span class="tk-mkt" id="tk-market">–</span><span class="sub" id="tk-avail"></span></div>
+        <div class="tk-block" id="tk-buy-row">
+          <label class="tk-field"><span>금액</span><input class="num" id="tk-krw" inputmode="numeric" placeholder="0" aria-describedby="tk-msg"><span>원</span></label>
+          <span class="tk-quick" role="group" aria-label="현금 대비 비율">
+          <button type="button" class="chip" data-f="0.1">10%</button><button type="button" class="chip" data-f="0.25">25%</button><button type="button" class="chip" data-f="0.5">50%</button><button type="button" class="chip" data-f="1">전액</button>
+        </span>
+        </div>
+        <div class="tk-block" id="tk-sell-row" hidden>
+          <span class="tk-label">매도 비율</span>
+          <span class="tk-quick" role="group" aria-label="보유 수량 대비 비율">
+          <button type="button" class="chip" data-s="0.25" aria-pressed="false">25%</button><button type="button" class="chip" data-s="0.5" aria-pressed="false">50%</button><button type="button" class="chip" data-s="1" aria-pressed="true">전량</button>
+        </span>
+        </div>
+        <dl class="kv tk-est">
+          <div><dt>예상 체결가</dt><dd class="num" id="tk-px">–</dd></div>
+          <div><dt>예상 수량</dt><dd class="num" id="tk-qty">–</dd></div>
+          <div><dt>수수료</dt><dd class="num" id="tk-fee">–</dd></div>
+        </dl>
+        <button type="submit" class="btn" id="tk-send">모의 매수</button>
+        <span class="tk-msg" id="tk-msg" role="status"></span>
+      </form>
     </section>
 
     <section class="panel strat" aria-label="전략과 위험 한도">
@@ -147,19 +144,37 @@
 
   </aside>
 
-  <div class="lower">
-  <section class="panel log" aria-label="판단 기록">
-    <h2 title="전략이 내린 결정과 거절 사유"><span class="ttl">판단 기록</span></h2>
-    <div class="scroll" id="log"></div>
-  </section>
-
-  <section class="panel blotter" aria-label="거래 내역">
+  <section class="panel lower" aria-label="계좌와 기록">
     <h2 class="seg" role="tablist">
-      <button class="segb" id="tab-order" role="tab" aria-selected="true" aria-controls="view-order">주문</button>
+      <button class="segb" id="tab-account" role="tab" aria-selected="true" aria-controls="view-account"><span id="acct-ttl">모의 계좌</span></button>
+      <button class="segb" id="tab-log" role="tab" aria-selected="false" aria-controls="view-log">판단 기록</button>
       <button class="segb" id="tab-blotter" role="tab" aria-selected="false" aria-controls="view-blotter">거래</button>
       <button class="segb" id="tab-research" role="tab" aria-selected="false" aria-controls="view-research">검증 <span class="num" id="research-n"></span></button>
       <button class="segb" id="tab-ready" role="tab" aria-selected="false" aria-controls="view-ready">실거래 <span class="num" id="ready-n"></span></button>
-      <span class="sub" id="lower-sub">모의 시장가</span></h2>
+      <button class="segb" id="tab-racct" role="tab" aria-selected="false" aria-controls="view-racct" hidden>실계좌</button>
+      <span class="sub" id="lower-sub">수수료 차감 후</span></h2>
+    <div class="scroll acct" id="view-account" role="tabpanel">
+      <div class="acct-sum"><div class="equity"><span class="lbl">평가자산</span><span class="num big" id="a-equity">–</span><span class="num" id="a-ret">–</span></div>
+      <div id="eq-chart" class="eq-box"></div>
+      <dl class="kv">
+        <div><dt>시드</dt><dd class="num" id="a-seed">–</dd></div>
+        <div><dt>현금</dt><dd class="num" id="a-cash">–</dd></div>
+        <div><dt>매매 중인 금액</dt><dd class="num" id="a-pos">–</dd></div>
+        <div><dt>미실현 손익</dt><dd class="num" id="a-unreal">–</dd></div>
+        <div><dt>실현 손익</dt><dd class="num" id="a-real">–</dd></div>
+        <div><dt>누적 수수료</dt><dd class="num" id="a-fees">–</dd></div>
+        <div><dt>청산 거래</dt><dd class="num" id="a-trades">–</dd></div>
+        <div><dt>승률</dt><dd class="num" id="a-win">–</dd></div>
+      </dl>
+      </div>
+      <div class="acct-pos">
+      <table class="tbl pos" id="pos-tbl">
+        <thead><tr><th>보유</th><th>수량</th><th>평단</th><th>평가액</th><th title="지금 청산할 때의 수익률, 수수료 차감 후">수익률</th></tr></thead>
+        <tbody id="pos"></tbody>
+      </table>
+      </div>
+    </div>
+    <div class="scroll" id="view-log" role="tabpanel" hidden><div id="log"></div></div>
     <div class="scroll" id="view-research" role="tabpanel" hidden>
       <p class="empty" id="research-empty">실험 결과 파일이 없습니다. <code>uv run argus exp001</code>처럼 실험을 실행하면 판정이 여기에 표시됩니다.</p>
       <div id="research"></div>
@@ -170,40 +185,6 @@
         <tbody id="ready"></tbody>
       </table>
     </div>
-    <form class="scroll ticket" id="view-order" role="tabpanel" autocomplete="off">
-      <div class="tk-row">
-        <span class="tk-mkt" id="tk-market">–</span>
-        <span class="tk-side" role="group" aria-label="주문 방향">
-          <button type="button" class="chip" id="tk-buy" aria-pressed="true">매수</button>
-          <button type="button" class="chip" id="tk-sell" aria-pressed="false">매도</button>
-        </span>
-        <span class="sub" id="tk-avail"></span>
-      </div>
-      <div class="tk-row" id="tk-buy-row">
-        <label class="tk-label" for="tk-krw">주문 금액</label>
-        <input class="tk-input num" id="tk-krw" inputmode="numeric" placeholder="0" aria-describedby="tk-msg">
-        <span class="tk-unit">원</span>
-        <span class="tk-quick" role="group" aria-label="현금 대비 비율">
-          <button type="button" class="chip" data-f="0.1">10%</button><button type="button" class="chip" data-f="0.25">25%</button><button type="button" class="chip" data-f="0.5">50%</button><button type="button" class="chip" data-f="1">전액</button>
-        </span>
-      </div>
-      <div class="tk-row" id="tk-sell-row" hidden>
-        <span class="tk-label">매도 비율</span>
-        <span class="tk-quick" role="group" aria-label="보유 수량 대비 비율">
-          <button type="button" class="chip" data-s="0.25" aria-pressed="false">25%</button><button type="button" class="chip" data-s="0.5" aria-pressed="false">50%</button><button type="button" class="chip" data-s="1" aria-pressed="true">전량</button>
-        </span>
-      </div>
-      <dl class="kv tk-est">
-        <div><dt>예상 체결가</dt><dd class="num" id="tk-px">–</dd></div>
-        <div><dt>예상 수량</dt><dd class="num" id="tk-qty">–</dd></div>
-        <div><dt>수수료</dt><dd class="num" id="tk-fee">–</dd></div>
-        <div><dt>주문 방식</dt><dd>시장가</dd></div>
-      </dl>
-      <div class="tk-row">
-        <button type="submit" class="btn" id="tk-send">모의 매수</button>
-        <span class="tk-msg" id="tk-msg" role="status"></span>
-      </div>
-    </form>
     <div class="scroll" id="view-blotter" role="tabpanel" hidden>
       <table class="tbl dense">
         <thead><tr><th>청산 시각</th><th>종목</th><th>수량</th><th>진입가</th><th>청산가</th><th>보유</th><th>수수료</th><th>손익 (원)</th><th>순수익률</th><th class="l">청산 사유</th></tr></thead>
@@ -211,8 +192,22 @@
       </table>
       <p class="empty" id="blotter-empty">아직 청산된 거래가 없습니다. 전략이 진입 조건을 만족해 매수하고 청산하면, 거래마다 수수료를 뺀 손익과 수익률이 여기에 쌓입니다.</p>
     </div>
+    <div class="scroll" id="view-racct" role="tabpanel" hidden>
+      <div class="racct" id="racct" hidden>
+        <p class="sub ra-head">조회 전용 <span id="ra-age"></span></p>
+      <dl class="kv">
+        <div><dt>총 평가</dt><dd class="num" id="ra-total">–</dd></div>
+        <div><dt>원화</dt><dd class="num" id="ra-krw">–</dd></div>
+        <div id="ra-bybit-row" hidden><dt>Bybit</dt><dd class="num" id="ra-bybit">–</dd></div>
+      </dl>
+      <table class="tbl pos">
+        <thead><tr><th>보유</th><th>수량</th><th>평균 단가</th><th>평가액</th><th>수익률</th></tr></thead>
+        <tbody id="ra-coins"></tbody>
+      </table>
+      <p class="ra-err" id="ra-err" hidden></p>
+      </div>
+    </div>
   </section>
-  </div>
 </main>
 <section class="view" data-view="multi" hidden></section>
 <section class="view" data-view="depth" hidden></section>
@@ -265,7 +260,7 @@
 
 <script src="/static/vendor/lightweight-charts.js"></script>
 <script src="/static/position.js?v=2"></script>
-<script src="/static/app.js?v=36"></script>
+<script src="/static/app.js?v=37"></script>
 <script type="module" src="/static/shell.js?v=31"></script>
 </body>
 </html>

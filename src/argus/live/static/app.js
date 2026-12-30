@@ -287,9 +287,9 @@
     }
     $("ready-n").textContent = items.length ? "잠금 " + open : "";
   }
-  const SUBS = { order: "모의 시장가", blotter: "수수료 차감 후", research: "사전 기준 판정", ready: "실주문 잠금" };
+  const SUBS = { account: "수수료 차감 후", log: "결정과 거절 사유", blotter: "수수료 차감 후", research: "사전 기준 판정", ready: "실주문 잠금", racct: "조회 전용" };
   function showLower(which) {
-    for (const k of ["blotter", "order", "research", "ready"]) {
+    for (const k of Object.keys(SUBS)) {
       $("view-" + k).hidden = k !== which;
       $("tab-" + k).setAttribute("aria-selected", String(k === which));
     }
@@ -297,13 +297,13 @@
     try { localStorage.setItem("argus.lower", which); } catch { /* private mode: the choice lasts for this page only */ }
   }
   $("tab-blotter").onclick = () => showLower("blotter");
-  $("tab-order").onclick = () => { showLower("order"); drawTicket(); };
+  for (const k of ["account", "log", "racct"]) $("tab-" + k).onclick = () => showLower(k);
 
   // ---------- order ticket (paper, market orders) ----------
   const T = { side: "buy", share: 1 };
   const num = (v) => Number(String(v).replace(/[^0-9.]/g, "")) || 0;
   function drawTicket() {
-    if ($("view-order").hidden || !S.sel) return;
+    if (!S.sel) return;
     const b = S.books[S.sel], a = S.account;
     const pos = a && a.positions.find((x) => x.market === S.sel);
     const buy = T.side === "buy";
@@ -347,7 +347,7 @@
   });
   $("tab-research").onclick = () => showLower("research");
   $("tab-ready").onclick = () => showLower("ready");
-  { const last = localStorage.getItem("argus.lower"); if (last && SUBS[last] && last !== "order") showLower(last); }
+  { const last = localStorage.getItem("argus.lower"); if (last && SUBS[last] && last !== "account" && last !== "racct") showLower(last); }
   function loadLower() {
     fetch("/api/research").then((r) => r.json()).then(drawResearch).catch(() => drawResearch([]));
     fetch("/api/readiness").then((r) => r.json()).then(drawReady).catch(() => drawReady([]));
@@ -361,6 +361,8 @@
   function drawRealAccount(a) {
     const box = $("racct");
     box.hidden = !a || !a.linked;
+    $("tab-racct").hidden = box.hidden;
+    if (box.hidden && !$("view-racct").hidden) showLower("account");
     if (box.hidden) return;
     const stale = a.ts == null || Date.now() - a.ts > 60000;
     $("ra-age").textContent = a.ts == null ? "조회 전" : stale ? Math.round((Date.now() - a.ts) / 1000) + "초 전 값" : "방금 조회";
@@ -668,7 +670,7 @@
   };
   // ---------- command line ----------
   // Every control is also a typed command, so the keyboard alone runs the terminal.
-  const LOWER = { order: "order", "주문창": "order", trades: "blotter", "거래": "blotter", research: "research", "검증": "research", ready: "ready", "준비": "ready" };
+  const LOWER = { account: "account", "계좌": "account", decisions: "log", "기록": "log", trades: "blotter", "거래": "blotter", research: "research", "검증": "research", ready: "ready", "준비": "ready" };
   const VIEW_WORDS = { trade: "trade", "주문": "trade", multi: "multi", "멀티": "multi", depth: "depth", "히트맵": "depth", analysis: "analysis", "분석": "analysis",
     watch: "watch", "감시": "watch", market: "market", "시세": "market", derivs: "derivs", "파생": "derivs", review: "review", system: "system", "점검": "system" };
   const WORDS = ["auto on", "auto off", "kill", "kill off", "flat", "order", "trades", "research", "ready", "log", "help",
@@ -705,7 +707,8 @@
     }
     if (t === "log" || t === "로그") return say(toggleConsole() ? "로그를 열었습니다. log를 다시 입력하거나 L로 닫습니다." : "로그를 닫았습니다.", "done");
     if (VIEW_WORDS[t]) { dispatchEvent(new CustomEvent("argus:go", { detail: VIEW_WORDS[t] })); return say("화면 이동: " + t, "done"); }
-    if (LOWER[t]) { showLower(LOWER[t]); drawTicket(); return say("아래 표: " + $("tab-" + LOWER[t]).textContent.trim(), "done"); }
+    if (t === "order" || t === "주문창") { $("tk-krw").focus(); return say("주문 창으로 이동했습니다.", "done"); }
+    if (LOWER[t]) { showLower(LOWER[t]); return say("아래 표: " + $("tab-" + LOWER[t]).textContent.trim(), "done"); }
     const m = findMarket(t);
     if (m) { select(m); return say(m, "done"); }
     const near = candidates(t.slice(0, 2));

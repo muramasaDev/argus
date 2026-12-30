@@ -631,3 +631,39 @@ section.view { display: flex; flex-direction: column; }
    The `font` shorthand resets font-variant-numeric and font-feature-settings, so a rule that used it
    silently lost the tabular figures set on body. This is the one place that states them for good. */
 *, *::before, *::after { font-variant-numeric: tabular-nums !important; font-feature-settings: "tnum", "ss06" !important; }
+
+/* ---- order view, second layout (2026-12-31): book and tape | chart over the record tabs | order form and rule ----
+   The order form is always on screen beside the chart, as on an exchange trade screen. Account, decisions,
+   trades, verification and the real balance share one tab strip under the chart. */
+.grid { grid-template-columns: 300px minmax(0, 1fr) 332px; grid-template-rows: minmax(0, 1fr) 280px; }
+.lower { display: flex; flex-direction: column; min-height: 0; background: var(--bg); gap: 0; }
+.lower > .scroll { flex: 1; min-height: 0; }
+.side { display: flex; flex-direction: column; gap: 1px; overflow-y: auto; background: var(--line); }
+.side > .panel { flex: none; }
+.side > .strat { flex: 1 0 auto; }
+.acct { display: grid; grid-template-columns: 340px minmax(0, 1fr); gap: 0 16px; align-content: start; }
+.acct[hidden] { display: none; }
+.acct-pos .tbl { margin-top: 8px; }
+.racct { max-width: 720px; }
+.ra-head { margin: 8px 12px 0; }
+.ticket { padding: 12px; gap: 12px; }
+.tk-seg { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; height: 32px; padding: 2px; background: var(--raise); border-radius: 4px; }
+.tk-seg button { border: 0; border-radius: 2px; background: none; color: var(--muted); font: 600 14px var(--sans); cursor: pointer; }
+.tk-seg button:hover { color: var(--ink); }
+.tk-seg button:focus-visible { outline: 1px solid var(--ink); outline-offset: 1px; }
+.tk-seg #tk-buy[aria-pressed="true"] { background: var(--up); color: var(--black); }
+.tk-seg #tk-sell[aria-pressed="true"] { background: var(--down); color: var(--black); }
+.tk-line { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.tk-block { display: flex; flex-direction: column; gap: 8px; }
+.tk-block[hidden] { display: none; }
+.tk-field { display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 12px; background: var(--raise); border: 1px solid var(--line); border-radius: 4px; color: var(--muted); cursor: text; }
+.tk-field:focus-within { border-color: var(--ink); }
+.tk-field input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; outline: 0; background: none; color: var(--ink); text-align: right; font: 500 16px var(--sans); }
+.tk-quick { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
+.tk-quick .chip { padding: 0; }
+.tk-est { grid-template-columns: 1fr; padding: 0; }
+#tk-send { width: 100%; height: 40px; border-radius: 4px; font-size: 14px; }
+@media (max-width: 1500px) {
+  .grid { grid-template-columns: 280px minmax(0, 1fr) 300px; }
+  .acct { grid-template-columns: minmax(0, 1fr); }
+}
