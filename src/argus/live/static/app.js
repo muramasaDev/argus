@@ -140,13 +140,13 @@
     const sa = b.a.slice(0, d).reduce((s, l) => s + l[1], 0), sb = b.b.slice(0, d).reduce((s, l) => s + l[1], 0);
     const imb = sa + sb > 0 ? (sb - sa) / (sb + sa) : 0;
     $("mid-imb").textContent = (sb / (sa + sb) * 100).toFixed(0) + "%";
-    $("imb-bar").style.width = (sb / (sa + sb) * 100).toFixed(1) + "%";
+    $("imb-bar").style.transform = `scaleX(${(sb / (sa + sb)).toFixed(3)})`;
     if (S.strategy && S.strategy.trend) {
       // The daily rule compares yesterday's close with its 20-day mean; the book only decides what the entry costs.
       const g = S.status && S.status.trend && S.status.trend[S.sel];
       if (!S.strategy.params.markets.includes(S.sel)) setNum($("f-imb"), "대상 종목 아님");
       else if (!g) setNum($("f-imb"), "일봉 대기 중");
-      else setNum($("f-imb"), `${krw(g.close)} / ${krw(g.ma)} (${g.close >= g.ma ? "+" : ""}${((g.close / g.ma - 1) * 100).toFixed(2)}%)`, g.on ? 1 : undefined);
+      else { setNum($("f-imb"), pct(g.close / g.ma - 1), g.on ? 1 : undefined); $("f-imb").title = `전일 종가 ${krw(g.close)} / 평균 ${krw(g.ma)}`; }
       $("f-cost").textContent = ((2 * S.fee + (ask - bid) / ((ask + bid) / 2)) * 100).toFixed(3) + "%";
     } else if (S.strategy && S.strategy.passive) {
       // A resting order earns the spread instead of paying it: what matters is whether the spread clears the fees.
@@ -175,9 +175,9 @@
       const g = S.status && S.status.trend && S.status.trend[S.sel];
       const el = $("f-flow");
       if (!S.strategy.params.markets.includes(S.sel) || !g) { el.textContent = "–"; el.className = "num"; }
-      else if (!g.fresh) { el.textContent = `기준일 ${g.day} · 갱신 대기`; el.className = "num"; }
+      else if (!g.fresh) { el.textContent = "갱신 대기"; el.className = "num"; }
       else setNum(el, g.on ? "보유" : "현금", g.on ? 1 : undefined);
-      $("f-tp").textContent = g ? `${g.day} 종가 (UTC)` : "–";
+      $("f-tp").textContent = g ? g.day : "–";
       return;
     }
     if (S.strategy.passive) {
@@ -256,7 +256,7 @@
     }
     $("ready-n").textContent = items.length ? "막는 항목 " + open : "";
   }
-  const SUBS = { order: "모의 계좌의 시장가 주문. 실제 주문은 나가지 않습니다", blotter: "수수료 차감 후 기준", research: "과거 데이터 실험의 사전 기준 판정. 연율은 로그수익률", ready: "실제 주문은 모든 막는 항목이 충족돼야 나갑니다. 지금은 잠겨 있습니다" };
+  const SUBS = { order: "모의 시장가", blotter: "수수료 차감 후", research: "사전 기준 판정", ready: "실주문 잠금" };
   function showLower(which) {
     for (const k of ["blotter", "order", "research", "ready"]) {
       $("view-" + k).hidden = k !== which;
@@ -419,6 +419,15 @@
       b.title = b.dataset.m + (held.has(b.dataset.m) ? " · 보유 중" : "");
     }
     $("a-equity").textContent = krw(a.equity) + "원";
+    // the strip in the top bar: equity, today and since the start, each as won and percent
+    const amount = (el, won, ratio) => {
+      el.textContent = (won > 0 ? "+" : "") + krw(won);
+      const s = document.createElement("small"); s.textContent = pct(ratio); el.append(s);
+      el.className = "num " + pnl(won);
+    };
+    $("p-equity").textContent = krw(a.equity);
+    amount($("p-day"), a.equity - a.equity / (1 + a.risk.day_pnl), a.risk.day_pnl);
+    amount($("p-total"), a.equity - a.seed, a.equity / a.seed - 1);
     setNum($("a-ret"), pct(a.ret), a.ret, pnl);
     $("a-seed").textContent = krw(a.seed);
     $("a-cash").textContent = krw(a.cash);
@@ -552,8 +561,8 @@
     $("s-name").textContent = m.strategy.name;
     $("s-status").textContent = m.strategy.status;
     if (m.strategy.trend) {
-      $("l-imb").textContent = `전일 종가 / ${p.ma_days}일 평균`;
-      $("l-flow").textContent = "추세 신호";
+      $("l-imb").textContent = `${p.ma_days}일선 대비`;
+      $("l-flow").textContent = "신호";
       $("l-cost").textContent = "왕복 비용";
       $("l-tp").textContent = "기준일";
       $("imb-th").hidden = true;

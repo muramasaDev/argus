@@ -10,7 +10,7 @@
 <link rel="apple-touch-icon" href="/static/brand/web/app-dark.png">
 <link rel="manifest" href="/static/brand/manifest.webmanifest">
 <meta name="theme-color" content="#000000">
-<link rel="stylesheet" href="/static/style.css?v=36">
+<link rel="stylesheet" href="/static/style.css?v=44">
 </head>
 <body>
 <header class="top">
@@ -18,16 +18,21 @@
   <div class="mode" id="mode" title="실제 주문은 전송되지 않습니다. 체결은 실시간 호가에 대한 가상 체결입니다.">모의투자</div>
   <nav class="tabs" id="tabs" aria-label="종목"></nav>
   <div class="spacer"></div>
+  <dl class="pnl" aria-label="모의 계좌 손익">
+    <div><dt>평가자산</dt><dd class="num" id="p-equity">–</dd></div>
+    <div><dt>오늘</dt><dd class="num" id="p-day">–</dd></div>
+    <div><dt>누적</dt><dd class="num" id="p-total">–</dd></div>
+  </dl>
   <dl class="feed" id="feed">
     <div><dt>시세</dt><dd id="st-conn"><span class="dot"></span><span id="st-conn-t">연결 중</span></dd></div>
-    <div title="거래소 시각과 이 PC 수신 시각의 차이입니다. PC 시계 오차가 포함됩니다."><dt>수신 지연</dt><dd id="st-lag" class="num">–</dd></div>
-    <div><dt>메시지</dt><dd id="st-rate" class="num">–</dd></div>
-    <div><dt>기록</dt><dd id="st-rec">–</dd></div>
-    <div><dt>KST</dt><dd id="st-kst" class="num">–</dd></div>
-    <div><dt>UTC</dt><dd id="st-utc" class="num">–</dd></div>
+    <div class="minor" title="거래소 시각과 이 PC 수신 시각의 차이입니다. PC 시계 오차가 포함됩니다."><dt>지연</dt><dd id="st-lag" class="num">–</dd></div>
+    <div class="minor"><dt>메시지</dt><dd id="st-rate" class="num">–</dd></div>
+    <div class="minor"><dt>기록</dt><dd id="st-rec">–</dd></div>
+    <div class="minor"><dt>KST</dt><dd id="st-kst" class="num">–</dd></div>
+    <div class="minor"><dt>UTC</dt><dd id="st-utc" class="num">–</dd></div>
   </dl>
   <div class="controls">
-    <button id="btn-auto" class="btn" aria-pressed="true" title="단축키 A, 명령 auto on / auto off">자동 진입 <b>켜짐</b> <kbd>A</kbd></button>
+    <button id="btn-auto" class="btn primary" aria-pressed="true" title="단축키 A, 명령 auto on / auto off">자동 진입 <b>켜짐</b> <kbd>A</kbd></button>
     <button id="btn-flat" class="btn" title="보유 포지션을 현재 매수 호가에 모두 청산합니다. 두 번 눌러야 실행됩니다. 명령 flat">전량 청산</button>
     <button id="btn-kill" class="btn danger" aria-pressed="false" title="단축키 K, 명령 kill. 신규 진입만 막습니다. 청산 규칙은 계속 작동합니다.">비상 정지 <kbd>K</kbd></button>
   </div>
@@ -38,21 +43,21 @@
 <div class="shell">
 <nav class="rail" aria-label="화면">
   <div class="rail-group"><h2>매매</h2>
-    <button data-go="trade" aria-current="page"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3.5h5M2 6.5h5M2 9.5h5M2 12.5h5M9.5 3v10M12.5 5v6"/></svg><span>주문·호가</span></button>
-    <button data-go="multi"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="2" width="5" height="5" rx="1"/><rect x="9" y="2" width="5" height="5" rx="1"/><rect x="2" y="9" width="5" height="5" rx="1"/><rect x="9" y="9" width="5" height="5" rx="1"/></svg><span>멀티 차트</span></button>
-    <button data-go="depth"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 4h12M2 8h8M2 12h10"/><path d="M12.5 7v2M14 11.5v1"/></svg><span>호가 히트맵</span></button>
+    <button data-go="trade" aria-current="page"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3.5h5M2 6.5h5M2 9.5h5M2 12.5h5M9.5 3v10M12.5 5v6"/></svg><span>주문</span></button>
+    <button data-go="multi"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="2" width="5" height="5" rx="1"/><rect x="9" y="2" width="5" height="5" rx="1"/><rect x="2" y="9" width="5" height="5" rx="1"/><rect x="9" y="9" width="5" height="5" rx="1"/></svg><span>멀티차트</span></button>
+    <button data-go="depth"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 4h12M2 8h8M2 12h10"/><path d="M12.5 7v2M14 11.5v1"/></svg><span>히트맵</span></button>
   </div>
   <div class="rail-group"><h2>시장</h2>
-    <button data-go="analysis"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 11l3-6 3 4 2.5-5L14 11M2 13.5h12"/></svg><span>차트 분석</span></button>
-    <button data-go="watch"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5L14 14M5 8l1.5-2 1.5 1.5L9.5 6"/></svg><span>패턴 감시</span></button>
-    <button data-go="market"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="2" width="7" height="12" rx="1"/><rect x="9" y="2" width="5" height="6" rx="1"/><rect x="9" y="8" width="5" height="6" rx="1"/></svg><span>시세 현황</span></button>
-    <button data-go="derivs"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 13V8M6 13V3M9.5 13V6M13 13v-3"/></svg><span>파생 지표</span></button>
+    <button data-go="analysis"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 11l3-6 3 4 2.5-5L14 11M2 13.5h12"/></svg><span>차트</span></button>
+    <button data-go="watch"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5L14 14M5 8l1.5-2 1.5 1.5L9.5 6"/></svg><span>패턴</span></button>
+    <button data-go="market"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="2" width="7" height="12" rx="1"/><rect x="9" y="2" width="5" height="6" rx="1"/><rect x="9" y="8" width="5" height="6" rx="1"/></svg><span>시세</span></button>
+    <button data-go="derivs"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 13V8M6 13V3M9.5 13V6M13 13v-3"/></svg><span>파생</span></button>
   </div>
   <div class="rail-group"><h2>연구</h2>
-    <button data-go="review"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 2.5h10v11H3zM5.5 6l1.5 1.5L10.5 5M5.5 10.5h5"/></svg><span>전략 검증</span></button>
+    <button data-go="review"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 2.5h10v11H3zM5.5 6l1.5 1.5L10.5 5M5.5 10.5h5"/></svg><span>검증</span></button>
   </div>
   <div class="rail-group"><h2>운영</h2>
-    <button data-go="system"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8h2.5l1.5-4 2.5 8 1.5-4H14"/></svg><span>연결·점검</span></button>
+    <button data-go="system"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8h2.5l1.5-4 2.5 8 1.5-4H14"/></svg><span>시스템</span></button>
   </div>
   <button id="rail-toggle" class="rail-fold" aria-expanded="true" title="메뉴 접기 / 펴기"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M9.5 4 5.5 8l4 4"/></svg><span>메뉴 접기</span></button>
 </nav>
@@ -107,7 +112,7 @@
     </section>
 
     <section class="panel racct" aria-label="실계좌 잔고" id="racct" hidden>
-      <h2><span class="ttl">실계좌</span> <span class="sub">업비트 · 조회만, 주문 없음</span><span class="right sub" id="ra-age"></span></h2>
+      <h2><span class="ttl">실계좌</span> <span class="sub">조회 전용</span><span class="right sub" id="ra-age"></span></h2>
       <dl class="kv">
         <div><dt>총 평가</dt><dd class="num" id="ra-total">–</dd></div>
         <div><dt>원화</dt><dd class="num" id="ra-krw">–</dd></div>
@@ -141,7 +146,7 @@
 
   <div class="lower">
   <section class="panel log" aria-label="판단 기록">
-    <h2><span class="ttl">판단 기록</span> <span class="sub">전략이 내린 결정과 거절 사유</span></h2>
+    <h2 title="전략이 내린 결정과 거절 사유"><span class="ttl">판단 기록</span></h2>
     <div class="scroll" id="log"></div>
   </section>
 
@@ -243,7 +248,7 @@
     <p>색: 빨강은 상승과 매수, 파랑은 하락과 매도, 초록은 수익, 자홍은 손실, 호박색은 경고와 모의투자, 초록은 정상 상태와 선택.</p>
   </section>
   <section class="console" id="console" hidden aria-label="로그">
-    <h2><span class="ttl">로그</span> <span class="sub" id="console-n">기록 없음</span><span class="sub">전략 판단, 주문, 연결 상태 · 최근 300건</span>
+    <h2><span class="ttl">로그</span> <span class="sub" id="console-n">기록 없음</span>
       <button type="button" id="console-close" class="console-x" aria-label="로그 닫기">닫기</button></h2>
     <div class="scroll" id="console-list"></div>
   </section>
@@ -257,7 +262,7 @@
 
 <script src="/static/vendor/lightweight-charts.js"></script>
 <script src="/static/position.js?v=2"></script>
-<script src="/static/app.js?v=22"></script>
+<script src="/static/app.js?v=31"></script>
 <script type="module" src="/static/shell.js?v=31"></script>
 </body>
 </html>
