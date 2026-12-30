@@ -335,6 +335,7 @@
     $("r-daylim").textContent = "-" + (r.daily_loss * 100).toFixed(1) + "%";
     $("r-hour").textContent = r.entries_hour + " / " + r.max_trades_per_hour;
     $("r-frac").textContent = (r.position_frac * 100).toFixed(0) + "%";
+    $("r-listed").textContent = r.min_listed_days == null ? "–" : r.min_listed_days + "일 이내";
     const kill = $("btn-kill");
     kill.setAttribute("aria-pressed", r.kill);
     kill.innerHTML = (r.kill ? "정지 중 (해제)" : "비상 정지") + " <kbd>K</kbd>";

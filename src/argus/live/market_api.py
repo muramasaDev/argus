@@ -77,6 +77,7 @@ class MarketData:
         self._candles: dict[tuple, tuple[float, list]] = {}
         self.scans: dict[tuple, tuple[float, dict]] = {}
         self.scan_lock = asyncio.Lock()
+        self.priority: list[str] = []                # markets whose listing age is looked up first
         self._day_candles: dict[str, int] = {}       # market -> daily candles seen, asked for at most YOUNG_DAYS + 1
         self._day_candles_at: dict[str, float] = {}
 
@@ -105,6 +106,10 @@ class MarketData:
         n = self._day_candles.get(market)
         return n - 1 if n is not None and 0 < n <= YOUNG_DAYS else None
 
+    def listing_age(self, market: str) -> tuple[bool, int | None]:
+        """(looked up yet, days since listing if recent). Used by the entry check of the risk limits."""
+        return self._day_candles.get(market, 0) > 0, self.young_days(market)
+
     def check_listing_age(self, market: str) -> int:
         n = len(self._get(f"candles/{UNITS['D']}", {"market": market, "count": YOUNG_DAYS + 1}))
         self._day_candles[market], self._day_candles_at[market] = n, self._clock()
@@ -113,7 +118,7 @@ class MarketData:
     def next_listing_check(self) -> str | None:
         """A market never checked, or a young one whose count is stale. An old market is never asked again."""
         now = self._clock()
-        for m in sorted(self._names):
+        for m in [*self.priority, *sorted(self._names)]:      # the traded markets first, so their entries are not held up
             n = self._day_candles.get(m)
             if n is None or (n <= YOUNG_DAYS and now - self._day_candles_at[m] > LISTING_RECHECK_S):
                 return m
