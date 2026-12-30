@@ -2,6 +2,7 @@
 import { UNITS, INK, makeChart, getCandles } from "./chartkit.js";
 import { markets, fmtPrice, fmtPct, signClass } from "../shell.js";
 import * as drawing from "./drawing.js";
+import { API } from "./http.js";
 
 const MA = [[20, INK.level], [60, INK.muted]];
 
@@ -12,7 +13,7 @@ export function pane(cfg, save, onClose) {
   el.className = "panel mc-cell";
   el.innerHTML = `
     <header class="mc-head">
-      <select class="mc-market" aria-label="종목"></select>
+      <img class="coin mc-logo" alt="" width="20" height="20"><select class="mc-market" aria-label="종목"></select>
       <span class="num mc-px">–</span><span class="num mc-chg">–</span><span class="tag warn mc-young" hidden></span>
       <div class="sgroup mc-units" role="group" aria-label="봉 주기"></div>
       <button class="chip mc-ma" aria-pressed="${cfg.ma}" title="종가 이동평균 20, 60">이평</button>
@@ -48,7 +49,11 @@ export function pane(cfg, save, onClose) {
   const applyMa = () => MA.forEach(([n, color]) => (cfg.ma ? kit.setOverlay("ma" + n, kit.maOverlay(n), color) : kit.removeOverlay("ma" + n)));
   applyMa();
   el.querySelector(".mc-ma").onclick = (e) => { cfg.ma = !cfg.ma; e.currentTarget.setAttribute("aria-pressed", cfg.ma); save(); applyMa(); };
-  sel.onchange = () => { cfg.market = sel.value; save(); cell.reload(true); };
+  const mark = el.querySelector(".mc-logo");
+  mark.onerror = () => mark.classList.add("none");
+  const setLogo = () => { mark.classList.remove("none"); mark.src = `${API}/market/logo?symbol=${cfg.market.slice(4)}`; };
+  setLogo();
+  sel.onchange = () => { cfg.market = sel.value; save(); setLogo(); cell.reload(true); };
   const msg = el.querySelector(".mc-msg");
   let req = 0, inflight = 0, loaded = false, alive = true;
   const cell = {
@@ -57,7 +62,7 @@ export function pane(cfg, save, onClose) {
       const list = markets();
       if (!list.length || sel.options.length === list.length) return;
       sel.replaceChildren(...list.map((m) => new Option(`${m.market.slice(4)}  ${m.name}`, m.market)));
-      if (!list.some((m) => m.market === cfg.market)) cfg.market = list[0].market;
+      if (!list.some((m) => m.market === cfg.market)) { cfg.market = list[0].market; setLogo(); }
       sel.value = cfg.market;
     },
     quote() {

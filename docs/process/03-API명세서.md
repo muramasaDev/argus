@@ -39,6 +39,7 @@
 | `/api/v1/analysis/patterns` | GET | 쿼리 `market`, `unit`, `count`, `kinds`, 그 밖의 키는 탐지 매개변수 | `patterns`, `note_ko` | 위와 같은 봉으로 탐지. `note_ko`는 예측력을 검증하지 않았다는 안내문 |
 | `/api/v1/analysis/scan` | GET | 쿼리 `unit`(15, 60, 240, D), `top`(5~30), `threshold`(0.005~0.05) | `rows`(종목, 패턴, 방향, 상태, 발생 시각, 경과 봉 수, 관례 목표가·손절가), `scanned`, `failed`, `note_ko` | 거래대금 상위 종목마다 봉 200개를 한 번 조회해 최근 12봉 안의 유효한 패턴만 낸다. 결과는 조건별로 2분 캐시, 탐색은 한 번에 하나만. 시세를 아직 못 받았으면 503 |
 | `/api/v1/market/depth` | GET | 쿼리 `market`, `since`(초, 이보다 뒤의 스냅샷만), `limit`(1~1800) | `rows`(시각, 매도 가격·잔량, 매수 가격·잔량), `walls`(금액이 큰 호가 8개), `trades`, `markets` | 터미널이 구독하는 종목의 1초 간격 호가 이력(메모리, 최대 30분). 구독하지 않는 종목은 404 |
+| `/api/v1/market/logo` | GET | 쿼리 `symbol`(영문 대문자와 숫자, 예: `BTC`) | PNG 이미지. 처음 한 번 거래소의 공개 이미지 주소에서 받아 이 PC의 자료 폴더에 두고 그 뒤로는 디스크에서 보낸다. 이미지가 없으면 404, 형식이 틀리면 400 |
 | `/api/v1/analysis/catalog` | GET | 없음 | 지표와 패턴 매개변수 목록 | |
 | `/api/v1/analysis/live/indicator`, `/api/v1/analysis/live/patterns` | GET | 쿼리 `market`, `tf`(분) | 위와 같음 | 터미널이 보관한 1분 봉(종목당 최대 600개)으로 계산 |
 | `/api/v1/derivs/summary` | GET | 쿼리 `symbol`(예: `BTCUSDT`) | `summary`, `oi`, `funding`, `ratio`, `upbit`(업비트 원화 가격, KRW-USDT 가격, 테더 환산 괴리. 업비트에 없는 종목은 `null`) | 바이비트 공개 REST. 요약 5초, 계열 60~300초 캐시 |

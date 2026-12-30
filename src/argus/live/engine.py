@@ -731,13 +731,14 @@ async def require_local_host(request: web.Request, handler):
     return response
 
 
-def make_app(engine: Engine, port: int, account=None, liquidation_dir: Path | None = None, bybit=None) -> web.Application:
-    from argus.live import api
+def make_app(engine: Engine, port: int, account=None, liquidation_dir: Path | None = None, bybit=None, logo_dir: Path | None = None) -> web.Application:
+    from argus.live import api, logos
 
     app = web.Application(middlewares=[require_local_host, api.json_errors])
     app["engine"] = engine
     app["account"] = account
     app["bybit"] = bybit
+    app["logos"] = logos.Logos(logo_dir)
     app["allowed_origins"] = {f"http://127.0.0.1:{port}", f"http://localhost:{port}"}
     app.router.add_get("/", index)
     app.router.add_get("/ws", ws_handler)
@@ -781,4 +782,5 @@ def serve(markets: list[str], data: Path, seed: float, fee: float, port: int, re
     if broker.fills:
         engine.log("INFO", "", f"원장 복구: 체결 {len(broker.fills)}건, 현금 {broker.cash:,.0f}원")
     print(f"ARGUS terminal ({'REAL ORDERS' if getattr(broker, 'is_live', False) else 'PAPER'}): http://127.0.0.1:{port}")
-    web.run_app(make_app(engine, port, account, Path(data) / "raw" / "bybit" / "liquidations", bybit), host="127.0.0.1", port=port, print=None)
+    web.run_app(make_app(engine, port, account, Path(data) / "raw" / "bybit" / "liquidations", bybit,
+                         Path(data) / "external" / "upbit" / "logos"), host="127.0.0.1", port=port, print=None)

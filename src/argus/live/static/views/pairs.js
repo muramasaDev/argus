@@ -3,6 +3,7 @@
 // the button at the end of a row opens it as a chart pane instead.
 import { markets, fmtPrice, fmtPct, fmtValue, signClass } from "../shell.js";
 import * as panes from "./panes.js";
+import { logo } from "./http.js";
 
 const $ = (id) => document.getElementById(id);
 const COLS = [["market", "종목"], ["price", "현재가"], ["change", "등락"], ["value_24h", "거래대금"]];
@@ -28,7 +29,7 @@ function draw() {
     const cell = (text, cls) => { const s = document.createElement("span"); s.textContent = text; if (cls) s.className = cls; return s; };
     const name = document.createElement("span");
     name.className = "pr-name";
-    name.append(cell(m.market.slice(4), "pr-code"), cell(m.name || "", "pr-ko"));
+    name.append(logo(m.market), cell(m.market.slice(4), "pr-code"), cell(m.name || "", "pr-ko"));
     if (watched.has(m.market)) name.append(cell("감시", "pr-on"));
     const act = document.createElement("button");
     act.type = "button"; act.className = "pr-act";

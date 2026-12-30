@@ -2,6 +2,7 @@
 import { markets, marketsMeta, fmtPrice, fmtPct, fmtValue, signClass, go } from "../shell.js";
 import { INK, tint } from "./chartkit.js";
 import * as watch from "./watchlist.js";
+import { logo } from "./http.js";
 
 let root, sort = { key: "value_24h", dir: -1 }, timer = null, filter = "", favOnly = false, alertFor = null;
 const STAR = '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M8 1.8l1.9 3.9 4.3.6-3.1 3 .7 4.3L8 11.6l-3.8 2 .7-4.3-3.1-3 4.3-.6z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>';
@@ -80,7 +81,7 @@ function drawTable() {
     icon(STAR, watch.isFav(m.market), watch.isFav(m.market) ? "관심 종목에서 빼기" : "관심 종목에 넣기", () => watch.toggleFav(m.market));
     icon(BELL, waiting.has(m.market), "가격 알림", () => { alertFor = m.market; drawAlerts(true); });
     const name = tr.insertCell(); name.className = "l";
-    name.innerHTML = `<b>${m.market.slice(4)}</b> <span class="muted"></span>`; name.lastChild.textContent = m.name;
+    name.innerHTML = `<b>${m.market.slice(4)}</b> <span class="muted"></span>`; name.lastChild.textContent = m.name; name.prepend(logo(m.market));
     cell(fmtPrice(m.price), "num " + signClass(m.change));
     cell(fmtPct(m.change), "num " + signClass(m.change));
     cell(fmtValue(m.value_24h), "num");

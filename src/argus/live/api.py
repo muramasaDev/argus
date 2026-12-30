@@ -26,6 +26,7 @@ DOC: dict[str, tuple[str, str]] = {
     "/market/tickers": ("market", "전 KRW 종목 시세 스냅샷"),
     "/market/candles": ("market", "거래소 봉 (종목, 주기, 개수)"),
     "/market/depth": ("market", "이 터미널이 기록한 호가 잔량 스냅샷"),
+    "/market/logo": ("market", "종목 로고 이미지 (PNG, 이 PC에 보관)"),
     "/analysis/catalog": ("analysis", "지표와 패턴의 매개변수 목록"),
     "/analysis/indicator": ("analysis", "거래소 봉으로 계산한 지표 값"),
     "/analysis/patterns": ("analysis", "거래소 봉에서 찾은 패턴"),

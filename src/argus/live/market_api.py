@@ -195,8 +195,25 @@ async def candles_handler(request: web.Request) -> web.Response:
     return _json({"market": market, "unit": unit, "candles": rows})
 
 
+async def logo_handler(request: web.Request) -> web.Response:
+    from argus.live import logos
+
+    symbol = request.query.get("symbol", "")
+    if not logos.SYMBOL.fullmatch(symbol):
+        raise web.HTTPBadRequest(text="symbol은 BTC 형식이어야 합니다")
+    store = request.app.get("logos")
+    try:
+        body = await asyncio.to_thread(store.get, symbol) if store else None
+    except Exception as e:
+        raise web.HTTPBadGateway(text=f"로고 조회 실패: {type(e).__name__}") from None
+    if body is None:
+        raise web.HTTPNotFound(text="로고가 없습니다")
+    return web.Response(body=body, content_type="image/png", headers={"Cache-Control": "max-age=86400", "X-Content-Type-Options": "nosniff"})
+
+
 def routes() -> list[tuple[str, str, object]]:
-    return [("GET", "/api/v1/market/tickers", markets_handler), ("GET", "/api/v1/market/candles", candles_handler)]
+    return [("GET", "/api/v1/market/tickers", markets_handler), ("GET", "/api/v1/market/candles", candles_handler),
+            ("GET", "/api/v1/market/logo", logo_handler)]
 
 
 # ---- indicators and patterns on exchange candles at the requested timeframe ----

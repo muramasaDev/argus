@@ -189,6 +189,15 @@ def cmd_exp027(a: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_logos(a: argparse.Namespace) -> int:
+    from argus.live import logos, market_api
+
+    symbols = sorted(m[4:] for m in market_api.MarketData().listing() if m.startswith("KRW-"))
+    res = logos.Logos(Path(a.data) / "external" / "upbit" / "logos").fetch_all(symbols, log=print)
+    print(f"{len(symbols)} symbols: {res}")
+    return 0
+
+
 def cmd_exp028(a: argparse.Namespace) -> int:
     from argus.experiments import exp028
 
@@ -593,6 +602,8 @@ def main(argv: list[str] | None = None) -> int:
     s = sub.add_parser("exp027", help="a combined score of fourteen indicator and pattern votes")
     s.add_argument("--out", type=Path, default=Path("docs/experiments/EXP-027"))
     s.set_defaults(fn=cmd_exp027)
+    s = sub.add_parser("logos", help="keep the logo of every KRW market on this machine for the terminal")
+    s.set_defaults(fn=cmd_logos)
     s = sub.add_parser("exp028", help="does the quarterly futures basis predict the next one and three months of spot returns")
     s.add_argument("--no-fetch", action="store_true", help="use only the Binance files already on disk")
     s.add_argument("--out", type=Path, default=Path("docs/experiments/EXP-028"))

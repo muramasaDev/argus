@@ -621,6 +621,8 @@
   function drawHeader() {
     const t = S.tickers[S.sel] || {};
     $("ch-code").textContent = S.sel;
+    const mark = $("ch-logo"), src = `${API}/market/logo?symbol=${S.sel.slice(4)}`;
+    if (mark.dataset.src !== src) { mark.dataset.src = src; mark.classList.remove("none"); mark.onerror = () => mark.classList.add("none"); mark.src = src; }
     $("book-code").textContent = S.sel;
     $("tape-code").textContent = S.sel;
     setNum($("ch-px"), krw(t.price), t.chg);

@@ -779,3 +779,11 @@ section.view { display: flex; flex-direction: column; }
 .pr-on { color: var(--amber); font-size: 12px; }
 .mid { min-width: 0; }
 .mid-sp { overflow: hidden; text-overflow: ellipsis; }
+
+/* ---- coin logos: one size everywhere; a symbol without an image keeps its place ---- */
+.coin { width: 20px; height: 20px; flex: none; border-radius: 50%; vertical-align: -4px; background: var(--text); }   /* a light disc: several marks are black on nothing */
+.coin.none, .coin:not([src]) { visibility: hidden; }
+.pr-name { align-items: center; }
+.mk-table td .coin { margin-right: 8px; }
+.pair-btn .coin { margin-right: 4px; }
+
