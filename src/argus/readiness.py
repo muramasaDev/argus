@@ -5,6 +5,8 @@ that must be true before a live session may start.
 """
 from __future__ import annotations
 
+import json
+
 import os
 import time
 from pathlib import Path
@@ -62,8 +64,27 @@ def checks(root: Path, env: dict | None = None, measure_clock: bool = True) -> l
 
         open_ = LiveBroker.unresolved(ledger)
         add("운영", "결과 미확인 주문 없음", not open_, f"{len(open_)}건: 거래소에서 확인 필요" if open_ else "없음")
-    add("운영", "실제 거래소 주문 시험", False, "주문 모듈은 가짜 거래소로만 시험함. 첫 실행은 최소 금액으로 직접 확인 필요")
+    done = smoke_round_trips(root / "data" / "live")
+    add("운영", "실제 거래소 주문 시험", done > 0,
+        f"소액 왕복 {done}건 기록 있음(시장가 매수·매도). 지정가와 취소는 실제 거래소에서 미확인" if done
+        else "주문 모듈은 가짜 거래소로만 시험함. 첫 실행은 최소 금액으로 직접 확인 필요")
     return out
+
+
+def smoke_round_trips(folder: Path) -> int:
+    """Connection-test ledgers (smoke-*.jsonl) that hold both a filled buy and a filled sell."""
+    n = 0
+    for path in sorted(folder.glob("smoke-*.jsonl")):
+        sides = set()
+        for line in path.read_text(encoding="utf-8").splitlines():
+            try:
+                row = json.loads(line)
+            except ValueError:
+                continue
+            if row.get("type") == "fill" and row.get("qty"):
+                sides.add(row.get("side"))
+        n += {"buy", "sell"} <= sides
+    return n
 
 
 def render(items: list[dict]) -> str:

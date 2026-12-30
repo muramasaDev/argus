@@ -1,4 +1,7 @@
-"""argus command line. Data collection and validation only; nothing here sends orders."""
+"""argus command line: data collection, validation, experiments and the terminal.
+
+Only `smoke` and `live --real` can reach the order path, and both go through argus.exec.gate.
+"""
 from __future__ import annotations
 
 import argparse

@@ -1,4 +1,5 @@
-"""Broker that sends real market orders through the gate. NOT yet run against the real exchange.
+"""Broker that sends real market orders through the gate. On the real exchange it has only run the small
+connection test (one buy, one sell); no strategy has traded through it.
 
 It keeps the PaperBroker bookkeeping and ledger format, so the terminal shows a
 live account the same way as a paper one. Each order is written to the ledger

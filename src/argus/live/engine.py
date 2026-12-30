@@ -2,7 +2,8 @@
 
 Upbit public WebSocket -> market state -> strategy -> risk gate -> paper broker,
 pushed to the browser terminal over a local WebSocket. Market data is also
-recorded to disk. There is no order endpoint, no API key and no real money here.
+recorded to disk. The server has no order endpoint. With --account it also shows the real
+balance read-only; the broker is the paper one unless the gated real broker is passed in.
 """
 from __future__ import annotations
 

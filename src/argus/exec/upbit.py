@@ -4,8 +4,9 @@ This is the only module that can send a real order, and it never decides to:
 `place` refuses unless the caller hands it a permit from argus.exec.gate.
 Facts below were read from docs.upbit.com on 2026-12-30 (auth, new-order,
 get-order, cancel-order, get-balance, available-order-information,
-user-request-guide, krw-market-info). It has NOT been run against the real
-exchange: every test uses a fake transport.
+user-request-guide, krw-market-info). On the real exchange only signing, the
+read-only calls and one market buy and one market sell have been exercised
+(docs/GO_LIVE.md); limit orders and cancel have not. Every test uses a fake transport.
 
 Keys come from the environment only and are never logged or printed.
 """
