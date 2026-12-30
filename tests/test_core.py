@@ -962,3 +962,22 @@ def test_exp020_measures_the_new_market_against_seasoned_ones(tmp_path, monkeypa
     assert last["events"] == 1 and last["mean"] == pytest.approx(0.999 ** 60 - 1.001 ** 60)        # day 431 is still inside the data
     assert res["cells"][0]["dev"] == {"events": 0, "dropped": 1}      # the old market has no seasoned market to compare with
     assert all(c["verdict"] == "데이터 부족" for c in res["cells"])
+
+
+# ---- EXP-021 ----
+
+def test_exp021_daily_sums_and_description():
+    from argus.experiments import exp021
+
+    H8 = 8 * 3600 * 1000
+    day0 = 1704067200000                                      # 2024-01-01 00:00 UTC
+    rows = [(day0 + k * H8, 0.0001) for k in range(3)] + [(day0 + 3 * H8, -0.0002), (day0 + 4 * H8, -0.0002)]
+    rows.append((1767225600000, 0.5))                          # 2026-01-01: never used
+    days, x, n = exp021.daily_sums(rows)
+    assert days == ["2024-01-01", "2024-01-02"] and x == pytest.approx([0.0003, -0.0004]) and list(n) == [3, 2]
+    assert exp021.longest_negative_run(np.array([1, -1, -1, 2, -1.0])) == 2
+    d = exp021.describe(np.full(365, 0.0003))
+    assert d["annual"] == pytest.approx(0.1095) and d["annual_on_capital"] == pytest.approx(0.073) and d["positive_share"] == 1.0
+    assert d["annual_after_one_entry"] == pytest.approx(0.1095 - 0.0041) and d["annual_after_monthly"] == pytest.approx(0.1095 - 12 * 0.0041)
+    assert d["worst_30d"] == pytest.approx(0.009) and d["longest_negative_run"] == 0
+    assert exp021.describe(np.array([])) == {"days": 0}
