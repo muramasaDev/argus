@@ -200,6 +200,15 @@ def cmd_exp029(a: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_exp030(a: argparse.Namespace) -> int:
+    from argus.experiments import exp030
+
+    res = exp030.main(Path(a.data), a.out, download=not a.no_fetch)
+    print(f"verdict: {res['verdict']}")
+    print(f"report: {a.out / 'report.md'}")
+    return 0
+
+
 def cmd_logos(a: argparse.Namespace) -> int:
     from argus.live import logos, market_api
 
@@ -616,6 +625,10 @@ def main(argv: list[str] | None = None) -> int:
     s = sub.add_parser("exp029", help="the combined score on the sixteen altcoins of EXP-007")
     s.add_argument("--out", type=Path, default=Path("docs/experiments/EXP-029"))
     s.set_defaults(fn=cmd_exp029)
+    s = sub.add_parser("exp030", help="cross-sectional momentum, long and short, on Binance USDT perpetuals")
+    s.add_argument("--no-fetch", action="store_true", help="use only the Binance files already on disk")
+    s.add_argument("--out", type=Path, default=Path("docs/experiments/EXP-030"))
+    s.set_defaults(fn=cmd_exp030)
     s = sub.add_parser("logos", help="keep the logo of every KRW market on this machine for the terminal")
     s.set_defaults(fn=cmd_logos)
     s = sub.add_parser("exp028", help="does the quarterly futures basis predict the next one and three months of spot returns")
