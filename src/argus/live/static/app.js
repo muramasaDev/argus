@@ -144,8 +144,8 @@
     if (S.strategy && S.strategy.trend) {
       // The daily rule compares yesterday's close with its 20-day mean; the book only decides what the entry costs.
       const g = S.status && S.status.trend && S.status.trend[S.sel];
-      if (!S.strategy.params.markets.includes(S.sel)) $("f-imb").textContent = "대상 종목 아님";
-      else if (!g) $("f-imb").textContent = "일봉 대기 중";
+      if (!S.strategy.params.markets.includes(S.sel)) setNum($("f-imb"), "대상 종목 아님");
+      else if (!g) setNum($("f-imb"), "일봉 대기 중");
       else setNum($("f-imb"), `${krw(g.close)} / ${krw(g.ma)} (${g.close >= g.ma ? "+" : ""}${((g.close / g.ma - 1) * 100).toFixed(2)}%)`, g.on ? 1 : undefined);
       $("f-cost").textContent = ((2 * S.fee + (ask - bid) / ((ask + bid) / 2)) * 100).toFixed(3) + "%";
     } else if (S.strategy && S.strategy.passive) {
