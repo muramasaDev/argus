@@ -1,25 +1,13 @@
-// Multi-chart view: a grid of independent charts, each with its own market and timeframe.
+// A chart pane with its own market and timeframe. The order screen places these beside or below its main chart.
 import { UNITS, INK, makeChart, getCandles } from "./chartkit.js";
 import { markets, fmtPrice, fmtPct, signClass } from "../shell.js";
 import * as drawing from "./drawing.js";
 
-const KEY = "argus.multichart.v1";
-const LAYOUTS = { 1: [1, 1], 2: [2, 1], 4: [2, 2], 6: [3, 2], 9: [3, 3] };
-const DEFAULTS = ["KRW-BTC", "KRW-ETH", "KRW-XRP", "KRW-SOL", "KRW-DOGE", "KRW-ADA", "KRW-NEAR", "KRW-ZRX", "KRW-LINK"];
 const MA = [[20, INK.level], [60, INK.muted]];
 
-let root, state, cells = [], timer = null;
-
-function load() {
-  try { state = JSON.parse(localStorage.getItem(KEY)); } catch { state = null; }
-  if (!state || !LAYOUTS[state.n]) state = { n: 4, cells: [] };
-  if (!Array.isArray(state.cells)) state.cells = [];      // a stored layout from another version may lack the cells
-  for (let i = 0; i < 9; i++) state.cells[i] = { market: DEFAULTS[i], unit: "15", ma: true, ...(state.cells[i] || {}) };
-}
-const save = () => localStorage.setItem(KEY, JSON.stringify(state));
-
-function cellEl(i) {
-  const cfg = state.cells[i];
+// One chart with its own market, timeframe, averages and drawing tools. `cfg` is a plain object the caller stores;
+// `save` is called whenever the pane changes it. With `onClose` the pane shows a close button.
+export function pane(cfg, save, onClose) {
   const el = document.createElement("section");
   el.className = "panel mc-cell";
   el.innerHTML = `
@@ -34,12 +22,14 @@ function cellEl(i) {
         <button data-tool="fib" aria-pressed="false" title="피보나치 되돌림: 시작점과 끝점을 차례로 누릅니다">피보나치</button>
         <button data-clear title="이 종목·주기의 작도를 모두 지웁니다">지우기</button>
       </div>
+      <button class="mc-close" hidden aria-label="이 차트 창 닫기" title="창 닫기"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
     </header>
     <div class="mc-chart"></div>
     <p class="mc-msg" hidden></p>
     <p class="mc-hint" hidden></p>`;
   const sel = el.querySelector(".mc-market");
   const units = el.querySelector(".mc-units");
+  if (onClose) { const x = el.querySelector(".mc-close"); x.hidden = false; x.onclick = () => onClose(cell); }
   for (const [u, label] of UNITS) {
     const b = document.createElement("button");
     b.textContent = label; b.dataset.u = u; b.setAttribute("aria-pressed", u === cfg.unit);
@@ -101,47 +91,4 @@ function cellEl(i) {
     close() { alive = false; requestAnimationFrame(() => requestAnimationFrame(() => kit.destroy())); },
   };
   return cell;
-}
-
-function build() {
-  // Dispose the old charts only after they have left the page and their pending repaint has run;
-  // disposing first makes that repaint throw inside the chart library.
-  cells.forEach((c) => c.close());
-  const [cols, rows] = LAYOUTS[state.n];
-  const grid = root.querySelector(".mc-grid");
-  grid.style.gridTemplateColumns = `repeat(${cols}, minmax(0, 1fr))`;
-  grid.style.gridTemplateRows = `repeat(${rows}, minmax(0, 1fr))`;
-  cells = Array.from({ length: state.n }, (_, i) => cellEl(i));
-  grid.replaceChildren(...cells.map((c) => c.el));
-  cells.forEach((c) => { c.fillMarkets(); c.quote(); c.reload(true); });
-  root.querySelectorAll(".mc-layout button").forEach((b) => b.setAttribute("aria-pressed", Number(b.dataset.n) === state.n));
-}
-
-export function mount(el) {
-  root = el;
-  load();
-  el.innerHTML = `
-    <header class="view-bar">
-      <h1>멀티 차트</h1>
-      <div class="sgroup mc-layout" role="group" aria-label="화면 분할">
-        ${Object.keys(LAYOUTS).map((n) => `<button data-n="${n}">${n}분할</button>`).join("")}
-      </div>
-      <span class="view-note" title="봉은 거래소 원본 그대로이며 거래가 없던 구간은 비어 있습니다. 5초마다 갱신.">5초 갱신</span>
-    </header>
-    <div class="mc-grid"></div>`;
-  el.querySelectorAll(".mc-layout button").forEach((b) => (b.onclick = () => { state.n = Number(b.dataset.n); save(); build(); }));
-  build();
-}
-
-export function show() {
-  cells.forEach((c) => { c.fillMarkets(); c.quote(); c.reload(false); });
-  timer = setInterval(() => cells.forEach((c) => { c.fillMarkets(); c.quote(); c.reload(false); }), 5000);
-}
-export function hide() { clearInterval(timer); }
-
-// Lets other views open a market here (first cell).
-export function open(market) {
-  if (!state) load();          // the first visit can come from another view, before this one was mounted
-  state.cells[0].market = market; save();
-  if (cells[0]) { cells[0].fillMarkets(); cells[0].el.querySelector(".mc-market").value = market; cells[0].reload(true); }
 }

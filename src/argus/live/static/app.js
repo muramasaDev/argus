@@ -628,8 +628,35 @@
     eqLine.setData(m.equity.map(([t, v]) => ({ time: t + KST, value: v })));
     eqChart.timeScale().fitContent();
     drawAccount();
-    select(S.sel && m.markets.includes(S.sel) ? S.sel : m.markets[0]);
+    S.added = m.added || [];
+    for (const code of watchStore()) if (!m.markets.includes(code) && !asked.has(code)) { asked.add(code); send({ cmd: "watch", market: code }); }
+    const want = pendingSel && m.markets.includes(pendingSel) ? pendingSel : S.sel;
+    if (want === pendingSel) pendingSel = null;
+    select(want && m.markets.includes(want) ? want : m.markets[0]);
+    dispatchEvent(new CustomEvent("argus:markets", { detail: { markets: m.markets, added: S.added } }));
   }
+
+  // ---------- watch list: markets added from the pair search ----------
+  // The server forgets added markets when it restarts, so the page keeps the list and asks again once per load.
+  const WATCH_KEY = "argus.watch.v1", asked = new Set();
+  let pendingSel = null;
+  function watchStore(next) {
+    if (next) { try { localStorage.setItem(WATCH_KEY, JSON.stringify(next)); } catch { /* private mode */ } return next; }
+    try { const v = JSON.parse(localStorage.getItem(WATCH_KEY)); return Array.isArray(v) ? v.filter((c) => /^KRW-[A-Z0-9]{1,12}$/.test(c)) : []; } catch { return []; }
+  }
+  addEventListener("argus:open", (e) => {
+    const code = String(e.detail || "");
+    if (S.markets.includes(code)) return select(code);
+    pendingSel = code;
+    watchStore([...new Set([...watchStore(), code])]);
+    asked.add(code);
+    send({ cmd: "watch", market: code });
+  });
+  addEventListener("argus:unwatch", (e) => {
+    const code = String(e.detail || "");
+    watchStore(watchStore().filter((c) => c !== code));
+    send({ cmd: "unwatch", market: code });
+  });
 
   function tick(m) {
     S.status = m.status; S.account = m.account;

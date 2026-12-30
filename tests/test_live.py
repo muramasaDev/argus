@@ -592,3 +592,61 @@ console.log(JSON.stringify(out));
     assert got["fav"] == ["KRW-ETH"] and got["same"] is False and got["zero"] is False and got["added"] == [True, True]
     assert got["before"] == 0 and got["up"] == [[110, True, 111]] and got["again"] == 0 and got["down"] == [[90, False, 89]]
     assert got["saved"] == 2 and got["left"] == 1
+
+
+def test_watch_list_grows_and_shrinks_only_within_its_rules():
+    import argus.live.engine as eng
+
+    e = Engine(["KRW-BTC"], PaperBroker(1_000_000, 0.0005), None)
+    e.is_listed = lambda code: code in {"KRW-BTC", "KRW-SOL", "KRW-ADA"}
+    assert e.watch("KRW-SOL") == (True, "") and list(e.markets) == ["KRW-BTC", "KRW-SOL"] and e.added == {"KRW-SOL"}
+    assert e.watch("KRW-SOL")[0] and len(e.markets) == 2                       # already on the list: nothing changes
+    for bad in ("", "sol", "KRW-sol", "USDT-BTC", "KRW-SOL;x", "KRW-" + "A" * 13):
+        assert not e.watch(bad)[0]
+    assert not e.watch("KRW-NOPE")[0]                                          # not listed on the exchange
+    e.is_listed = lambda code: None                                            # listing not loaded yet: the format check alone decides
+    assert e.watch("KRW-NEW")[0]
+    assert "KRW-SOL" in e._subscription() and "KRW-SOL.15" in e._subscription()
+    assert e.init_payload()["added"] == ["KRW-NEW", "KRW-SOL"]
+
+    assert not e.unwatch("KRW-BTC")[0]                                         # a market the terminal started with stays
+    e.broker.pos["KRW-SOL"] = {"qty": 1.0}
+    assert not e.unwatch("KRW-SOL")[0]                                         # held: sell first
+    del e.broker.pos["KRW-SOL"]
+    assert e.unwatch("KRW-SOL") == (True, "") and "KRW-SOL" not in e.markets and e.added == {"KRW-NEW"}
+
+    e.is_listed = None
+    for i in range(eng.MAX_MARKETS):
+        e.watch(f"KRW-T{i}")
+    assert len(e.markets) == eng.MAX_MARKETS and not e.watch("KRW-LAST")[0]    # the cap holds
+
+    e.command({"cmd": "unwatch", "market": "KRW-NEW"})                         # through the command path, without an event loop
+    assert "KRW-NEW" not in e.markets
+    e.command({"cmd": "watch", "market": "<script>"})
+    assert e.logs[-1]["market"] == "" and "거절" in e.logs[-1]["text"]         # a refused code is not echoed as a market
+
+
+def test_a_restart_measures_the_same_day_from_the_same_start(tmp_path):
+    from datetime import datetime, timezone
+
+    ledger = tmp_path / "ledger.jsonl"
+    d1, d2 = datetime(2026, 12, 29, tzinfo=timezone.utc), datetime(2026, 12, 30, tzinfo=timezone.utc)
+    t1, t2 = int(d1.timestamp() * 1000) + 3_600_000, int(d2.timestamp() * 1000) + 3_600_000
+    b = PaperBroker(10_000_000, 0.0005, ledger)
+    b.buy("KRW-X", 5_000_000, [(100.0, 1e9)], t1, "in")                  # bought the day before
+    e = Engine(["KRW-X"], b, None)
+    e.markets["KRW-X"].bids = [(90.0, 1e9)]
+    start = b.equity(e.bids())
+    e._roll_day(d2.date(), start)                                         # the second day begins with the position already down
+    b.sell("KRW-X", [(89.0, 1e9)], t2, "out")                             # sold a little lower on the second day
+    now = b.equity({})
+    assert abs(e.risk.day_pnl(now) - (now / start - 1)) < 1e-12 and -0.01 < e.risk.day_pnl(now) < 0
+
+    again = Engine(["KRW-X"], PaperBroker.restore(ledger), None)          # restart on the second day, now all cash
+    again._roll_day(d2.date(), now)
+    assert abs(again.risk.day_pnl(now) - (now / start - 1)) < 1e-12       # the same day figure, not the whole trade's loss
+
+    (tmp_path / "ledger.day.json").write_text("not json", encoding="utf-8")   # a damaged record falls back to the cautious estimate
+    third = Engine(["KRW-X"], PaperBroker.restore(ledger), None)
+    third._roll_day(d2.date(), now)
+    assert third.risk.day_pnl(now) < -0.04

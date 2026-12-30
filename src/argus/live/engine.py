@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import json
 import math
+import re
 import time
 import uuid
 from collections import deque
@@ -31,6 +32,10 @@ UPBIT_WS = "wss://api.upbit.com/websocket/v1"
 MANUAL = "수동"      # how a hand-typed paper order is marked in the ledger
 STATIC = Path(__file__).parent / "static"
 UTC = timezone.utc
+
+
+MAX_MARKETS = 16                                  # book, tape and candles are kept for each one
+MARKET_CODE = re.compile(r"^KRW-[A-Z0-9]{1,12}$")
 
 
 def now_ms() -> int:
@@ -88,6 +93,9 @@ class Engine:
         self._bars4h: dict[str, dict] = {}
         self._bars4h_full: dict[str, bool] = {}
         self.listing_age = None      # market -> (looked up, days since a recent listing); set when the market overview is attached
+        self.is_listed = None        # market -> True, False, or None while the listing is not loaded; set with the market overview
+        self.added: set[str] = set()     # markets put on watch from the screen, after start
+        self._feed_ws = None
         self.depth = depth
         self.connected = False
         self.reconnects = 0
@@ -335,15 +343,18 @@ class Engine:
 
     # ---- upbit feed task ----
 
-    async def feed(self) -> None:
+    def _subscription(self) -> str:
         codes = list(self.markets)
-        sub = [{"ticket": uuid.uuid4().hex}, {"type": "ticker", "codes": codes}, {"type": "trade", "codes": codes},
-               {"type": "orderbook", "codes": [f"{c}.{self.depth}" for c in codes]}, {"format": "DEFAULT"}]
+        return json.dumps([{"ticket": uuid.uuid4().hex}, {"type": "ticker", "codes": codes}, {"type": "trade", "codes": codes},
+                           {"type": "orderbook", "codes": [f"{c}.{self.depth}" for c in codes]}, {"format": "DEFAULT"}])
+
+    async def feed(self) -> None:
         backoff = 1.0
         while True:
             try:
                 async with websockets.connect(UPBIT_WS, ping_interval=30, ping_timeout=20) as ws:
-                    await ws.send(json.dumps(sub))
+                    await ws.send(self._subscription())
+                    self._feed_ws = ws
                     self.connected, backoff = True, 1.0
                     self.log("INFO", "", "거래소 시세 연결됨")
                     async for raw in ws:
@@ -352,24 +363,75 @@ class Engine:
                 raise
             except (OSError, websockets.WebSocketException) as e:
                 self.log("WARN", "", f"거래소 연결 끊김, {backoff:.0f}초 뒤 재연결 ({type(e).__name__})")
+            self._feed_ws = None
             self.connected = False
             self.reconnects += 1
             await asyncio.sleep(backoff)
             backoff = min(backoff * 2, 30)
 
-    async def seed_candles(self) -> None:
-        for m in self.markets.values():
+    # ---- the watch list can grow and shrink while the terminal runs ----
+
+    def watch(self, code: str) -> tuple[bool, str]:
+        """Start following one more market. The rule's own markets do not change: this adds quotes and manual paper orders."""
+        if not MARKET_CODE.match(code):
+            return False, "종목 코드는 KRW-BTC 형식이어야 합니다"
+        if code in self.markets:
+            return True, "이미 감시 중"
+        if self.is_listed is not None and self.is_listed(code) is False:
+            return False, "거래소 종목 목록에 없습니다"
+        if len(self.markets) >= MAX_MARKETS:
+            return False, f"감시 종목은 {MAX_MARKETS}개까지입니다. 하나를 해제한 뒤 추가하세요"
+        self.markets[code] = Market(code)
+        self.added.add(code)
+        self.log("INFO", code, "감시 종목 추가")
+        return True, ""
+
+    def unwatch(self, code: str) -> tuple[bool, str]:
+        """Stop following a market that was added from the screen. A market with a position or an open order stays."""
+        if code not in self.added:
+            return False, "시작할 때 지정한 종목은 해제할 수 없습니다"
+        if code in self.broker.pos:
+            return False, "보유 중인 종목입니다. 청산한 뒤 해제하세요"
+        if any(o.market == code for o in self.limits.open()):
+            return False, "미체결 주문이 있습니다"
+        del self.markets[code]
+        self.added.discard(code)
+        self.log("INFO", code, "감시 종목 해제")
+        return True, ""
+
+    async def resync(self, seed: str | None = None) -> None:
+        """After the watch list changed: subscribe again, load the new market's recent bars, and send every page a fresh start."""
+        ws = self._feed_ws
+        if ws is not None:
             try:
-                raw = await asyncio.to_thread(upbit.fetch_minute_candles, m.code, 1, datetime.now(UTC), 200)
-            except Exception as e:  # history is a convenience; live bars still build without it
-                self.log("WARN", m.code, f"과거 1분 봉을 받지 못함 ({type(e).__name__})")
-                continue
-            hist = [{"time": int(r["ts"].timestamp()), "open": r["open"], "high": r["high"], "low": r["low"],
-                     "close": r["close"], "volume": r["volume"]} for r in upbit.normalize(raw)]
-            hist.sort(key=lambda c: c["time"])
-            live = {c["time"]: c for c in m.candles}
-            m.candles = [c for c in hist if c["time"] not in live] + m.candles
-            m.candles.sort(key=lambda c: c["time"])
+                await ws.send(self._subscription())
+            except (OSError, websockets.WebSocketException):
+                pass          # the feed loop reconnects by itself and subscribes with the new list
+        if seed in self.markets:
+            await self._seed(self.markets[seed])
+        text = json.dumps(self.init_payload(), separators=(",", ":"), ensure_ascii=False)
+        for client in list(self.clients):
+            try:
+                await client.send_str(text)
+            except Exception:
+                self.clients.discard(client)
+
+    async def _seed(self, m: Market) -> None:
+        try:
+            raw = await asyncio.to_thread(upbit.fetch_minute_candles, m.code, 1, datetime.now(UTC), 200)
+        except Exception as e:  # history is a convenience; live bars still build without it
+            self.log("WARN", m.code, f"과거 1분 봉을 받지 못함 ({type(e).__name__})")
+            return
+        hist = [{"time": int(r["ts"].timestamp()), "open": r["open"], "high": r["high"], "low": r["low"],
+                 "close": r["close"], "volume": r["volume"]} for r in upbit.normalize(raw)]
+        hist.sort(key=lambda c: c["time"])
+        live = {c["time"]: c for c in m.candles}
+        m.candles = [c for c in hist if c["time"] not in live] + m.candles
+        m.candles.sort(key=lambda c: c["time"])
+
+    async def seed_candles(self) -> None:
+        for m in list(self.markets.values()):
+            await self._seed(m)
 
     async def _feed_ohlcv(self, code: str) -> None:
         """4-hour bars for a rule that needs open, high, low and volume. The first call pages back through the history; later calls take the newest page."""
@@ -430,8 +492,34 @@ class Engine:
         bids = self.bids()
         if any(code not in bids for code in self.broker.pos):
             return      # after a restart a held market has no quote yet: equity would count it as zero and set a false base
-        today = sum(t["pnl"] for t in self.broker.closed if datetime.fromtimestamp(t["exit_ts"] / 1000, UTC).date() == day)
-        self.risk.roll_day(day, equity - today)
+        base = self._day_base(day)
+        if base is None:
+            # No record of how this day began. Taking today's closed trades back out keeps a mid-day restart from
+            # granting a fresh allowance; for a position carried over from an earlier day it overstates today's loss.
+            today = sum(t["pnl"] for t in self.broker.closed if datetime.fromtimestamp(t["exit_ts"] / 1000, UTC).date() == day)
+            base = equity - today
+            self._keep_day_base(day, base)
+        self.risk.roll_day(day, base)
+
+    def _day_file(self) -> Path | None:
+        ledger = getattr(self.broker, "_ledger", None)
+        return ledger.with_suffix(".day.json") if ledger else None
+
+    def _day_base(self, day) -> float | None:
+        """Equity at the start of this risk day as written when the day began, so a restart measures the same day."""
+        path = self._day_file()
+        if not path or not path.exists():
+            return None
+        try:
+            rec = json.loads(path.read_text(encoding="utf-8"))
+            return float(rec["equity"]) if rec.get("day") == str(day) and float(rec["equity"]) > 0 else None
+        except (ValueError, KeyError, TypeError, OSError):
+            return None
+
+    def _keep_day_base(self, day, equity: float) -> None:
+        path = self._day_file()
+        if path:
+            path.write_text(json.dumps({"day": str(day), "equity": equity}), encoding="utf-8")
 
     def restore_risk(self, now: int) -> None:
         """Re-count the entries of the last hour from the ledger after a restart."""
@@ -451,6 +539,7 @@ class Engine:
         return {
             "t": "init",
             "markets": list(self.markets),
+            "added": sorted(self.added),
             "fee": self.broker.fee,
             "strategy": self.strategy.describe(),
             "candles": {c: m.candles[-600:] for c, m in self.markets.items()},
@@ -526,6 +615,16 @@ class Engine:
             done, text = self.manual_order(str(msg.get("market", "")), str(msg.get("side", "")), msg.get("krw"), msg.get("share"))
             if not done:
                 self.log("WARN", str(msg.get("market", "")), "수동 주문 거절: " + text)
+        elif cmd in ("watch", "unwatch"):
+            code = str(msg.get("market", ""))
+            done, text = self.watch(code) if cmd == "watch" else self.unwatch(code)
+            if not done:
+                self.log("WARN", code if MARKET_CODE.match(code) else "", ("감시 추가 거절: " if cmd == "watch" else "감시 해제 거절: ") + text)
+            elif not text:
+                try:
+                    self._resync_task = asyncio.get_running_loop().create_task(self.resync(code if cmd == "watch" else None))
+                except RuntimeError:
+                    pass      # no event loop (a direct call in a test): the list itself has changed
 
 
 async def ws_handler(request: web.Request) -> web.WebSocketResponse:
@@ -650,6 +749,7 @@ def make_app(engine: Engine, port: int, account=None, liquidation_dir: Path | No
     app["market_data"] = market_api.MarketData()
     app["market_data"].priority = list(engine.markets)
     engine.listing_age = app["market_data"].listing_age
+    engine.is_listed = app["market_data"].is_listed
     from argus.analysis import api as analysis_api
 
     from argus.live import derivs

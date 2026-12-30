@@ -1,6 +1,7 @@
 // Application shell: left navigation, view switching and the market snapshot shared by the views.
 // The order and quote screen (app.js) keeps running underneath; the other views poll only while visible.
-import * as multichart from "./views/multichart.js";
+import * as panes from "./views/panes.js";
+import * as pairs from "./views/pairs.js";
 import * as market from "./views/market.js";
 import * as system from "./views/system.js";
 import * as review from "./views/review.js";
@@ -9,7 +10,10 @@ import * as derivs from "./views/derivs.js";
 import * as watch from "./views/watch.js";
 import * as depth from "./views/depth.js";
 
-const VIEWS = { trade: null, multi: multichart, depth, analysis, watch, market, derivs, review, system };
+const VIEWS = { trade: null, depth, analysis, watch, market, derivs, review, system };
+// Views that share one entry of the left rail. The first is the entry itself; the rest are tabs shown above the view.
+const FAMILY = { analysis: [["analysis", "차트"], ["watch", "패턴"]], market: [["market", "시세"], ["depth", "호가 히트맵"]] };
+const HOME = Object.fromEntries(Object.entries(FAMILY).flatMap(([home, tabs]) => tabs.map(([v]) => [v, home])));
 const KEY = "argus.shell.v1";
 let snapshot = { ts: null, error: null, markets: [] };
 let current = "trade";
@@ -55,13 +59,26 @@ async function pollMarkets() {
   } catch { /* keep the last snapshot; its age shows in the views */ }
 }
 
+function drawSubnav(name) {
+  const nav = document.getElementById("subnav"), tabs = FAMILY[HOME[name]];
+  nav.hidden = !tabs;
+  nav.replaceChildren(...(tabs || []).map(([v, label]) => {
+    const b = document.createElement("button");
+    b.type = "button"; b.textContent = label; b.setAttribute("aria-current", v === name ? "page" : "false");
+    b.onclick = () => go(v);
+    return b;
+  }));
+}
+
 export function go(name) {
+  if (name === "multi") { go("trade"); panes.all(); return; }      // the multi-chart screen now lives on the order screen
   if (!(name in VIEWS)) return;
   const prev = VIEWS[current];
   if (prev && current !== name) prev.hide();
   current = name;
   for (const el of document.querySelectorAll(".view")) el.hidden = el.dataset.view !== name;
-  for (const a of document.querySelectorAll(".rail [data-go]")) a.setAttribute("aria-current", a.dataset.go === name ? "page" : "false");
+  for (const a of document.querySelectorAll(".rail [data-go]")) a.setAttribute("aria-current", a.dataset.go === (HOME[name] || name) ? "page" : "false");
+  drawSubnav(name);
   document.body.dataset.view = name;
   const v = VIEWS[name];
   if (v) {
@@ -92,7 +109,7 @@ function init() {
   };
   toggle.setAttribute("aria-expanded", !saved.narrow);
   addEventListener("argus:go", (e) => go(e.detail));      // typed in the command line (app.js)
-  pollMarkets().then(() => go(saved.view in VIEWS ? saved.view : "trade"));
+  pollMarkets().then(() => { go(saved.view in VIEWS ? saved.view : "trade"); panes.init(); pairs.init(); });
   setInterval(pollMarkets, 5000);
 }
 init();

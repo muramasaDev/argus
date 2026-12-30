@@ -10,7 +10,7 @@
 <link rel="apple-touch-icon" href="/static/brand/web/app-dark.png">
 <link rel="manifest" href="/static/brand/manifest.webmanifest">
 <meta name="theme-color" content="#000000">
-<link rel="stylesheet" href="/static/style.css?v=54">
+<link rel="stylesheet" href="/static/style.css?v=57">
 </head>
 <body>
 <header class="top">
@@ -44,12 +44,9 @@
 <nav class="rail" aria-label="화면">
   <div class="rail-group"><h2>매매</h2>
     <button data-go="trade" aria-current="page"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3.5h5M2 6.5h5M2 9.5h5M2 12.5h5M9.5 3v10M12.5 5v6"/></svg><span>주문</span></button>
-    <button data-go="multi"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="2" width="5" height="5" rx="1"/><rect x="9" y="2" width="5" height="5" rx="1"/><rect x="2" y="9" width="5" height="5" rx="1"/><rect x="9" y="9" width="5" height="5" rx="1"/></svg><span>멀티차트</span></button>
-    <button data-go="depth"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 4h12M2 8h8M2 12h10"/><path d="M12.5 7v2M14 11.5v1"/></svg><span>히트맵</span></button>
   </div>
   <div class="rail-group"><h2>시장</h2>
     <button data-go="analysis"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 11l3-6 3 4 2.5-5L14 11M2 13.5h12"/></svg><span>차트</span></button>
-    <button data-go="watch"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5L14 14M5 8l1.5-2 1.5 1.5L9.5 6"/></svg><span>패턴</span></button>
     <button data-go="market"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="2" width="7" height="12" rx="1"/><rect x="9" y="2" width="5" height="6" rx="1"/><rect x="9" y="8" width="5" height="6" rx="1"/></svg><span>시세</span></button>
     <button data-go="derivs"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 13V8M6 13V3M9.5 13V6M13 13v-3"/></svg><span>파생</span></button>
   </div>
@@ -62,6 +59,7 @@
   <button id="rail-toggle" class="rail-fold" aria-expanded="true" title="메뉴 접기 / 펴기"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M9.5 4 5.5 8l4 4"/></svg><span>메뉴 접기</span></button>
 </nav>
 <div class="views">
+<nav class="subnav" id="subnav" aria-label="화면 안의 탭" hidden></nav>
 <main class="grid view" data-view="trade">
   <div class="left">
   <section class="panel book" aria-label="호가">
@@ -83,10 +81,31 @@
   </div>
 
   <section class="panel chart" aria-label="차트">
-    <h2><span class="ttl" id="ch-code"></span> <span class="px num" id="ch-px">–</span> <span class="num" id="ch-chg">–</span>
-      <span class="right sub" id="ch-stats" title="고가, 저가, 24시간 거래대금"></span></h2>
-    <div id="chart" class="chart-box"></div>
-    <dl class="ch-pos" id="ch-pos" aria-label="이 종목의 보유 상태"></dl>
+    <h2><button type="button" class="pair-btn" id="pair-open" aria-haspopup="dialog" aria-expanded="false" aria-controls="pairs" title="종목 검색"><span class="ttl" id="ch-code"></span><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg></button>
+      <div class="pairs" id="pairs" role="dialog" aria-label="종목 검색" hidden>
+        <input class="pairs-q" id="pairs-q" type="search" placeholder="종목 검색" aria-label="종목 검색" autocomplete="off" spellcheck="false">
+        <div class="pairs-head" id="pairs-head"><button type="button" data-k="market">종목</button><button type="button" data-k="price">현재가</button><button type="button" data-k="change">등락</button><button type="button" data-k="value_24h">거래대금</button><span></span></div>
+        <ul class="pairs-list" id="pairs-list" role="listbox" aria-label="종목"></ul>
+        <p class="pairs-empty" id="pairs-empty" hidden></p>
+      </div>
+      <span class="px num" id="ch-px">–</span> <span class="num" id="ch-chg">–</span>
+      <span class="right sub" id="ch-stats" title="고가, 저가, 24시간 거래대금"></span>
+      <span class="ch-tools">
+        <button type="button" class="icon-btn" id="ch-add" aria-haspopup="menu" aria-expanded="false" aria-controls="ch-menu" aria-label="차트 창 추가" title="차트 창 추가"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg></button>
+        <span class="menu" id="ch-menu" role="menu" hidden>
+          <button type="button" role="menuitem" data-act="right"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="3" width="12" height="10" rx="1"/><path d="M8 3v10"/></svg>오른쪽에 추가</button>
+          <button type="button" role="menuitem" data-act="below"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="3" width="12" height="10" rx="1"/><path d="M2 8h12"/></svg>아래에 추가</button>
+          <button type="button" role="menuitem" data-act="all"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="2" width="5" height="5" rx="1"/><rect x="9" y="2" width="5" height="5" rx="1"/><rect x="2" y="9" width="5" height="5" rx="1"/><rect x="9" y="9" width="5" height="5" rx="1"/></svg>감시 종목 모두</button>
+          <button type="button" role="menuitem" data-act="clear" id="ch-clear" hidden><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>추가 창 닫기</button>
+        </span>
+      </span></h2>
+    <div class="ch-split" id="ch-split" data-dir="row" data-n="0">
+      <div class="ch-main">
+        <div id="chart" class="chart-box"></div>
+        <dl class="ch-pos" id="ch-pos" aria-label="이 종목의 보유 상태"></dl>
+      </div>
+      <div class="ch-extra" id="ch-extra"></div>
+    </div>
     <div class="chart-note" title="화살표는 이 터미널의 매수와 매도, 가로선은 보유분의 평단과 익절·손절 기준, 왼쪽 위는 이 종목의 보유 상태">1분 봉, KST</div>
   </section>
 
@@ -209,7 +228,6 @@
     </div>
   </section>
 </main>
-<section class="view" data-view="multi" hidden></section>
 <section class="view" data-view="depth" hidden></section>
 <section class="view" data-view="watch" hidden></section>
 <section class="view" data-view="market" hidden></section>
@@ -260,7 +278,8 @@
 
 <script src="/static/vendor/lightweight-charts.js"></script>
 <script src="/static/position.js?v=2"></script>
-<script src="/static/app.js?v=37"></script>
-<script type="module" src="/static/shell.js?v=31"></script>
+<script src="/static/app.js?v=38"></script>
+<!-- No version query here: the views import this module by its plain address, and a second address would load it twice. The server sends no-cache for every static file. -->
+<script type="module" src="/static/shell.js"></script>
 </body>
 </html>

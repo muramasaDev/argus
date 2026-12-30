@@ -89,6 +89,10 @@ class MarketData:
             self._names_at = self._clock()
         return self._names
 
+    def is_listed(self, market: str) -> bool | None:
+        """Whether the exchange lists this market, from the cached listing; None before the first listing arrived."""
+        return market in self._names if self._names else None
+
     def poll_tickers(self) -> list[dict]:
         names = self.listing()
         rows = self._get("ticker", {"markets": ",".join(sorted(names))})

@@ -1,6 +1,5 @@
 // Market overview: a treemap of traded value coloured by the day's change, and a sortable table of every KRW market.
 import { markets, marketsMeta, fmtPrice, fmtPct, fmtValue, signClass, go } from "../shell.js";
-import * as multichart from "./multichart.js";
 import { INK, tint } from "./chartkit.js";
 import * as watch from "./watchlist.js";
 
@@ -53,7 +52,7 @@ function drawMap() {
     b.style.cssText = `left:${t.x}px;top:${t.y}px;width:${t.w}px;height:${t.h}px;background:${tone(t.m.change)}`;
     b.title = `${t.m.name} (${t.m.market}) ${fmtPct(t.m.change)} · 거래대금 ${fmtValue(t.m.value_24h)}`;
     if (t.w > 44 && t.h > 30) b.innerHTML = `<b>${t.m.market.slice(4)}</b>${t.h > 46 ? `<span class="num">${fmtPct(t.m.change)}</span>` : ""}`;
-    b.onclick = () => { multichart.open(t.m.market); go("multi"); };
+    b.onclick = () => { go("trade"); dispatchEvent(new CustomEvent("argus:open", { detail: t.m.market })); };
     return b;
   }));
 }
@@ -88,7 +87,7 @@ function drawTable() {
     cell(fmtPrice(m.high), "num"); cell(fmtPrice(m.low), "num");
     const tags = [m.warning ? "유의" : "", m.young_days != null ? `상장 ${m.young_days}일` : ""].filter(Boolean).join(" · ");
     cell(tags, tags ? "warn" : "");
-    tr.onclick = () => { multichart.open(m.market); go("multi"); };
+    tr.onclick = () => { go("trade"); dispatchEvent(new CustomEvent("argus:open", { detail: m.market })); };
     tr.onkeydown = (e) => { if (e.key === "Enter") tr.onclick(); };
     return tr;
   }));

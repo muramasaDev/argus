@@ -1,0 +1,95 @@
+// Extra chart panes on the order screen. The main chart stays the live one-minute chart with the position
+// lines; each pane added beside or below it is an independent chart with its own market and timeframe.
+import { pane } from "./multichart.js";
+
+const KEY = "argus.panes.v1";
+const MAX = 8;
+let state = { dir: "row", panes: [] };
+let cells = [], started = false;
+const $ = (id) => document.getElementById(id);
+const save = () => localStorage.setItem(KEY, JSON.stringify(state));
+const monitored = () => [...document.querySelectorAll("#tabs .tab")].map((b) => b.dataset.m);
+const selected = () => (document.querySelector('#tabs .tab[aria-selected="true"]') || {}).dataset?.m;
+
+function layout() {
+  const n = cells.length, box = $("ch-extra"), split = $("ch-split");
+  split.dataset.dir = state.dir;
+  split.dataset.n = n;
+  const cols = state.dir === "row" ? (n <= 2 ? 1 : n <= 6 ? 2 : 3) : (n <= 4 ? n : Math.ceil(n / 2));
+  box.style.gridTemplateColumns = `repeat(${cols || 1}, minmax(0, 1fr))`;
+  $("ch-clear").hidden = n === 0;
+}
+
+function close(cell) {
+  const i = cells.indexOf(cell);
+  if (i < 0) return;
+  cells.splice(i, 1);
+  state.panes.splice(i, 1);
+  cell.el.remove();
+  cell.close();
+  save(); layout();
+}
+
+function add(cfg) {
+  if (cells.length >= MAX) return;
+  const cell = pane(cfg, save, close);
+  cells.push(cell);
+  $("ch-extra").append(cell.el);
+  cell.fillMarkets(); cell.quote(); cell.reload(true);
+}
+
+function open(dir, markets) {
+  state.dir = dir;
+  for (const market of markets) {
+    if (state.panes.length >= MAX) break;
+    const cfg = { market, unit: "15", ma: true };
+    state.panes.push(cfg);
+    add(cfg);
+  }
+  save(); layout();
+}
+
+// A market not yet shown: the first monitored one that is neither the main chart's nor in a pane.
+function next() {
+  const used = new Set([selected(), ...state.panes.map((p) => p.market)]);
+  return monitored().find((m) => !used.has(m)) || selected() || "KRW-BTC";
+}
+
+// One more pane for this market, in the direction last used, unless it is already on screen.
+export function show(market) {
+  if (!state.panes.some((x) => x.market === market)) open(state.dir, [market]);
+}
+
+// Every monitored market that is not on screen yet, in the direction last used.
+export function all() {
+  const used = new Set([selected(), ...state.panes.map((p) => p.market)]);
+  open(state.dir, monitored().filter((m) => !used.has(m)));
+}
+
+function tick() {
+  if (document.body.dataset.view !== "trade") return;
+  cells.forEach((c) => { c.fillMarkets(); c.quote(); c.reload(false); });
+}
+
+export function init() {
+  if (started) return;
+  started = true;
+  try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && Array.isArray(s.panes)) state = { dir: s.dir === "col" ? "col" : "row", panes: s.panes.slice(0, MAX) }; } catch { /* first run */ }
+  const menu = $("ch-menu"), btn = $("ch-add");
+  const show = (on) => { menu.hidden = !on; btn.setAttribute("aria-expanded", String(on)); };
+  btn.onclick = (e) => { e.stopPropagation(); show(menu.hidden); };
+  addEventListener("click", (e) => { if (!menu.hidden && !menu.contains(e.target)) show(false); });
+  addEventListener("keydown", (e) => { if (e.key === "Escape" && !menu.hidden) { show(false); btn.focus(); } });
+  menu.onclick = (e) => {
+    const act = e.target.closest("[data-act]")?.dataset.act;
+    if (!act) return;
+    if (act === "right") open("row", [next()]);
+    else if (act === "below") open("col", [next()]);
+    else if (act === "all") all();
+    else if (act === "clear") { [...cells].forEach(close); }
+    show(false);
+  };
+  for (const cfg of state.panes) add(cfg);
+  layout();
+  setInterval(tick, 5000);
+}

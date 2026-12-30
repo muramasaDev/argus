@@ -667,3 +667,70 @@ section.view { display: flex; flex-direction: column; }
   .grid { grid-template-columns: 280px minmax(0, 1fr) 300px; }
   .acct { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* ---- order screen: extra chart panes beside or below the main chart ---- */
+.chart h2 { position: relative; }
+.ch-tools { position: relative; display: inline-flex; margin-left: 8px; }
+.icon-btn { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; background: none; border: 0; border-radius: 4px; color: var(--muted); cursor: pointer; }
+.icon-btn:hover, .icon-btn[aria-expanded="true"] { background: var(--raise); color: var(--ink); }
+.icon-btn:focus-visible { outline: 1px solid var(--ink); outline-offset: 1px; }
+.menu { position: absolute; right: 0; top: 32px; z-index: 20; display: flex; flex-direction: column; min-width: 176px; padding: 4px; background: var(--raise); border: 1px solid var(--line); border-radius: 4px; }
+.menu[hidden] { display: none; }
+.menu button { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 8px; background: none; border: 0; border-radius: 2px; color: var(--text); font: 500 13px var(--sans); text-align: left; white-space: nowrap; cursor: pointer; }
+.menu button[hidden] { display: none; }
+.menu button:hover, .menu button:focus-visible { background: var(--line); color: var(--ink); outline: 0; }
+.ch-split { flex: 1; min-height: 0; display: flex; gap: 1px; background: var(--line); }
+.ch-split[data-dir="col"] { flex-direction: column; }
+.ch-main { position: relative; flex: 1 1 0; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--panel); }
+.ch-main .ch-pos { top: 4px; }
+.ch-extra { flex: 1 1 0; min-width: 0; min-height: 0; display: grid; gap: 1px; background: var(--line); }
+.ch-split[data-n="0"] .ch-extra { display: none; }
+.ch-split[data-dir="row"]:not([data-n="0"]):not([data-n="1"]):not([data-n="2"]) .ch-extra { flex-grow: 2; }
+.ch-extra .mc-head { height: 32px; gap: 4px; }
+.ch-extra .mc-tools, .ch-extra .mc-ma { display: none; }      /* a small pane keeps market, price and timeframe; drawing tools live on the chart screen */
+.mc-close { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; padding: 0; background: none; border: 0; border-radius: 4px; color: var(--muted); cursor: pointer; }
+.mc-close[hidden] { display: none; }
+.mc-close:hover { background: var(--raise); color: var(--ink); }
+/* ---- tabs for views that share one rail entry ---- */
+.views { flex-direction: column; }
+.subnav { flex: none; display: flex; gap: 4px; height: 36px; padding: 0 12px; align-items: stretch; border-bottom: 1px solid var(--line); background: var(--bg); }
+.subnav[hidden] { display: none; }
+.subnav button { padding: 0 12px; background: none; border: 0; border-bottom: 2px solid transparent; color: var(--muted); font: 500 14px var(--sans); cursor: pointer; }
+.subnav button:hover { color: var(--text); }
+.subnav button[aria-current="page"] { color: var(--ink); border-bottom-color: var(--ink); }
+.subnav button:focus-visible { outline: 1px solid var(--ink); outline-offset: -2px; }
+.ch-extra { grid-auto-rows: minmax(0, 1fr); }
+.sgroup button { white-space: nowrap; }
+.ch-extra .mc-units button { padding: 0 6px; }
+.ch-extra .mc-market { max-width: 120px; }
+@container (max-width: 440px) { .ch-extra .mc-chg { display: none; } }
+.ch-split[data-dir="col"] .ch-main { flex-grow: 1.4; }
+
+/* ---- pair search, opened from the pair name on the order screen ---- */
+.pair-btn { display: inline-flex; align-items: center; gap: 4px; height: 28px; margin-left: -8px; padding: 0 4px 0 8px; background: none; border: 0; border-radius: 4px; color: var(--ink); font: inherit; cursor: pointer; }
+.pair-btn:hover, .pair-btn[aria-expanded="true"] { background: var(--raise); }
+.pair-btn:focus-visible { outline: 1px solid var(--ink); outline-offset: 1px; }
+.pair-btn .ico { color: var(--muted); }
+.pairs { position: absolute; left: 4px; top: 40px; z-index: 30; display: flex; flex-direction: column; width: 440px; max-width: calc(100% - 8px); height: min(540px, calc(100vh - 160px)); background: var(--raise); border: 1px solid var(--line); border-radius: 4px; font: 400 13px var(--sans); color: var(--text); }
+.pairs[hidden] { display: none; }
+.pairs-q { flex: none; height: 36px; margin: 8px 8px 4px; padding: 0 12px; background: var(--bg); border: 1px solid var(--line); border-radius: 4px; color: var(--ink); font: 500 14px var(--sans); }
+.pairs-q:focus-visible { outline: 0; border-color: var(--ink); }
+.pairs-head, .pairs-list li { display: grid; grid-template-columns: minmax(0, 1fr) 96px 64px 64px 40px; align-items: center; gap: 8px; padding: 0 12px; }
+.pairs-head { flex: none; height: 28px; border-bottom: 1px solid var(--line); }
+.pairs-head button { padding: 0; background: none; border: 0; color: var(--muted); font: 500 12px var(--sans); text-align: right; cursor: pointer; }
+.pairs-head button:first-child { text-align: left; }
+.pairs-head button:hover { color: var(--text); }
+.pairs-head button[aria-sort="ascending"], .pairs-head button[aria-sort="descending"] { color: var(--ink); }
+.pairs-head button[aria-sort="ascending"]::after { content: " \2191"; }
+.pairs-head button[aria-sort="descending"]::after { content: " \2193"; }
+.pairs-list { flex: 1; min-height: 0; margin: 0; padding: 4px 0; list-style: none; overflow-y: auto; }
+.pairs-list li { height: 28px; cursor: pointer; }
+.pairs-list li > .num { text-align: right; }
+.pairs-list li:hover, .pairs-list li[aria-selected="true"] { background: var(--line); }
+.pr-name { display: flex; align-items: baseline; gap: 8px; min-width: 0; white-space: nowrap; overflow: hidden; }
+.pr-code { color: var(--ink); font-weight: 600; }
+.pr-ko { color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
+.pr-act { height: 20px; padding: 0 4px; background: none; border: 1px solid var(--line); border-radius: 2px; color: var(--muted); font: 500 12px var(--sans); cursor: pointer; visibility: hidden; }
+.pairs-list li:hover .pr-act, .pairs-list li[aria-selected="true"] .pr-act, .pr-act:focus-visible { visibility: visible; }
+.pr-act:hover { color: var(--ink); border-color: var(--muted); }
+.pairs-empty { margin: 0; padding: 16px 12px; color: var(--muted); }
