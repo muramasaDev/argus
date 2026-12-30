@@ -506,3 +506,44 @@ def test_exp012_ridge_from_moments_matches_a_direct_fit_and_features_do_not_look
     s2 = {k: v.copy() for k, v in s.items()}
     s2["bid"][150:] += 5.0; s2["ask"][150:] += 5.0                      # a change after second 150 ...
     assert np.array_equal(exp012.features(s2)[1][:150], F[:150], equal_nan=True)   # ... leaves every earlier row unchanged
+
+
+def test_exp013_signal_needs_a_full_lookback_and_trades_exit_by_time_or_stop():
+    from datetime import date
+
+    from argus.experiments import exp013 as x
+
+    cfg = {**x.CONFIG, "lookback_bars": 4, "value_multiple": 3.0}
+    g = {k: np.full(x.SLOTS, np.nan) for k in ("open", "high", "low", "close", "value")}
+    for i in range(12):
+        g["open"][i], g["high"][i], g["low"][i], g["close"][i], g["value"][i] = 100, 101, 99, 100, 10
+    g["close"][6], g["value"][6] = 102, 30          # breaks the 4-bar high on 3x value
+    g["close"][7], g["value"][7] = 103, 29          # breaks the high, but value is below 3x the mean
+    assert list(x.signals(g, cfg)) == [6]
+    g["high"][3] = np.nan                           # one missing bar inside the lookback of bar 6
+    assert list(x.signals(g, cfg)) == []
+    g["high"][3] = 101
+
+    c = x.candidate(g, 6, 3, cfg)                   # buy at bar 7's open, sell at bar 10's open
+    assert (c["entry_slot"], c["exit_slot"], c["how"], c["exit_px"]) == (7, 10, "time", 100.0)
+    g["low"][8] = 96.0                              # the low touches the 3% stop at 97
+    c = x.candidate(g, 6, 3, cfg)
+    assert (c["exit_slot"], c["how"]) == (8, "stop") and c["exit_px"] == pytest.approx(97.0)
+    g["open"][8] = 95.0                             # it opens below the stop: filled at the open
+    assert x.candidate(g, 6, 3, cfg)["exit_px"] == 95.0
+    g["open"][7] = np.nan
+    assert x.candidate(g, 6, 3, cfg) is None        # no bar to buy at
+
+    # At 100 KRW one tick is 1 KRW, so slippage is 1% a side, not the 0.05% floor.
+    assert x.net_return(100.0, 100.0, cfg) == pytest.approx((1 - 0.0105) / (1 + 0.0105) - 1)
+    # At 10,000 KRW one tick is 10 KRW (0.1%); at 2,000,000 KRW it is 1,000 KRW (0.05%), the floor.
+    assert x.net_return(10_000.0, 10_000.0, cfg) == pytest.approx((1 - 0.0015) / (1 + 0.0015) - 1)
+    assert x.net_return(2_000_000.0, 2_000_000.0, cfg) == pytest.approx((1 - 0.001) / (1 + 0.001) - 1)
+    assert x.net_return(100.0, 100.0, cfg, 2.0) == pytest.approx((1 - 0.0205) / (1 + 0.0205) - 1)
+    d = date(2018, 1, 1)
+    mk = lambda m, e, xs, r: {"market": m, "entry_slot": e, "exit_slot": xs, "ratio": r}
+    cands = [mk(m, 0, 50, r) for m, r in zip("ABCDEF", [1, 2, 3, 4, 5, 6])] + [mk("F", 10, 20, 9), mk("A", 60, 70, 1), mk("Z", 60, 70, 9)]
+    took = x.portfolio(cands, {d: list("ABCDEF")}, cfg)
+    assert [t["market"] for t in took] == ["F", "E", "D", "C", "B", "A"]   # five slots by value multiple; F is not doubled; A re-enters later; Z is not in the pool
+    b = x.day_boot(np.array([0.01, 0.03, -0.02, 0.02]), np.array([1, 1, 2, 3]), cfg)
+    assert b["mean"] == pytest.approx(0.01) and b["days"] == 3

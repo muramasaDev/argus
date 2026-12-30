@@ -153,6 +153,16 @@ def cmd_exp012(a: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_exp013(a: argparse.Namespace) -> int:
+    from argus.experiments import exp013
+
+    res = exp013.main(Path(a.data), a.out)
+    for c in res["cells"]:
+        print(f"hold {c['hold_bars'] * 15}m: validation trades {c['val']['trades']}, {c['verdict']}")
+    print(f"report: {a.out / 'report.md'}")
+    return 0
+
+
 def cmd_ready(a: argparse.Namespace) -> int:
     from argus import readiness
 
@@ -382,6 +392,9 @@ def main(argv: list[str] | None = None) -> int:
     s = sub.add_parser("exp012", help="walk-forward ridge filter on passive round-trip attempts (Tardis free days)")
     s.add_argument("--out", type=Path, default=Path("docs/experiments/EXP-012"))
     s.set_defaults(fn=cmd_exp012)
+    s = sub.add_parser("exp013", help="altcoin volume-surge breakout on 15m bars")
+    s.add_argument("--out", type=Path, default=Path("docs/experiments/EXP-013"))
+    s.set_defaults(fn=cmd_exp013)
     s = sub.add_parser("ready", help="checklist of what still blocks real trading (read-only)")
     s.set_defaults(fn=cmd_ready)
     s = sub.add_parser("keycheck", help="read-only check of the API keys, balance and fee rates (sends no order)")
