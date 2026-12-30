@@ -86,7 +86,7 @@ function drawList() {
     tr.onkeydown = (e) => { if (e.key === "Enter") tr.onclick(); };
     return tr;
   }));
-  root.querySelector(".an-count").textContent = `${list.length}건 · 최근 ${COUNT - 1}개 확정 봉`;
+  root.querySelector(".an-count").textContent = `${list.length}건, 최근 ${COUNT - 1}개 확정 봉`;
   root.querySelector(".an-empty").hidden = list.length > 0;
 }
 
@@ -115,7 +115,7 @@ function drawPicked() {
   }
   kit.candles.setMarkers(p.start_time ? [{ time: p.end_time + KST, position: "aboveBar", color: INK.text, shape: "arrowDown", text: p.name_ko }] : []);
   const rows = [["확정 시각", kst(p.confirmed_time) + " KST"]];
-  if (p.prz) { levelLine(p.prz.low, "반전 구간 하단", INK.level); if (p.prz.high !== p.prz.low) levelLine(p.prz.high, "반전 구간 상단", INK.level); rows.push(["반전 구간", `${fmtPrice(p.prz.low)} – ${fmtPrice(p.prz.high)}`]); }
+  if (p.prz) { levelLine(p.prz.low, "반전 구간 하단", INK.level); if (p.prz.high !== p.prz.low) levelLine(p.prz.high, "반전 구간 상단", INK.level); rows.push(["반전 구간", `${fmtPrice(p.prz.low)} ~ ${fmtPrice(p.prz.high)}`]); }
   if (p.neckline != null) { levelLine(p.neckline, "넥라인", INK.level); rows.push(["넥라인", fmtPrice(p.neckline)]); }
   const c = p.convention || {};
   for (const [k, label] of [["target", "관례 목표"], ["target1", "관례 목표 1"], ["target2", "관례 목표 2"], ["stop", "관례 손절"]]) {
@@ -128,7 +128,7 @@ function drawPicked() {
   if (p.breakout_time) rows.push(["이탈 확인", kst(p.breakout_time) + " KST"]);
   if (p.invalidated_time) rows.push(["무효 처리", kst(p.invalidated_time) + " KST"]);
   detail.innerHTML = `<h3></h3><dl>${rows.map(() => "<div><dt></dt><dd class='num'></dd></div>").join("")}</dl>`;
-  detail.querySelector("h3").textContent = `${p.name_ko} · ${(DIR[p.direction] || DIR.neutral)[0]}`;
+  detail.querySelector("h3").textContent = `${p.name_ko}, ${(DIR[p.direction] || DIR.neutral)[0]}`;
   detail.querySelectorAll("dl div").forEach((el, i) => { el.children[0].textContent = rows[i][0]; el.children[1].textContent = rows[i][1]; });
   if (p.points) kit.chart.timeScale().setVisibleRange({ from: p.points[0].time + KST - 40 * UNIT_S[state.unit], to: p.confirmed_time + KST + 40 * UNIT_S[state.unit] });
 }
@@ -206,7 +206,7 @@ export async function mount(el) {
         <p class="mc-msg warn an-msg" hidden></p>
       </section>
       <section class="panel an-side" aria-label="패턴 탐지">
-        <h2><span class="ttl">패턴 탐지</span><span class="sub an-count"></span></h2>
+        <div class="ph"><h2 class="ttl">패턴 탐지</h2><span class="sub an-count"></span></div>
         <div class="an-filters">
           <div class="sgroup an-kinds" role="group" aria-label="패턴 종류">${KINDS.map(([k, l]) => `<button data-k="${k}">${l}</button>`).join("")}</div>
           <div class="an-sens-row"><span>전환 기준 폭</span><div class="sgroup an-sens" role="group" aria-label="전환 기준 폭">${SENS.map(([t, l]) => `<button data-t="${t}">${l}</button>`).join("")}</div></div>

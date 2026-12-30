@@ -11,12 +11,12 @@
   };
 
   // ---------- formatting ----------
-  const krw = (n) => (n == null ? "–" : Math.round(n).toLocaleString("en-US"));
-  const signed = (n) => (n == null ? "–" : (n > 0 ? "+" : "") + Math.round(n).toLocaleString("en-US"));
-  const pct = (x, d = 2) => (x == null ? "–" : (x > 0 ? "+" : "") + (x * 100).toFixed(d) + "%");
-  const qty = (x) => (x == null ? "–" : x.toFixed(x >= 100 ? 2 : 4));
-  const cls = (x) => (x > 0 ? "up" : x < 0 ? "down" : "");          // price direction: red up, blue down
-  const pnl = (x) => (x > 0 ? "gain" : x < 0 ? "loss" : "");        // profit and loss: green gain, magenta loss
+  const krw = (n) => (n == null ? "--" : Math.round(n).toLocaleString("en-US"));
+  const signed = (n) => (n == null ? "--" : (n > 0 ? "+" : "") + Math.round(n).toLocaleString("en-US"));
+  const pct = (x, d = 2) => (x == null ? "--" : (x > 0 ? "+" : "") + (x * 100).toFixed(d) + "%");
+  const qty = (x) => (x == null ? "--" : x.toFixed(x >= 100 ? 2 : 4));
+  const cls = (x) => (x > 0 ? "up" : x < 0 ? "down" : "");          // price direction: green up, red down
+  const pnl = (x) => (x > 0 ? "gain" : x < 0 ? "loss" : "");        // profit and loss: green gain, red loss
   const clock = (ms, tz) => new Date(ms).toLocaleTimeString("en-GB", { hour12: false, timeZone: tz });
   const setNum = (el, text, sign, kind = cls) => { el.textContent = text; el.className = "num " + (sign === undefined ? "" : kind(sign)); };
 
@@ -364,9 +364,9 @@
     const then = oi.length > 24 ? oi[oi.length - 25][1] : null, now = oi.length ? oi[oi.length - 1][1] : null;
     const chg = then ? now / then - 1 : null;
     $("cx-oi").textContent = usd(m.open_interest_usd) + (chg === null ? "" : " (" + pct(chg) + ")");
-    $("cx-ratio").textContent = ratio.length ? (ratio[ratio.length - 1][1] * 100).toFixed(1) + "%" : "–";
+    $("cx-ratio").textContent = ratio.length ? (ratio[ratio.length - 1][1] * 100).toFixed(1) + "%" : "--";
     $("cx-liq").textContent = liq && liq.tracked ? usd(liq.long_usd) + " / " + usd(liq.short_usd) : "수신 안 함";
-    $("cx-gap").textContent = d.upbit && d.upbit.gap != null ? pct(d.upbit.gap) : "–";
+    $("cx-gap").textContent = d.upbit && d.upbit.gap != null ? pct(d.upbit.gap) : "--";
     show(true);
   }
   setInterval(() => { if (document.body.dataset.view === "trade") drawContext(); }, 30000);
@@ -385,15 +385,15 @@
     if (S.strategy.trend) {
       const g = S.status && S.status.trend && S.status.trend[S.sel];
       const el = $("f-flow");
-      if (!S.strategy.params.markets.includes(S.sel) || !g) { el.textContent = "–"; el.className = "num"; }
+      if (!S.strategy.params.markets.includes(S.sel) || !g) { el.textContent = "--"; el.className = "num"; }
       else if (!g.fresh) { el.textContent = "갱신 대기"; el.className = "num"; }
       else setNum(el, g.on ? "보유" : "현금", g.on ? 1 : undefined);
-      $("f-tp").textContent = g ? g.day : "–";
+      $("f-tp").textContent = g ? g.day : "--";
       return;
     }
     if (S.strategy.passive) {
       const o = ((S.account && S.account.orders) || []).find((x) => x.market === S.sel);
-      $("f-flow").textContent = o ? `${o.side === "buy" ? "매수" : "매도"} ${krw(o.price)} · 앞 물량 ${qty(o.queue)}` : "없음";
+      $("f-flow").textContent = o ? `${o.side === "buy" ? "매수" : "매도"} ${krw(o.price)}, 앞 물량 ${qty(o.queue)}` : "없음";
       return;
     }
     const w = S.strategy.params.flow_window_s * 1000, now = Date.now();
@@ -434,16 +434,16 @@
       const id = document.createElement("b"); id.textContent = x.id;
       const title = document.createElement("span"); title.textContent = x.title;
       const sum = document.createElement("small");
-      sum.textContent = Object.entries(x.counts).map(([k, n]) => k + " " + n).join(" · ") + (x.final_run ? "" : " · 최종 구간 미실행");
+      sum.textContent = Object.entries(x.counts).map(([k, n]) => k + " " + n).join(", ") + (x.final_run ? "" : ", 최종 구간 미실행");
       head.append(id, title, sum);
       const tbl = document.createElement("table");
       tbl.className = "tbl";
-      tbl.innerHTML = "<thead><tr><th>종목</th><th class='l'>규칙</th><th class='l'>보는 것</th><th>검증 구간 연율 · 왕복당</th><th>거래 수 · 표본</th><th class='l'>판정</th></tr></thead>";
+      tbl.innerHTML = "<thead><tr><th>종목</th><th class='l'>규칙</th><th class='l'>보는 것</th><th>검증 구간 연율, 왕복당</th><th>거래 수, 표본</th><th class='l'>판정</th></tr></thead>";
       const body = document.createElement("tbody");
       for (const r of x.rows) {
         const tr = document.createElement("tr");
         tr.append(td(r.market.replace("KRW-", "")), td(r.rule, "l"), td(r.kind, "l"), td(pct(r.val, 1), pnl(r.val)),
-          td(r.trades == null ? "–" : r.trades.toLocaleString("en-US")), td(r.verdict, "l vd " + (VD[r.verdict] || "")));
+          td(r.trades == null ? "--" : r.trades.toLocaleString("en-US")), td(r.verdict, "l vd " + (VD[r.verdict] || "")));
         body.append(tr);
         total++; if (r.verdict === "모의투자 후보") passed++;
       }
@@ -492,14 +492,14 @@
     $("tk-sell").setAttribute("aria-pressed", String(!buy));
     $("tk-buy-row").hidden = !buy;
     $("tk-sell-row").hidden = buy;
-    $("tk-avail").textContent = buy ? `주문 가능 ${a ? krw(a.cash) : "–"}원` : `보유 ${pos ? qty(pos.qty) : "0"}`;
+    $("tk-avail").textContent = buy ? `주문 가능 ${a ? krw(a.cash) : "--"}원` : `보유 ${pos ? qty(pos.qty) : "0"}`;
     for (const c of $("tk-sell-row").querySelectorAll("[data-s]")) c.setAttribute("aria-pressed", String(Number(c.dataset.s) === T.share));
     const px = b && (buy ? b.a[0] && b.a[0][0] : b.b[0] && b.b[0][0]);
     const amount = buy ? Math.min(num($("tk-krw").value), a ? a.cash : 0) : 0;
     const q = buy ? (px ? amount / (px * (1 + S.fee)) : 0) : (pos ? pos.qty * T.share : 0);
-    $("tk-px").textContent = px ? krw(px) : "–";
-    $("tk-qty").textContent = q > 0 ? qty(q) : "–";
-    $("tk-fee").textContent = q > 0 && px ? krw(q * px * S.fee) + "원" : "–";
+    $("tk-px").textContent = px ? krw(px) : "--";
+    $("tk-qty").textContent = q > 0 ? qty(q) : "--";
+    $("tk-fee").textContent = q > 0 && px ? krw(q * px * S.fee) + "원" : "--";
     const send = $("tk-send");
     send.textContent = buy ? "모의 매수" : "모의 매도";
     send.classList.toggle("sell", !buy);
@@ -536,8 +536,8 @@
 
   // ---- real account: balances only, polled; this page has no way to send a real order ----
   const fmtQty = (x) => (x >= 100 ? x.toLocaleString("ko-KR", { maximumFractionDigits: 2 }) : x.toFixed(x >= 1 ? 4 : 8).replace(/0+$/, "").replace(/\.$/, ""));
-  const fmtPx = (x) => (x == null ? "–" : x >= 100 ? Math.round(x).toLocaleString("ko-KR") : x.toLocaleString("ko-KR", { maximumFractionDigits: 4 }));
-  const wonText = (x) => (x == null ? "–" : Math.round(x).toLocaleString("ko-KR") + "원");
+  const fmtPx = (x) => (x == null ? "--" : x >= 100 ? Math.round(x).toLocaleString("ko-KR") : x.toLocaleString("ko-KR", { maximumFractionDigits: 4 }));
+  const wonText = (x) => (x == null ? "--" : Math.round(x).toLocaleString("ko-KR") + "원");
   function drawRealAccount(a) {
     const box = $("racct");
     box.hidden = !a || !a.linked;
@@ -639,7 +639,7 @@
     const held = new Set(a.positions.map((x) => x.market));
     for (const b of $("tabs").children) {
       b.classList.toggle("held", held.has(b.dataset.m));
-      b.title = b.dataset.m + (held.has(b.dataset.m) ? " · 보유 중" : "");
+      b.title = b.dataset.m + (held.has(b.dataset.m) ? ", 보유 중" : "");
     }
     $("a-equity").textContent = krw(a.equity) + "원";
     // the strip in the top bar: equity, today and since the start, each as won and percent
@@ -659,7 +659,7 @@
     setNum($("a-real"), signed(a.realized), a.realized, pnl);
     $("a-fees").textContent = krw(a.fees);
     $("a-trades").textContent = a.trades;
-    $("a-win").textContent = a.win_rate == null ? "–" : (a.win_rate * 100).toFixed(0) + "%";
+    $("a-win").textContent = a.win_rate == null ? "--" : (a.win_rate * 100).toFixed(0) + "%";
     const body = $("pos");
     if (!a.positions.length) body.innerHTML = '<tr><td class="none" colspan="5">보유 없음. 전액 현금입니다.</td></tr>';
     else body.innerHTML = a.positions.map((p) => `<tr><td>${p.market.replace("KRW-", "")}</td><td>${qty(p.qty)}</td><td>${krw(p.avg_cost)}</td><td>${krw(p.value)}</td><td class="${pnl(p.ret)}">${pct(p.ret)}</td></tr>`).join("");
@@ -668,7 +668,7 @@
     $("r-daylim").textContent = "-" + (r.daily_loss * 100).toFixed(1) + "%";
     $("r-hour").textContent = r.entries_hour + " / " + r.max_trades_per_hour;
     $("r-frac").textContent = (r.position_frac * 100).toFixed(0) + "%";
-    $("r-listed").textContent = r.min_listed_days == null ? "–" : r.min_listed_days + "일 이내";
+    $("r-listed").textContent = r.min_listed_days == null ? "--" : r.min_listed_days + "일 이내";
     const kill = $("btn-kill");
     kill.setAttribute("aria-pressed", r.kill);
     kill.innerHTML = (r.kill ? "정지 중 (해제)" : "비상 정지") + " <kbd>K</kbd>";
@@ -681,7 +681,7 @@
     $("st-conn").firstChild.className = "dot " + (live ? "ok" : "bad");
     $("st-conn-t").textContent = live ? "정상" : s.connected ? "지연" : "끊김";
     const lag = $("st-lag");
-    lag.textContent = s.lag_ms == null ? "–" : Math.round(s.lag_ms) + " ms";
+    lag.textContent = s.lag_ms == null ? "--" : Math.round(s.lag_ms) + " ms";
     // A negative lag is impossible: it means this PC's clock runs behind the exchange.
     lag.className = "num" + (s.lag_ms < -100 ? " warn" : "");
     lag.parentElement.title = s.lag_ms < -100
@@ -729,7 +729,7 @@
       setTimeout(() => el.classList.remove("tick-up", "tick-down"), 500);
     }
     if (t.price != null) S.lastPx[S.sel] = t.price;
-    setNum($("ch-chg"), t.chg == null ? "–" : pct(t.chg) + "  " + signed(t.chg_abs), t.chg);
+    setNum($("ch-chg"), t.chg == null ? "--" : pct(t.chg) + "  " + signed(t.chg_abs), t.chg);
     $("ch-stats").textContent = t.high ? `고 ${krw(t.high)}  저 ${krw(t.low)}  ${(t.val24 / 1e8).toFixed(0)}억` : "";
     for (const el of document.querySelectorAll(".tab")) {
       const k = S.tickers[el.dataset.m] || {};
@@ -779,7 +779,7 @@
       const b = document.createElement("button");
       b.className = "tab"; b.dataset.m = code; b.setAttribute("role", "tab");
       b.title = code;
-      b.innerHTML = `<span class="code">${code.replace(/^KRW-/, "")}</span><span class="p num">–</span><span class="c num">–</span><kbd>${i + 1}</kbd>`;
+      b.innerHTML = `<span class="code">${code.replace(/^KRW-/, "")}</span><span class="p num">--</span><span class="c num">--</span><kbd>${i + 1}</kbd>`;
       b.onclick = () => select(code);
       return b;
     }));

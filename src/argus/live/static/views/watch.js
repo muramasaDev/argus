@@ -40,10 +40,10 @@ function draw() {
     const [dir, dc] = DIR[r.direction] || DIR.neutral;
     const now = live.get(r.market)?.price ?? r.last_close;
     const cells = [
-      [r.market.slice(4), "l wt-sym"], [r.name_market + (r.young_days != null ? ` · 상장 ${r.young_days}일` : ""), "l wt-name" + (r.young_days != null ? " warn" : "")], [r.name_ko, "l"], [dir, "l " + dc], [STATUS[r.status], "l"],
+      [r.market.slice(4), "l wt-sym"], [r.name_market + (r.young_days != null ? `, 상장 ${r.young_days}일` : ""), "l wt-name" + (r.young_days != null ? " warn" : "")], [r.name_ko, "l"], [dir, "l " + dc], [STATUS[r.status], "l"],
       [kst(r.event_time), "num l"], [r.bars_ago === 0 ? "직전 봉" : `${r.bars_ago}봉 전`, "num"],
-      [fmtPrice(now), "num"], [r.target == null ? "–" : fmtPrice(r.target), "num"], [gap(r.target, now), "num wt-gap"],
-      [r.stop == null ? "–" : fmtPrice(r.stop), "num"], [gap(r.stop, now), "num wt-gap"],
+      [fmtPrice(now), "num"], [r.target == null ? "--" : fmtPrice(r.target), "num"], [gap(r.target, now), "num wt-gap"],
+      [r.stop == null ? "--" : fmtPrice(r.stop), "num"], [gap(r.stop, now), "num wt-gap"],
     ];
     for (const [text, cls] of cells) { const td = tr.insertCell(); td.textContent = text; td.className = cls; }
     tr.onclick = () => { openAnalysis(r.market, state.unit, state.threshold); go("analysis"); };
@@ -53,9 +53,9 @@ function draw() {
   const empty = root.querySelector(".wt-empty");
   empty.hidden = rows.length > 0 || !data;
   if (data) {
-    const failed = data.failed.length ? ` · 조회 실패 ${data.failed.length}종목` : "";
-    root.querySelector(".wt-count").textContent = `${rows.length}건 · ${data.scanned}종목 탐색${failed}`;
-    root.querySelector(".wt-age").textContent = `${new Date(data.ts + KST * 1000).toISOString().slice(11, 19)} KST 기준 · 종목당 최근 ${data.bars}개 확정 봉 · 최근 ${data.recent}봉 안의 확정·이탈만`;
+    const failed = data.failed.length ? `, 조회 실패 ${data.failed.length}종목` : "";
+    root.querySelector(".wt-count").textContent = `${rows.length}건, ${data.scanned}종목 탐색${failed}`;
+    root.querySelector(".wt-age").textContent = `${new Date(data.ts + KST * 1000).toISOString().slice(11, 19)} KST 기준, 종목당 최근 ${data.bars}개 확정 봉, 최근 ${data.recent}봉 안의 확정·이탈만`;
     const note = root.querySelector(".wt-note"); note.textContent = "기계적 탐지, 예측 아님 (EXP-015 기각)"; note.title = data.note_ko;
   }
 }
@@ -89,7 +89,7 @@ export function mount(el) {
       <span class="view-note wt-age"></span>
     </header>
     <section class="panel wt-panel" aria-label="탐지된 패턴">
-      <h2><span class="ttl">유효한 최근 패턴</span><span class="sub wt-count"></span></h2>
+      <div class="ph"><h2 class="ttl">유효한 최근 패턴</h2><span class="sub wt-count"></span></div>
       <p class="an-note wt-note"></p>
       <p class="ra-err wt-msg" hidden></p>
       <div class="mk-scroll"><table class="tbl wt-table">

@@ -51,7 +51,7 @@ function drawMap() {
     const b = document.createElement("button");
     b.className = "mk-tile";
     b.style.cssText = `left:${t.x}px;top:${t.y}px;width:${t.w}px;height:${t.h}px;background:${tone(t.m.change)}`;
-    b.title = `${t.m.name} (${t.m.market}) ${fmtPct(t.m.change)} · 거래대금 ${fmtValue(t.m.value_24h)}`;
+    b.title = `${t.m.name} (${t.m.market}) ${fmtPct(t.m.change)}, 거래대금 ${fmtValue(t.m.value_24h)}`;
     if (t.w > 44 && t.h > 30) b.innerHTML = `<b>${t.m.market.slice(4)}</b>${t.h > 46 ? `<span class="num">${fmtPct(t.m.change)}</span>` : ""}`;
     b.onclick = () => { go("trade"); dispatchEvent(new CustomEvent("argus:open", { detail: t.m.market })); };
     return b;
@@ -86,7 +86,7 @@ function drawTable() {
     cell(fmtPct(m.change), "num " + signClass(m.change));
     cell(fmtValue(m.value_24h), "num");
     cell(fmtPrice(m.high), "num"); cell(fmtPrice(m.low), "num");
-    const tags = [m.warning ? "유의" : "", m.young_days != null ? `상장 ${m.young_days}일` : ""].filter(Boolean).join(" · ");
+    const tags = [m.warning ? "유의" : "", m.young_days != null ? `상장 ${m.young_days}일` : ""].filter(Boolean).join(", ");
     cell(tags, tags ? "warn" : "");
     tr.onclick = () => { go("trade"); dispatchEvent(new CustomEvent("argus:open", { detail: m.market })); };
     tr.onkeydown = (e) => { if (e.key === "Enter") tr.onclick(); };
@@ -109,7 +109,7 @@ function drawAlerts(focus) {
   bar.querySelector(".mk-al-list").replaceChildren(...list.map((a) => {
     const c = document.createElement("button");
     c.type = "button"; c.className = "chip mk-al" + (a.hit ? " hit" : "");
-    c.textContent = `${a.market.slice(4)} ${fmtPrice(a.price)} ${a.up ? "이상" : "이하"}${a.hit ? " · 도달" : ""}`;
+    c.textContent = `${a.market.slice(4)} ${fmtPrice(a.price)} ${a.up ? "이상" : "이하"}${a.hit ? ", 도달" : ""}`;
     c.title = "눌러서 지우기";
     c.onclick = () => watch.removeAlert(a.id);
     return c;
@@ -142,12 +142,12 @@ export function mount(el) {
     </header>
     <div class="mk-body">
       <section class="panel mk-map-panel" aria-label="거래대금 지도">
-        <h2><span class="ttl">거래대금 지도</span><span class="sub" title="면적은 24시간 거래대금, 색은 전일 대비 등락률">상위 ${TOP}종목</span>
-          <span class="right mk-legend" aria-hidden="true"><i style="background:${tone(-0.1)}"></i>-10%<i style="background:${tone(-0.03)}"></i><i style="background:var(--raise)"></i>0<i style="background:${tone(0.03)}"></i><i style="background:${tone(0.1)}"></i>+10%</span></h2>
+        <div class="ph"><h2 class="ttl">거래대금 지도</h2><span class="sub" title="면적은 24시간 거래대금, 색은 전일 대비 등락률">상위 ${TOP}종목</span>
+          <span class="right mk-legend" aria-hidden="true"><i style="background:${tone(-0.1)}"></i>-10%<i style="background:${tone(-0.03)}"></i><i style="background:var(--raise)"></i>0<i style="background:${tone(0.03)}"></i><i style="background:${tone(0.1)}"></i>+10%</span></div>
         <div class="mk-map"></div>
       </section>
       <section class="panel mk-list" aria-label="전 종목 시세">
-        <h2><span class="ttl">전 종목 시세</span><button type="button" class="chip mk-fav" aria-pressed="false">관심 종목</button><input class="mk-filter" type="search" placeholder="종목 검색" aria-label="종목 검색"></h2>
+        <div class="ph"><h2 class="ttl">전 종목 시세</h2><button type="button" class="chip mk-fav" aria-pressed="false">관심 종목</button><input class="mk-filter" type="search" placeholder="종목 검색" aria-label="종목 검색"></div>
         <div class="mk-alerts" hidden>
           <form autocomplete="off"><b class="mk-al-mkt"></b><span class="muted mk-al-now"></span>
             <input class="tk-input num" inputmode="decimal" placeholder="알림 가격" aria-label="알림 가격">

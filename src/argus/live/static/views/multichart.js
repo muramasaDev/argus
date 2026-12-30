@@ -14,7 +14,7 @@ export function pane(cfg, save, onClose) {
   el.innerHTML = `
     <header class="mc-head">
       <img class="coin mc-logo" alt="" width="20" height="20"><select class="mc-market" aria-label="종목"></select>
-      <span class="num mc-px">–</span><span class="num mc-chg">–</span><span class="tag warn mc-young" hidden></span>
+      <span class="num mc-px">--</span><span class="num mc-chg">--</span><span class="tag warn mc-young" hidden></span>
       <div class="sgroup mc-units" role="group" aria-label="봉 주기"></div>
       <button class="chip mc-ma" aria-pressed="${cfg.ma}" title="종가 이동평균 20, 60">이평</button>
       <div class="sgroup mc-tools" role="group" aria-label="작도">

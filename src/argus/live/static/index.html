@@ -4,13 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ARGUS 터미널 (모의투자)</title>
+<meta name="description" content="업비트 호가와 체결을 실시간으로 보며 모의 계좌로 규칙을 시험하는 매매 터미널">
 <link rel="icon" href="/static/brand/web/favicon.ico" sizes="any">
 <link rel="icon" type="image/svg+xml" href="/static/brand/svg/argus-small-light.svg" media="(prefers-color-scheme: light)">
 <link rel="icon" type="image/svg+xml" href="/static/brand/svg/argus-small-dark.svg" media="(prefers-color-scheme: dark)">
 <link rel="apple-touch-icon" href="/static/brand/web/app-dark.png">
 <link rel="manifest" href="/static/brand/manifest.webmanifest">
 <meta name="theme-color" content="#000000">
-<link rel="stylesheet" href="/static/style.css?v=67">
+<link rel="stylesheet" href="/static/style.css?v=68">
 </head>
 <body>
 <header class="top">
@@ -19,17 +20,17 @@
   <nav class="tabs" id="tabs" aria-label="종목"></nav>
   <div class="spacer"></div>
   <dl class="pnl" aria-label="모의 계좌 손익">
-    <div><dt>평가자산</dt><dd class="num" id="p-equity">–</dd></div>
-    <div><dt>오늘</dt><dd class="num" id="p-day">–</dd></div>
-    <div><dt>누적</dt><dd class="num" id="p-total">–</dd></div>
+    <div><dt>평가자산</dt><dd class="num" id="p-equity">--</dd></div>
+    <div><dt>오늘</dt><dd class="num" id="p-day">--</dd></div>
+    <div><dt>누적</dt><dd class="num" id="p-total">--</dd></div>
   </dl>
   <dl class="feed" id="feed">
     <div><dt>시세</dt><dd id="st-conn"><span class="dot"></span><span id="st-conn-t">연결 중</span></dd></div>
-    <div class="minor" title="거래소 시각과 이 PC 수신 시각의 차이입니다. PC 시계 오차가 포함됩니다."><dt>지연</dt><dd id="st-lag" class="num">–</dd></div>
-    <div class="minor"><dt>메시지</dt><dd id="st-rate" class="num">–</dd></div>
-    <div class="minor"><dt>기록</dt><dd id="st-rec">–</dd></div>
-    <div class="minor"><dt>KST</dt><dd id="st-kst" class="num">–</dd></div>
-    <div class="minor"><dt>UTC</dt><dd id="st-utc" class="num">–</dd></div>
+    <div class="minor" title="거래소 시각과 이 PC 수신 시각의 차이입니다. PC 시계 오차가 포함됩니다."><dt>지연</dt><dd id="st-lag" class="num">--</dd></div>
+    <div class="minor"><dt>메시지</dt><dd id="st-rate" class="num">--</dd></div>
+    <div class="minor"><dt>기록</dt><dd id="st-rec">--</dd></div>
+    <div class="minor"><dt>KST</dt><dd id="st-kst" class="num">--</dd></div>
+    <div class="minor"><dt>UTC</dt><dd id="st-utc" class="num">--</dd></div>
   </dl>
   <div class="controls">
     <button id="btn-auto" class="btn primary" aria-pressed="true" title="단축키 A, 명령 auto on / auto off">자동 진입 <b>켜짐</b> <kbd>A</kbd></button>
@@ -63,38 +64,38 @@
 <main class="grid view" data-view="trade">
   <div class="left">
   <section class="panel book" aria-label="호가">
-    <h2><span class="ttl">호가</span> <span class="sub" id="book-code"></span><span class="right sub" id="book-age"></span></h2>
+    <div class="ph"><h2 class="ttl">호가</h2> <span class="sub" id="book-code"></span><span class="right sub" id="book-age"></span></div>
     <div class="book-head"><span>가격 (KRW)</span><span>수량</span><span>금액 (백만)</span></div>
     <div class="ladder" id="asks"></div>
     <div class="mid" id="mid">
-      <span class="mid-px num" id="mid-px" title="최근 체결가">–</span>
+      <span class="mid-px num" id="mid-px" title="최근 체결가">--</span>
       <span class="mid-chg num" id="mid-chg" title="전일 종가 대비"></span>
-      <span class="mid-sp"><span class="lbl">스프레드</span> <span class="num" id="mid-spread">–</span></span>
+      <span class="mid-sp"><span class="lbl">스프레드</span> <span class="num" id="mid-spread">--</span></span>
     </div>
     <div class="ladder" id="bids"></div>
     <div class="ratio" title="최우선 5단계의 잔량 비중">
-      <span class="num up" id="mid-imb">–</span>
+      <span class="num up" id="mid-imb">--</span>
       <div class="imb"><i id="imb-bar"></i><b id="imb-th" title="진입 기준"></b></div>
-      <span class="num down" id="mid-imb-s">–</span>
+      <span class="num down" id="mid-imb-s">--</span>
     </div>
     <dl class="bk-sum" id="bk-sum" hidden><div><dt>평균가</dt><dd class="num" id="bk-avg"></dd></div><div><dt>수량 합</dt><dd class="num" id="bk-qty"></dd></div><div><dt>금액 합</dt><dd class="num" id="bk-amt"></dd></div></dl>
   </section>
   <section class="panel tape" aria-label="체결">
-    <h2><span class="ttl">체결</span> <span class="sub" id="tape-code"></span></h2>
+    <div class="ph"><h2 class="ttl">체결</h2> <span class="sub" id="tape-code"></span></div>
     <div class="tape-head"><span>시각</span><span>가격</span><span>수량</span><span>금액 (만)</span></div>
     <div class="tape-body" id="tape"></div>
   </section>
   </div>
 
   <section class="panel chart" aria-label="차트">
-    <h2><button type="button" class="pair-btn" id="pair-open" aria-haspopup="dialog" aria-expanded="false" aria-controls="pairs" title="종목 검색"><img class="coin" id="ch-logo" alt="" width="20" height="20"><span class="ttl" id="ch-code"></span><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg></button>
+    <div class="ph"><button type="button" class="pair-btn" id="pair-open" aria-haspopup="dialog" aria-expanded="false" aria-controls="pairs" title="종목 검색"><img class="coin" id="ch-logo" src="/api/v1/market/logo?symbol=BTC" alt="" width="20" height="20"><span class="ttl" id="ch-code"></span><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg></button>
       <div class="pairs" id="pairs" role="dialog" aria-label="종목 검색" hidden>
         <input class="pairs-q" id="pairs-q" type="search" placeholder="종목 검색" aria-label="종목 검색" autocomplete="off" spellcheck="false">
         <div class="pairs-head" id="pairs-head"><button type="button" data-k="market">종목</button><button type="button" data-k="price">현재가</button><button type="button" data-k="change">등락</button><button type="button" data-k="value_24h">거래대금</button><span></span></div>
         <ul class="pairs-list" id="pairs-list" role="listbox" aria-label="종목"></ul>
         <p class="pairs-empty" id="pairs-empty" hidden></p>
       </div>
-      <span class="px num" id="ch-px">–</span> <span class="num" id="ch-chg">–</span>
+      <span class="px num" id="ch-px">--</span> <span class="num" id="ch-chg">--</span>
       <span class="right sub" id="ch-stats" title="고가, 저가, 24시간 거래대금"></span>
       <span class="ch-tools">
         <span class="sgroup" id="ch-units" role="group" aria-label="봉 주기"></span>
@@ -107,7 +108,7 @@
           <button type="button" role="menuitem" data-act="all"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="2" width="5" height="5" rx="1"/><rect x="9" y="2" width="5" height="5" rx="1"/><rect x="2" y="9" width="5" height="5" rx="1"/><rect x="9" y="9" width="5" height="5" rx="1"/></svg>감시 종목 모두</button>
           <button type="button" role="menuitem" data-act="clear" id="ch-clear" hidden><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>추가 창 닫기</button>
         </span>
-      </span></h2>
+      </span></div>
     <div class="ch-split" id="ch-split" data-dir="row" data-n="0">
       <div class="ch-main">
         <div id="chart" class="chart-box"></div>
@@ -121,13 +122,13 @@
 
   <aside class="side">
     <section class="panel order" aria-label="주문">
-      <h2><span class="ttl">주문</span> <span class="sub">모의 시장가</span><span class="right sub" id="acct-fee"></span></h2>
+      <div class="ph"><h2 class="ttl">주문</h2> <span class="sub">모의 시장가</span><span class="right sub" id="acct-fee"></span></div>
       <form class="ticket" id="view-order" autocomplete="off">
         <div class="tk-seg" role="group" aria-label="주문 방향">
           <button type="button" id="tk-buy" aria-pressed="true">매수</button>
           <button type="button" id="tk-sell" aria-pressed="false">매도</button>
         </div>
-        <div class="tk-line"><span class="tk-mkt" id="tk-market">–</span><span class="sub" id="tk-avail"></span></div>
+        <div class="tk-line"><span class="tk-mkt" id="tk-market">--</span><span class="sub" id="tk-avail"></span></div>
         <div class="tk-block" id="tk-buy-row">
           <label class="tk-field"><span>금액</span><input class="num" id="tk-krw" inputmode="numeric" placeholder="0" aria-describedby="tk-msg"><span>원</span></label>
           <span class="tk-quick" role="group" aria-label="현금 대비 비율">
@@ -141,9 +142,9 @@
         </span>
         </div>
         <dl class="kv tk-est">
-          <div><dt>예상 체결가</dt><dd class="num" id="tk-px">–</dd></div>
-          <div><dt>예상 수량</dt><dd class="num" id="tk-qty">–</dd></div>
-          <div><dt>수수료</dt><dd class="num" id="tk-fee">–</dd></div>
+          <div><dt>예상 체결가</dt><dd class="num" id="tk-px">--</dd></div>
+          <div><dt>예상 수량</dt><dd class="num" id="tk-qty">--</dd></div>
+          <div><dt>수수료</dt><dd class="num" id="tk-fee">--</dd></div>
         </dl>
         <button type="submit" class="btn" id="tk-send">모의 매수</button>
         <span class="tk-msg" id="tk-msg" role="status"></span>
@@ -151,56 +152,56 @@
     </section>
 
     <section class="panel strat" aria-label="전략과 위험 한도">
-      <h2><span class="ttl">전략</span> <span class="sub" id="s-name"></span><span class="tag warn" id="s-status"></span></h2>
+      <div class="ph"><h2 class="ttl">전략</h2> <span class="sub" id="s-name"></span><span class="tag warn" id="s-status"></span></div>
       <dl class="kv sig">
-        <div><dt id="l-imb">호가 불균형</dt><dd class="num" id="f-imb">–</dd></div>
-        <div><dt id="l-flow">체결 흐름 (10초)</dt><dd class="num" id="f-flow">–</dd></div>
-        <div><dt id="l-cost">왕복 비용</dt><dd class="num" id="f-cost">–</dd></div>
-        <div><dt id="l-tp">목표 / 손절</dt><dd class="num" id="f-tp">–</dd></div>
+        <div><dt id="l-imb">호가 불균형</dt><dd class="num" id="f-imb">--</dd></div>
+        <div><dt id="l-flow">체결 흐름 (10초)</dt><dd class="num" id="f-flow">--</dd></div>
+        <div><dt id="l-cost">왕복 비용</dt><dd class="num" id="f-cost">--</dd></div>
+        <div><dt id="l-tp">목표 / 손절</dt><dd class="num" id="f-tp">--</dd></div>
       </dl>
       <h3 id="votes-h" hidden>판단 근거 <span class="sub" id="votes-day"></span></h3>
       <div class="votes" id="votes" hidden></div>
       <h3 id="ctx-h" hidden title="선물 시장과 호가에서 읽은 참고값입니다. 점수와 매매 판단에는 쓰지 않습니다: 단독 시험에서 근거가 부족했거나 확인한 연구가 없습니다">시장 상황 <span class="sub" id="ctx-sub">점수 미반영</span></h3>
       <dl class="kv ctx" id="ctx" hidden>
-        <div title="Bybit USDT 무기한의 최근 8시간 펀딩비. 양수면 매수 쪽이 매도 쪽에 낸다. 극단값 뒤의 현물 수익률은 EXP-017에서 근거 부족"><dt>펀딩비 (8시간)</dt><dd class="num" id="cx-fund">–</dd></div>
-        <div title="Bybit 미결제약정(달러)과 24시간 전 대비 변화. 수익률 예측을 확인한 연구 없음"><dt>미결제약정</dt><dd class="num" id="cx-oi">–</dd></div>
-        <div title="Bybit에서 순매수 포지션인 계정의 비율(1시간 단위). 수익률 예측을 확인한 연구 없음"><dt>매수 계정 비율</dt><dd class="num" id="cx-ratio">–</dd></div>
-        <div title="이 터미널이 수신을 시작한 뒤 Bybit에서 강제 청산된 금액. 매수 포지션 청산 / 매도 포지션 청산"><dt>청산 (매수 / 매도)</dt><dd class="num" id="cx-liq">–</dd></div>
-        <div title="업비트 원화 가격과 Bybit 달러 가격 × 업비트 USDT 가격의 차이. 극단값 뒤의 수익률은 EXP-019에서 근거 부족"><dt>업비트 프리미엄</dt><dd class="num" id="cx-gap">–</dd></div>
+        <div title="Bybit USDT 무기한의 최근 8시간 펀딩비. 양수면 매수 쪽이 매도 쪽에 낸다. 극단값 뒤의 현물 수익률은 EXP-017에서 근거 부족"><dt>펀딩비 (8시간)</dt><dd class="num" id="cx-fund">--</dd></div>
+        <div title="Bybit 미결제약정(달러)과 24시간 전 대비 변화. 수익률 예측을 확인한 연구 없음"><dt>미결제약정</dt><dd class="num" id="cx-oi">--</dd></div>
+        <div title="Bybit에서 순매수 포지션인 계정의 비율(1시간 단위). 수익률 예측을 확인한 연구 없음"><dt>매수 계정 비율</dt><dd class="num" id="cx-ratio">--</dd></div>
+        <div title="이 터미널이 수신을 시작한 뒤 Bybit에서 강제 청산된 금액. 매수 포지션 청산 / 매도 포지션 청산"><dt>청산 (매수 / 매도)</dt><dd class="num" id="cx-liq">--</dd></div>
+        <div title="업비트 원화 가격과 Bybit 달러 가격 × 업비트 USDT 가격의 차이. 극단값 뒤의 수익률은 EXP-019에서 근거 부족"><dt>업비트 프리미엄</dt><dd class="num" id="cx-gap">--</dd></div>
       </dl>
       <h3>위험 한도</h3>
       <dl class="kv">
-        <div><dt>오늘 손익</dt><dd class="num" id="r-day">–</dd></div>
-        <div><dt>일 손실 한도</dt><dd class="num" id="r-daylim">–</dd></div>
-        <div><dt>시간당 진입</dt><dd class="num" id="r-hour">–</dd></div>
-        <div><dt>1회 진입 비중</dt><dd class="num" id="r-frac">–</dd></div>
-        <div><dt>신규 상장 제외</dt><dd class="num" id="r-listed">–</dd></div>
+        <div><dt>오늘 손익</dt><dd class="num" id="r-day">--</dd></div>
+        <div><dt>일 손실 한도</dt><dd class="num" id="r-daylim">--</dd></div>
+        <div><dt>시간당 진입</dt><dd class="num" id="r-hour">--</dd></div>
+        <div><dt>1회 진입 비중</dt><dd class="num" id="r-frac">--</dd></div>
+        <div><dt>신규 상장 제외</dt><dd class="num" id="r-listed">--</dd></div>
       </dl>
     </section>
 
   </aside>
 
   <section class="panel lower" aria-label="계좌와 기록">
-    <h2 class="seg" role="tablist">
+    <div class="ph seg" role="tablist">
       <button class="segb" id="tab-account" role="tab" aria-selected="true" aria-controls="view-account"><span id="acct-ttl">모의 계좌</span></button>
       <button class="segb" id="tab-log" role="tab" aria-selected="false" aria-controls="view-log">판단 기록</button>
       <button class="segb" id="tab-blotter" role="tab" aria-selected="false" aria-controls="view-blotter">거래</button>
       <button class="segb" id="tab-research" role="tab" aria-selected="false" aria-controls="view-research">검증 <span class="num" id="research-n"></span></button>
       <button class="segb" id="tab-ready" role="tab" aria-selected="false" aria-controls="view-ready">실거래 <span class="num" id="ready-n"></span></button>
       <button class="segb" id="tab-racct" role="tab" aria-selected="false" aria-controls="view-racct" hidden>실계좌</button>
-      <span class="sub" id="lower-sub">수수료 차감 후</span></h2>
+      <span class="sub" id="lower-sub">수수료 차감 후</span></div>
     <div class="scroll acct" id="view-account" role="tabpanel">
-      <div class="acct-sum"><div class="equity"><span class="lbl">평가자산</span><span class="num big" id="a-equity">–</span><span class="num" id="a-ret">–</span></div>
+      <div class="acct-sum"><div class="equity"><span class="lbl">평가자산</span><span class="num big" id="a-equity">--</span><span class="num" id="a-ret">--</span></div>
       <div id="eq-chart" class="eq-box"></div>
       <dl class="kv">
-        <div><dt>시드</dt><dd class="num" id="a-seed">–</dd></div>
-        <div><dt>현금</dt><dd class="num" id="a-cash">–</dd></div>
-        <div><dt>매매 중인 금액</dt><dd class="num" id="a-pos">–</dd></div>
-        <div><dt>미실현 손익</dt><dd class="num" id="a-unreal">–</dd></div>
-        <div><dt>실현 손익</dt><dd class="num" id="a-real">–</dd></div>
-        <div><dt>누적 수수료</dt><dd class="num" id="a-fees">–</dd></div>
-        <div><dt>청산 거래</dt><dd class="num" id="a-trades">–</dd></div>
-        <div><dt>승률</dt><dd class="num" id="a-win">–</dd></div>
+        <div><dt>시드</dt><dd class="num" id="a-seed">--</dd></div>
+        <div><dt>현금</dt><dd class="num" id="a-cash">--</dd></div>
+        <div><dt>매매 중인 금액</dt><dd class="num" id="a-pos">--</dd></div>
+        <div><dt>미실현 손익</dt><dd class="num" id="a-unreal">--</dd></div>
+        <div><dt>실현 손익</dt><dd class="num" id="a-real">--</dd></div>
+        <div><dt>누적 수수료</dt><dd class="num" id="a-fees">--</dd></div>
+        <div><dt>청산 거래</dt><dd class="num" id="a-trades">--</dd></div>
+        <div><dt>승률</dt><dd class="num" id="a-win">--</dd></div>
       </dl>
       </div>
       <div class="acct-pos">
@@ -232,9 +233,9 @@
       <div class="racct" id="racct" hidden>
         <p class="sub ra-head">조회 전용 <span id="ra-age"></span></p>
       <dl class="kv">
-        <div><dt>총 평가</dt><dd class="num" id="ra-total">–</dd></div>
-        <div><dt>원화</dt><dd class="num" id="ra-krw">–</dd></div>
-        <div id="ra-bybit-row" hidden><dt>Bybit</dt><dd class="num" id="ra-bybit">–</dd></div>
+        <div><dt>총 평가</dt><dd class="num" id="ra-total">--</dd></div>
+        <div><dt>원화</dt><dd class="num" id="ra-krw">--</dd></div>
+        <div id="ra-bybit-row" hidden><dt>Bybit</dt><dd class="num" id="ra-bybit">--</dd></div>
       </dl>
       <table class="tbl pos">
         <thead><tr><th>보유</th><th>수량</th><th>평균 단가</th><th>평가액</th><th>수익률</th></tr></thead>
@@ -261,7 +262,7 @@
     <h2>단축키와 명령</h2>
     <table>
       <tr><td><kbd>/</kbd></td><td>명령 줄로 이동. <kbd>Esc</kbd>로 나옴</td></tr>
-      <tr><td><kbd>1</kbd> – <kbd>9</kbd></td><td>종목 전환</td></tr>
+      <tr><td><kbd>1</kbd> ~ <kbd>9</kbd></td><td>종목 전환</td></tr>
       <tr><td><kbd>A</kbd></td><td>자동 진입 켜기 / 끄기</td></tr>
       <tr><td><kbd>K</kbd></td><td>비상 정지 / 해제 (신규 진입만 막음)</td></tr>
       <tr><td><kbd>L</kbd></td><td>로그 열기 / 닫기 (모든 화면)</td></tr>
@@ -278,24 +279,24 @@
       <tr><td>log</td><td>로그 열기 / 닫기</td></tr>
       <tr><td>help</td><td>이 도움말</td></tr>
     </table>
-    <p>색: 빨강은 상승과 매수, 파랑은 하락과 매도, 초록은 수익, 자홍은 손실, 호박색은 경고와 모의투자, 초록은 정상 상태와 선택.</p>
+    <p>색: 초록은 상승, 매수, 수익. 빨강은 하락, 매도, 손실, 비상 정지. 호박색은 경고와 모의투자.</p>
   </section>
   <section class="console" id="console" hidden aria-label="로그">
-    <h2><span class="ttl">로그</span> <span class="sub" id="console-n">기록 없음</span>
-      <button type="button" id="console-close" class="console-x" aria-label="로그 닫기">닫기</button></h2>
+    <div class="ph"><h2 class="ttl">로그</h2> <span class="sub" id="console-n">기록 없음</span>
+      <button type="button" id="console-close" class="console-x" aria-label="로그 닫기">닫기</button></div>
     <div class="scroll" id="console-list"></div>
   </section>
   <label class="prompt" for="cmd">argus&gt;</label>
   <input id="cmd" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="명령 ( / 로 이동, ? 도움말 )" aria-describedby="cmd-out">
   <span class="sug" id="cmd-sug"></span>
   <output class="out" id="cmd-out" aria-live="polite"></output>
-  <span class="note" id="ft-note" title="체결은 실시간 호가에 대한 가상 체결입니다. 수수료 0.05%는 실계정에서 확인한 값입니다.">모의투자: 실제 주문 없음<span class="long"> · 수수료 <span id="ft-fee">–</span></span></span>
+  <span class="note" id="ft-note" title="체결은 실시간 호가에 대한 가상 체결입니다. 수수료 0.05%는 실계정에서 확인한 값입니다.">모의투자: 실제 주문 없음<span class="long">, 수수료 <span id="ft-fee">--</span></span></span>
   <a href="https://www.tradingview.com/" target="_blank" rel="noopener">TradingView Lightweight Charts</a>
 </footer>
 
 <script src="/static/vendor/lightweight-charts.js"></script>
 <script src="/static/position.js?v=2"></script>
-<script src="/static/app.js?v=48"></script>
+<script src="/static/app.js?v=49"></script>
 <!-- No version query here: the views import this module by its plain address, and a second address would load it twice. The server sends no-cache for every static file. -->
 <script type="module" src="/static/shell.js"></script>
 </body>

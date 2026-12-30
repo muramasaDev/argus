@@ -6,8 +6,8 @@ const KST = 9 * 3600;
 const css = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 let root, timer = null, symbol = "BTCUSDT", charts = {}, symbolsDrawn = false;
 
-const usd = (x) => (x == null ? "–" : x >= 1e9 ? "$" + (x / 1e9).toFixed(2) + "B" : x >= 1e6 ? "$" + (x / 1e6).toFixed(1) + "M" : x >= 1e3 ? "$" + (x / 1e3).toFixed(1) + "K" : "$" + x.toFixed(0));
-const pct = (x, d = 4) => (x == null ? "–" : (x > 0 ? "+" : "") + (x * 100).toFixed(d) + "%");
+const usd = (x) => (x == null ? "--" : x >= 1e9 ? "$" + (x / 1e9).toFixed(2) + "B" : x >= 1e6 ? "$" + (x / 1e6).toFixed(1) + "M" : x >= 1e3 ? "$" + (x / 1e3).toFixed(1) + "K" : "$" + x.toFixed(0));
+const pct = (x, d = 4) => (x == null ? "--" : (x > 0 ? "+" : "") + (x * 100).toFixed(d) + "%");
 const clock = (ms) => new Date(ms + KST * 1000).toISOString().slice(11, 19);
 const px = (x) => x.toLocaleString("en-US", { maximumFractionDigits: x >= 100 ? 1 : 4 });
 
@@ -36,7 +36,7 @@ function drawBuckets(b, name = "dv-buckets") {
     const [lu, lb, rg, sb, su] = row.children;
     lu.textContent = l ? usd(l) : ""; su.textContent = s ? usd(s) : "";
     lb.style.setProperty("--w", (l / max) * 100 + "%"); sb.style.setProperty("--w", (s / max) * 100 + "%");
-    rg.textContent = `${px(lo)} – ${px(hi)}`;
+    rg.textContent = `${px(lo)} ~ ${px(hi)}`;
     if (b.last != null && lo <= b.last && b.last < hi) row.classList.add("now");      // the range the price is in
     return row;
   }));
@@ -66,17 +66,17 @@ async function draw() {
   root.querySelector(".dv-stats").innerHTML =
     stat("펀딩비", pct(s.funding_rate), left == null ? "" : `정산 ${Math.floor(left / 3600e3)}시간 ${Math.floor(left % 3600e3 / 60e3)}분 전`) +
     stat("미결제약정", usd(s.open_interest_usd), `${s.open_interest?.toLocaleString("en-US", { maximumFractionDigits: 0 })} ${symbol.replace("USDT", "")}`) +
-    stat("롱 계정 비율", ratio == null ? "–" : (ratio * 100).toFixed(1) + "%", "계정 수 기준") +
-    stat("베이시스", pct(basis, 3), `지수 ${s.index ? px(s.index) : "–"}`) +
+    stat("롱 계정 비율", ratio == null ? "--" : (ratio * 100).toFixed(1) + "%", "계정 수 기준") +
+    stat("베이시스", pct(basis, 3), `지수 ${s.index ? px(s.index) : "--"}`) +
     stat("거래대금", usd(s.turnover_24h_usd), `가격 ${pct(s.change_24h, 2)}`) +
-    stat("업비트 괴리", d.upbit ? pct(d.upbit.gap, 2) : "–",
+    stat("업비트 괴리", d.upbit ? pct(d.upbit.gap, 2) : "--",
       d.upbit ? `USDT ${d.upbit.usdt_krw.toLocaleString("ko-KR")}원` : "업비트 원화 시장에 없는 종목");
   const pts = (rows, k = 1) => rows.map(([t, v]) => ({ time: t + KST, value: v * k }));
   charts.oi.series.setData(pts(d.oi)); charts.funding.series.setData(pts(d.funding, 100)); charts.ratio.series.setData(pts(d.ratio, 100));
   for (const c of Object.values(charts)) c.chart.timeScale().fitContent();
 
   const since = q.since_ms ? `${clock(q.since_ms)} KST부터 수집` : "수집 중단";
-  root.querySelector(".dv-liq-state").textContent = q.tracked ? `${q.state} · ${since} · ${q.count}건` : "이 종목은 수집하지 않습니다";
+  root.querySelector(".dv-liq-state").textContent = q.tracked ? `${q.state}, ${since}, ${q.count}건` : "이 종목은 수집하지 않습니다";
   root.querySelector(".dv-liq-sum").innerHTML = `<div><dt>롱 청산</dt><dd class="num">${usd(q.long_usd)}</dd></div><div><dt>숏 청산</dt><dd class="num">${usd(q.short_usd)}</dd></div>`;
   drawBuckets(q.buckets);
   drawEstimate();
@@ -113,16 +113,16 @@ export function mount(el) {
     <p class="dv-err mc-msg warn" hidden></p>
     <dl class="rv-stats dv-stats"></dl>
     <div class="dv-body">
-      <section class="panel"><h2><span class="ttl">미결제약정</span><span class="sub">1시간 간격, 계약 수량</span></h2><div class="dv-chart" data-c="oi"></div></section>
-      <section class="panel"><h2><span class="ttl">펀딩비</span><span class="sub">정산 회차별, %</span></h2><div class="dv-chart" data-c="funding"></div></section>
-      <section class="panel"><h2><span class="ttl">롱 계정 비율</span><span class="sub">1시간 간격, %</span></h2><div class="dv-chart" data-c="ratio"></div></section>
-      <section class="panel dv-liq"><h2><span class="ttl">청산 체결</span><span class="sub dv-liq-state"></span></h2>
+      <section class="panel"><div class="ph"><h2 class="ttl">미결제약정</h2><span class="sub">1시간 간격, 계약 수량</span></div><div class="dv-chart" data-c="oi"></div></section>
+      <section class="panel"><div class="ph"><h2 class="ttl">펀딩비</h2><span class="sub">정산 회차별, %</span></div><div class="dv-chart" data-c="funding"></div></section>
+      <section class="panel"><div class="ph"><h2 class="ttl">롱 계정 비율</h2><span class="sub">1시간 간격, %</span></div><div class="dv-chart" data-c="ratio"></div></section>
+      <section class="panel dv-liq"><div class="ph"><h2 class="ttl">청산 체결</h2><span class="sub dv-liq-state"></span></div>
         <dl class="mk-sum dv-liq-sum"></dl>
         <div class="dv-liq-body">
-          <div class="dv-map"><h3>추정 청산 <span class="dv-est-note"></span></h3>
+          <div class="dv-map"><div class="dv-h"><h3>추정 청산</h3><span class="dv-est-note"></span></div>
             <p class="dv-caveat" title="미결제약정이 늘어난 시간의 가격에 포지션이 열렸다고 보고, 롱·숏 반반, 레버리지 균등으로 가정했습니다. 이미 지나간 가격대는 뺐고, 그 뒤 정리된 포지션은 빼지 못해 실제보다 많게 나옵니다">추정값, 실제보다 과대</p>
             <div class="dv-est"></div><p class="rv-rows-empty dv-est-empty">표시할 가격대가 없습니다</p></div>
-          <div class="dv-map"><h3 title="왼쪽 롱 청산, 오른쪽 숏 청산. 수집 시작 이후 실제 체결만 센다">실제 청산 <span>수집 이후 체결</span></h3>
+          <div class="dv-map"><div class="dv-h" title="왼쪽 롱 청산, 오른쪽 숏 청산. 수집 시작 이후 실제 체결만 센다"><h3>실제 청산</h3><span>수집 이후 체결</span></div>
             <div class="dv-buckets"></div><p class="rv-rows-empty dv-buckets-empty">수집을 시작한 뒤 청산 체결이 아직 없습니다</p></div>
           <div class="mk-scroll"><table class="tbl dv-tape"><thead><tr><th class="l">시각</th><th class="l">구분</th><th>가격</th><th>금액</th></tr></thead><tbody></tbody></table>
             <p class="rv-rows-empty dv-tape-empty">체결 없음</p></div>

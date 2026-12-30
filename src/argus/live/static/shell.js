@@ -25,14 +25,14 @@ export const markets = () => snapshot.markets;
 export const marketsMeta = () => ({ ts: snapshot.ts, error: snapshot.error });
 export const signClass = (x) => (x > 0 ? "up" : x < 0 ? "down" : "");      // price direction
 export const pnlClass = (x) => (x > 0 ? "gain" : x < 0 ? "loss" : "");       // profit and loss
-export const fmtPct = (x) => (x == null ? "–" : (x > 0 ? "+" : "") + (x * 100).toFixed(2) + "%");
+export const fmtPct = (x) => (x == null ? "--" : (x > 0 ? "+" : "") + (x * 100).toFixed(2) + "%");
 export function fmtPrice(px) {
-  if (px == null) return "–";
+  if (px == null) return "--";
   const d = px >= 100 ? 0 : px >= 1 ? 2 : px >= 0.01 ? 4 : 6;
   return px.toLocaleString("ko-KR", { minimumFractionDigits: d, maximumFractionDigits: d });
 }
 export function fmtValue(krw) {
-  if (krw == null) return "–";
+  if (krw == null) return "--";
   if (krw >= 1e12) return (krw / 1e12).toFixed(2) + "조";
   if (krw >= 1e8) return Math.round(krw / 1e8).toLocaleString("ko-KR") + "억";
   return Math.round(krw / 1e6).toLocaleString("ko-KR") + "백만";
@@ -43,7 +43,7 @@ function toast(a) {
   const host = document.getElementById("toasts"), el = document.createElement("div");
   el.className = "toast";
   const text = document.createElement("span"), close = document.createElement("button");
-  text.textContent = `${a.market.slice(4)} ${fmtPrice(a.at)} · 알림가 ${fmtPrice(a.price)} ${a.up ? "이상" : "이하"} 도달`;
+  text.textContent = `${a.market.slice(4)} ${fmtPrice(a.at)}, 알림가 ${fmtPrice(a.price)} ${a.up ? "이상" : "이하"} 도달`;
   close.type = "button"; close.textContent = "닫기"; close.className = "chip";
   close.onclick = () => el.remove();
   el.append(text, close);
