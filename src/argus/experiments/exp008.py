@@ -56,10 +56,14 @@ def _size_at(levels: list[tuple], price: float) -> float | None:
     return None
 
 
-def replay(events: list[tuple], cfg: dict = CONFIG) -> dict:
-    """Run the fixed passive round-trip rule over one market's events."""
+def replay(events: list[tuple], cfg: dict = CONFIG, accept=None) -> dict:
+    """Run the fixed passive round-trip rule over one market's events.
+
+    `accept(ts)` may veto an attempt (EXP-012); without it every attempt is placed, as registered for EXP-008.
+    """
     grid, wait_in, wait_out, gap = cfg["grid_s"] * 1000, cfg["entry_wait_s"] * 1000, cfg["exit_wait_s"] * 1000, cfg["gap_s"] * 1000
     trips: list[dict] = []
+    orders: list[int] = []
     attempts = filled = aborted = 0
     state, next_try = "flat", 0
     bids: list[tuple] = []
@@ -135,14 +139,18 @@ def replay(events: list[tuple], cfg: dict = CONFIG) -> dict:
             state, next_try = "flat", (ts // grid + 1) * grid
 
         if state == "flat" and e[1] == 0 and ts >= next_try and bids and asks and asks[0][0] > bids[0][0]:
+            if accept is not None and not accept(ts):
+                next_try = (ts // grid + 1) * grid
+                continue
             attempts += 1
+            orders.append(ts)
             px, queue = bids[0][0], bids[0][1]
             cur = {"order_ts": ts, "mid_at_order": (bids[0][0] + asks[0][0]) / 2, "spread_at_order": (asks[0][0] - bids[0][0]) / bids[0][0]}
             deadline, state = ts + wait_in, "entry"
 
     for t in trips:
         t["net"] = t["exit_px"] / t["entry_px"] - 1 - 2 * cfg["fee"]
-    return {"attempts": attempts, "entry_fills": filled, "aborted": aborted, "trips": trips}
+    return {"attempts": attempts, "entry_fills": filled, "aborted": aborted, "trips": trips, "orders": orders}
 
 
 def summarise(r: dict, cfg: dict = CONFIG) -> dict:

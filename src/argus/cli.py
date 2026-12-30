@@ -143,6 +143,16 @@ def cmd_exp011(a: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_exp012(a: argparse.Namespace) -> int:
+    from argus.experiments import exp012
+
+    res = exp012.main(Path(a.data), a.out)
+    for c in res["cells"]:
+        print(f"{c['market']} {c['variant']}: validation round trips {c['val']['round_trips']}, {c['verdict']}")
+    print(f"report: {a.out / 'report.md'}")
+    return 0
+
+
 def cmd_ready(a: argparse.Namespace) -> int:
     from argus import readiness
 
@@ -369,6 +379,9 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--out", type=Path, default=Path("docs/experiments/EXP-011"))
     s.add_argument("--events", type=Path, default=Path("config/macro_events.json"))
     s.set_defaults(fn=cmd_exp011)
+    s = sub.add_parser("exp012", help="walk-forward ridge filter on passive round-trip attempts (Tardis free days)")
+    s.add_argument("--out", type=Path, default=Path("docs/experiments/EXP-012"))
+    s.set_defaults(fn=cmd_exp012)
     s = sub.add_parser("ready", help="checklist of what still blocks real trading (read-only)")
     s.set_defaults(fn=cmd_ready)
     s = sub.add_parser("keycheck", help="read-only check of the API keys, balance and fee rates (sends no order)")

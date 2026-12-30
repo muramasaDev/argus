@@ -9,6 +9,7 @@ from __future__ import annotations
 import csv
 import gzip
 import io
+import pickle
 import time
 import urllib.error
 import urllib.request
@@ -82,6 +83,9 @@ def load_day(root: Path, market: str, day: str) -> dict | None:
     bp, tp = path(root, "book_snapshot_5", day, market), path(root, "trades", day, market)
     if not bp.exists() or not tp.exists():
         return None
+    cache = Path(root) / "external" / "tardis" / "cache" / f"{market}-{day}.pkl"  # our own parse of the two files above
+    if cache.exists() and cache.stat().st_mtime >= max(bp.stat().st_mtime, tp.stat().st_mtime):
+        return pickle.loads(cache.read_bytes())
     books: dict[int, tuple] = {}
     for r in _rows(bp):
         try:
@@ -102,9 +106,12 @@ def load_day(root: Path, market: str, day: str) -> dict | None:
     tr = [trades[k] for k in sorted(trades, key=lambda k: (k[0], str(k[1])))]
     events = [(t, 0, books[t][0], books[t][1]) for t in bt] + [(t, 1, px, v, buy) for t, px, v, buy in tr]
     events.sort(key=lambda e: (e[0], e[1]))
-    return {
+    out = {
         "events": events,
         "book_ts": bt,
         "book": [(books[t][0][0][0], books[t][1][0][0], sum(s for _, s in books[t][0]), sum(s for _, s in books[t][1])) for t in bt],
         "trades": [(t, px, px * v, buy) for t, px, v, buy in tr],
     }
+    cache.parent.mkdir(parents=True, exist_ok=True)
+    cache.write_bytes(pickle.dumps(out, protocol=pickle.HIGHEST_PROTOCOL))
+    return out

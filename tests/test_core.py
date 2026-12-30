@@ -481,3 +481,28 @@ def test_exp011_measures_use_new_york_time_and_never_fill_a_missing_bar():
     assert exp011.measures(px, t) is None
     b = exp011.boot(np.array([0.01, 0.02, 0.03, 0.04]))
     assert b["mean"] == pytest.approx(0.025) and b["p"] < 0.05 and exp011.boot(np.array([]))["mean"] is None
+
+
+def test_exp012_ridge_from_moments_matches_a_direct_fit_and_features_do_not_look_ahead():
+    from argus.experiments import exp012
+
+    rng = np.random.default_rng(0)
+    X = rng.normal(size=(400, 3)) * [1.0, 5.0, 0.2] + [0.0, 10.0, -1.0]
+    y = 0.5 + X @ [0.3, -0.1, 2.0] + rng.normal(scale=0.01, size=400)
+    m = exp012.Ridge(3, 1.0, 1.0)
+    m.add_day(X[:150], y[:150]); m.add_day(X[150:], y[150:])          # two days give the same fit as all rows at once
+    Z = (X - X.mean(0)) / X.std(0)
+    beta = np.linalg.solve(Z.T @ Z + np.eye(3), Z.T @ (y - y.mean()))
+    assert m.beta == pytest.approx(beta, rel=1e-6) and m.predict(X[7]) == pytest.approx(y.mean() + Z[7] @ beta, rel=1e-6)
+    old = exp012.Ridge(3, 1.0, 0.5)
+    old.add_day(X[:150], y[:150]); old.add_day(X[150:], y[150:])
+    assert old.n == pytest.approx(150 * 0.5 + 250)                      # the past is down-weighted
+
+    t = np.arange(0, 200_000, 1000, dtype=np.int64)
+    bid = 100.0 + np.arange(200) * 0.01
+    s = {"t": t, "bid": bid, "ask": bid + 0.1, "imb": np.zeros(200), "flow": np.full(200, np.nan), "flow_krw": np.zeros(200)}
+    sec, F = exp012.features(s)
+    assert np.isnan(F[59, 4]) and not np.isnan(F[60, 4]) and F[0, 1] == 0.0
+    s2 = {k: v.copy() for k, v in s.items()}
+    s2["bid"][150:] += 5.0; s2["ask"][150:] += 5.0                      # a change after second 150 ...
+    assert np.array_equal(exp012.features(s2)[1][:150], F[:150], equal_nan=True)   # ... leaves every earlier row unchanged
