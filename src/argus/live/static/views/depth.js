@@ -192,7 +192,7 @@ export function mount(el) {
     <p class="ra-err dp-msg" hidden></p>
     <div class="dp-body">
       <section class="panel dp-map" aria-label="가격대별 호가 잔량">
-        <h2><span class="ttl">가격대별 잔량</span><span class="sub">밝을수록 그 가격에 걸린 금액이 큽니다 · 점은 체결(빨강 매수, 파랑 매도), 크기는 체결 금액</span></h2>
+        <h2><span class="ttl">가격대별 잔량</span><span class="sub" title="밝을수록 그 가격에 걸린 금액이 큽니다 · 점은 체결(빨강 매수, 파랑 매도), 크기는 체결 금액">밝기: 잔량, 점: 체결</span></h2>
         <div class="dp-canvas"><canvas></canvas>
           <p class="empty dp-empty" hidden>아직 쌓인 호가 이력이 없습니다. 터미널이 시세를 받기 시작하면 1초에 한 장씩 쌓입니다.</p></div>
       </section>

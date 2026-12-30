@@ -55,7 +55,7 @@ function draw() {
     const failed = data.failed.length ? ` · 조회 실패 ${data.failed.length}종목` : "";
     root.querySelector(".wt-count").textContent = `${rows.length}건 · ${data.scanned}종목 탐색${failed}`;
     root.querySelector(".wt-age").textContent = `${new Date(data.ts + KST * 1000).toISOString().slice(11, 19)} KST 기준 · 종목당 최근 ${data.bars}개 확정 봉 · 최근 ${data.recent}봉 안의 확정·이탈만`;
-    root.querySelector(".wt-note").textContent = data.note_ko;
+    const note = root.querySelector(".wt-note"); note.textContent = "기계적 탐지, 예측 아님 (EXP-015 기각)"; note.title = data.note_ko;
   }
 }
 

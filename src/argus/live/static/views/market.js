@@ -142,7 +142,7 @@ export function mount(el) {
     </header>
     <div class="mk-body">
       <section class="panel mk-map-panel" aria-label="거래대금 지도">
-        <h2><span class="ttl">거래대금 지도</span><span class="sub">면적은 24시간 거래대금, 색은 전일 대비 등락률 (상위 ${TOP}종목)</span>
+        <h2><span class="ttl">거래대금 지도</span><span class="sub" title="면적은 24시간 거래대금, 색은 전일 대비 등락률">상위 ${TOP}종목</span>
           <span class="right mk-legend" aria-hidden="true"><i style="background:${tone(-0.1)}"></i>-10%<i style="background:${tone(-0.03)}"></i><i style="background:var(--raise)"></i>0<i style="background:${tone(0.03)}"></i><i style="background:${tone(0.1)}"></i>+10%</span></h2>
         <div class="mk-map"></div>
       </section>

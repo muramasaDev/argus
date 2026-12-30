@@ -126,7 +126,7 @@ export function mount(el) {
       <div class="sgroup mc-layout" role="group" aria-label="화면 분할">
         ${Object.keys(LAYOUTS).map((n) => `<button data-n="${n}">${n}분할</button>`).join("")}
       </div>
-      <span class="view-note">봉은 거래소 원본 그대로이며 거래가 없던 구간은 비어 있습니다. 5초마다 갱신.</span>
+      <span class="view-note" title="봉은 거래소 원본 그대로이며 거래가 없던 구간은 비어 있습니다. 5초마다 갱신.">5초 갱신</span>
     </header>
     <div class="mc-grid"></div>`;
   el.querySelectorAll(".mc-layout button").forEach((b) => (b.onclick = () => { state.n = Number(b.dataset.n); save(); build(); }));

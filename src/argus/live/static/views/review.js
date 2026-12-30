@@ -86,14 +86,14 @@ export function mount(el) {
   root = el;
   el.innerHTML = `
     <header class="view-bar"><h1>전략 검증</h1><dl class="mk-sum rv-sum"></dl>
-      <span class="view-note">판정 기준은 결과를 보기 전에 등록한 값입니다. 2026년 최종 구간은 실행하지 않았습니다</span></header>
+      <span class="view-note" title="판정 기준은 결과를 보기 전에 등록한 값입니다. 2026년 최종 구간은 실행하지 않았습니다">사전 등록 기준, 2026년 미실행</span></header>
     <div class="rv-body">
       <section class="panel" aria-label="실험 목록">
         <h2><span class="ttl">실험</span></h2>
         <div class="mk-scroll"><table class="tbl rv-exps"><thead><tr><th class="l">번호</th><th class="l">가설</th><th class="l">판정 분포</th></tr></thead><tbody></tbody></table></div>
       </section>
       <section class="panel" aria-label="실험 판정">
-        <h2><span class="ttl rv-rows-ttl">판정</span><span class="sub">효과의 뜻은 '종류' 열에 있습니다. 연 단위는 로그수익률, 나머지는 한 건 또는 하루의 평균입니다</span></h2>
+        <h2><span class="ttl rv-rows-ttl">판정</span><span class="sub" title="효과의 뜻은 '종류' 열에 있습니다. 연 단위는 로그수익률, 나머지는 한 건 또는 하루의 평균입니다">연율: 로그수익률</span></h2>
         <div class="mk-scroll"><table class="tbl rv-rows"><thead><tr><th class="l">종목</th><th class="l">규칙</th><th class="l">종류</th><th>검증 구간 효과</th><th>표본 수</th><th class="l">판정</th></tr></thead><tbody></tbody></table>
           <p class="rv-rows-empty" hidden></p></div>
       </section>
