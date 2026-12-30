@@ -1,0 +1,116 @@
+// Derivatives context from Bybit USDT perpetuals. Upbit is spot only, so this is another venue's positioning, shown as context.
+
+const LW = window.LightweightCharts;
+const KST = 9 * 3600;
+const css = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+let root, timer = null, symbol = "BTCUSDT", charts = {}, symbolsDrawn = false;
+
+const usd = (x) => (x == null ? "–" : x >= 1e9 ? "$" + (x / 1e9).toFixed(2) + "B" : x >= 1e6 ? "$" + (x / 1e6).toFixed(1) + "M" : x >= 1e3 ? "$" + (x / 1e3).toFixed(1) + "K" : "$" + x.toFixed(0));
+const pct = (x, d = 4) => (x == null ? "–" : (x > 0 ? "+" : "") + (x * 100).toFixed(d) + "%");
+const clock = (ms) => new Date(ms + KST * 1000).toISOString().slice(11, 19);
+const px = (x) => x.toLocaleString("en-US", { maximumFractionDigits: x >= 100 ? 1 : 4 });
+
+function lineChart(el, format) {
+  const chart = LW.createChart(el, {
+    autoSize: true,
+    layout: { background: { color: "transparent" }, textColor: css("--muted"), fontFamily: css("--sans"), fontSize: 11 },
+    grid: { vertLines: { color: css("--line-soft") }, horzLines: { color: css("--line-soft") } },
+    rightPriceScale: { borderColor: css("--line"), minimumWidth: 72 },
+    timeScale: { borderColor: css("--line"), timeVisible: true, secondsVisible: false },
+    localization: { locale: "ko-KR", priceFormatter: format },
+    handleScroll: false, handleScale: false,
+  });
+  return { chart, series: chart.addLineSeries({ color: css("--text"), lineWidth: 1, priceLineVisible: false }) };
+}
+
+function drawBuckets(b) {
+  const box = root.querySelector(".dv-buckets");
+  const max = Math.max(1, ...b.long_usd, ...b.short_usd);
+  const rows = b.long_usd.map((l, i) => [b.edges[i], b.edges[i + 1], l, b.short_usd[i]]).filter((r) => r[2] || r[3]).reverse();
+  root.querySelector(".dv-buckets-empty").hidden = rows.length > 0;
+  box.replaceChildren(...rows.map(([lo, hi, l, s]) => {
+    const row = document.createElement("div");
+    row.className = "dv-brow";
+    row.innerHTML = `<span class="num dv-usd"></span><i class="dv-bar l"></i><span class="num dv-range"></span><i class="dv-bar s"></i><span class="num dv-usd"></span>`;
+    const [lu, lb, rg, sb, su] = row.children;
+    lu.textContent = l ? usd(l) : ""; su.textContent = s ? usd(s) : "";
+    lb.style.setProperty("--w", (l / max) * 100 + "%"); sb.style.setProperty("--w", (s / max) * 100 + "%");
+    rg.textContent = `${px(lo)} – ${px(hi)}`;
+    return row;
+  }));
+}
+
+async function draw() {
+  let d, q;
+  try {
+    [d, q] = await Promise.all([fetch(`/api/derivs/summary?symbol=${symbol}`), fetch(`/api/derivs/liquidations?symbol=${symbol}`)]);
+    if (!d.ok) throw new Error(await d.text());
+    d = await d.json(); q = await q.json();
+  } catch (e) { root.querySelector(".dv-err").hidden = false; root.querySelector(".dv-err").textContent = "조회 실패: " + e.message; return; }
+  root.querySelector(".dv-err").hidden = true;
+  if (!symbolsDrawn) {
+    const g = root.querySelector(".dv-symbols");
+    g.replaceChildren(...d.symbols.map((s) => {
+      const b = document.createElement("button");
+      b.textContent = s.replace("USDT", ""); b.dataset.s = s;
+      b.onclick = () => { symbol = s; draw(); };
+      return b;
+    }));
+    symbolsDrawn = true;
+  }
+  root.querySelectorAll(".dv-symbols button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.s === symbol));
+  const s = d.summary, ratio = d.ratio.length ? d.ratio[d.ratio.length - 1][1] : null;
+  const basis = s.mark != null && s.index ? s.mark / s.index - 1 : null;
+  const left = s.next_funding_ms ? Math.max(0, s.next_funding_ms - Date.now()) : null;
+  const stat = (label, value, note = "") => `<div class="rv-stat"><dt>${label}</dt><dd class="num">${value}</dd><span>${note}</span></div>`;
+  root.querySelector(".dv-stats").innerHTML =
+    stat("펀딩비 (다음 정산 예정)", pct(s.funding_rate), left == null ? "" : `정산까지 ${Math.floor(left / 3600e3)}시간 ${Math.floor(left % 3600e3 / 60e3)}분 · 양수면 롱이 숏에게 지급`) +
+    stat("미결제약정", usd(s.open_interest_usd), `${s.open_interest?.toLocaleString("en-US", { maximumFractionDigits: 0 })} ${symbol.replace("USDT", "")}`) +
+    stat("롱 계정 비율", ratio == null ? "–" : (ratio * 100).toFixed(1) + "%", "순매수 포지션 계정의 비중 · 금액 기준 아님") +
+    stat("베이시스", pct(basis, 3), `기준가 ${px(s.mark)} · 지수 ${s.index ? px(s.index) : "–"}`) +
+    stat("24시간 거래대금", usd(s.turnover_24h_usd), `가격 ${pct(s.change_24h, 2)}`);
+  const pts = (rows, k = 1) => rows.map(([t, v]) => ({ time: t + KST, value: v * k }));
+  charts.oi.series.setData(pts(d.oi)); charts.funding.series.setData(pts(d.funding, 100)); charts.ratio.series.setData(pts(d.ratio, 100));
+  for (const c of Object.values(charts)) c.chart.timeScale().fitContent();
+
+  const since = q.since_ms ? `${clock(q.since_ms)} KST부터 수집` : "수집 중단";
+  root.querySelector(".dv-liq-state").textContent = q.tracked ? `${q.state} · ${since} · ${q.count}건` : "이 종목은 수집하지 않습니다";
+  root.querySelector(".dv-liq-sum").innerHTML = `<div><dt>롱 청산</dt><dd class="num">${usd(q.long_usd)}</dd></div><div><dt>숏 청산</dt><dd class="num">${usd(q.short_usd)}</dd></div>`;
+  drawBuckets(q.buckets);
+  const tb = root.querySelector(".dv-tape tbody");
+  tb.replaceChildren(...q.recent.slice().reverse().map((r) => {
+    const tr = document.createElement("tr");
+    for (const [text, cls] of [[clock(r.ts), "num l"], [r.side === "long" ? "롱 청산" : "숏 청산", "l"], [px(r.price), "num"], [usd(r.usd), "num"]]) {
+      const td = tr.insertCell(); td.textContent = text; td.className = cls;
+    }
+    return tr;
+  }));
+  root.querySelector(".dv-tape-empty").hidden = q.recent.length > 0;
+}
+
+export function mount(el) {
+  root = el;
+  el.innerHTML = `
+    <header class="view-bar"><h1>파생 지표</h1><div class="sgroup dv-symbols" role="group" aria-label="종목"></div>
+      <span class="view-note">바이비트 USDT 무기한 선물 기준입니다. 업비트 자료가 아니며, 이 지표로 만든 매매 규칙은 검증하지 않았습니다</span></header>
+    <p class="dv-err mc-msg warn" hidden></p>
+    <dl class="rv-stats dv-stats"></dl>
+    <div class="dv-body">
+      <section class="panel"><h2><span class="ttl">미결제약정</span><span class="sub">1시간 간격, 계약 수량</span></h2><div class="dv-chart" data-c="oi"></div></section>
+      <section class="panel"><h2><span class="ttl">펀딩비</span><span class="sub">정산 회차별, %</span></h2><div class="dv-chart" data-c="funding"></div></section>
+      <section class="panel"><h2><span class="ttl">롱 계정 비율</span><span class="sub">1시간 간격, %</span></h2><div class="dv-chart" data-c="ratio"></div></section>
+      <section class="panel dv-liq"><h2><span class="ttl">청산 체결</span><span class="sub dv-liq-state"></span></h2>
+        <dl class="mk-sum dv-liq-sum"></dl>
+        <div class="dv-liq-body">
+          <div class="dv-map"><h3>가격대별 청산 금액 <span>왼쪽 롱 청산 · 오른쪽 숏 청산 · 수집 시작 이후 실제 체결만, 추정 없음</span></h3>
+            <div class="dv-buckets"></div><p class="rv-rows-empty dv-buckets-empty">수집을 시작한 뒤 청산 체결이 아직 없습니다</p></div>
+          <div class="mk-scroll"><table class="tbl dv-tape"><thead><tr><th class="l">시각</th><th class="l">구분</th><th>가격</th><th>금액</th></tr></thead><tbody></tbody></table>
+            <p class="rv-rows-empty dv-tape-empty">체결 없음</p></div>
+        </div>
+      </section>
+    </div>`;
+  const f = { oi: (v) => v.toLocaleString("en-US", { maximumFractionDigits: 0 }), funding: (v) => v.toFixed(4) + "%", ratio: (v) => v.toFixed(1) + "%" };
+  for (const box of el.querySelectorAll(".dv-chart")) charts[box.dataset.c] = lineChart(box, f[box.dataset.c]);
+}
+export function show() { draw(); timer = setInterval(draw, 5000); }
+export function hide() { clearInterval(timer); }

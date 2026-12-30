@@ -29,6 +29,13 @@
 | `/api/account` | GET | 없음 | 실계좌 잔고 스냅샷 | 키 없이 시작했으면 `{"linked": false}` |
 | `/api/markets` | GET | 없음 | 전 KRW 종목 시세 스냅샷 | 서버가 5초마다 받아 둔 값을 그대로 준다 |
 | `/api/candles` | GET | 쿼리 `market`, `unit`, `count` | 봉 배열 | 요청 시 거래소에서 받는다. 같은 요청은 2초 동안 캐시 |
+| `/api/trades` | GET | 없음 | `seed`, `stats`, `trades` | 모의 원장의 청산 거래 최근 500건과 요약 수치(`live/perf.py`). 계산할 수 없는 비율은 `null` |
+| `/api/indicator` | GET | 쿼리 `market`, `unit`, `count`, `id`, 그 밖의 키는 지표 매개변수 | 지표 계열 | 형성 중인 마지막 봉을 뺀 뒤 계산. 알 수 없는 지표나 범위를 벗어난 값은 400 |
+| `/api/patterns` | GET | 쿼리 `market`, `unit`, `count`, `kinds`, 그 밖의 키는 탐지 매개변수 | `patterns`, `note_ko` | 위와 같은 봉으로 탐지. `note_ko`는 예측력을 검증하지 않았다는 안내문 |
+| `/api/analysis/catalog` | GET | 없음 | 지표와 패턴 매개변수 목록 | |
+| `/api/analysis/indicator`, `/api/analysis/patterns` | GET | 쿼리 `market`, `tf`(분) | 위와 같음 | 터미널이 보관한 1분 봉(종목당 최대 600개)으로 계산 |
+| `/api/derivs/summary` | GET | 쿼리 `symbol`(예: `BTCUSDT`) | `summary`, `oi`, `funding`, `ratio` | 바이비트 공개 REST. 요약 5초, 계열 60~300초 캐시 |
+| `/api/derivs/liquidations` | GET | 쿼리 `symbol` | 수집 상태, 합계, 가격대별 금액, 최근 200건 | 프로세스 시작 뒤 받은 체결만. 연결이 끊기면 `since_ms`가 `null` |
 
 `/api/research` 응답의 각 원소는 실험 하나이고 필드는 `id`, `title`, `generated_at`, `final_run`(최종 구간 실행 여부), `counts`, `rows`다(`live/research.py` `summary`). `rows`의 각 행은 `market`, `rule`, `kind`, `val`, `trades`, `verdict`를 가진다. 실험 종류에 따라 행에 다른 값이 더 붙는지는 이 문서에서 전부 대조하지 않았다(미확인).
 
@@ -181,6 +188,9 @@ WebSocket은 30초마다 ping을 보내고 20초 안에 응답이 없으면 끊�
 |---|---|---|---|---|
 | `https://datasets.tardis.dev/v1/upbit/{trades\|book_snapshot_5}/YYYY/MM/DD/{종목}.csv.gz` | 매월 1일 무료 파일(EXP-010, EXP-012, EXP-014) | `data/tardis.py` `fetch` | 파일마다 0.3초 쉼 | 404는 `.missing` 표시 파일을 남기고 넘어간다. 그 밖의 HTTP 오류와 네트워크 오류는 예외로 중단. 재시도 없음. 내려받기는 `.part`에 쓴 뒤 이름을 바꾼다. 시간 초과 120초 |
 | `https://data.binance.vision/data/spot/daily/klines/{심볼}/1s/{심볼}-1s-{날짜}.zip` | 1초 봉(EXP-014) | `data/binance.py` `fetch` | 파일마다 0.2초 쉼 | 404는 `.missing` 표시. 그 밖의 오류는 예외로 중단. 재시도 없음. 임시 파일을 거치지 않고 바로 쓴다. 시간 초과 60초 |
+
+| `https://api.bybit.com/v5/market/{tickers\|open-interest\|funding/history\|account-ratio}` | 파생 지표 화면 | `live/derivs.py` `_get` | 화면이 열려 있을 때 5초마다 요청하되 캐시 시간 안에서는 호출하지 않음 | 오류는 화면에 502로 표시. 재시도 없음 |
+| `wss://stream.bybit.com/v5/public/linear` 토픽 `allLiquidation.{심볼}` | 청산 체결 수집(BTC, ETH, XRP, SOL, DOGE) | `live/derivs.py` `keep_streaming` | 상시 연결, 20초 하트비트 | 끊기면 1초부터 60초까지 늘려 가며 재연결. 끊긴 구간은 채우지 않는다 |
 
 두 로더 모두 2026년 날짜를 요청하면 `ValueError`를 낸다. 파일의 체크섬은 검증하지 않는다.
 

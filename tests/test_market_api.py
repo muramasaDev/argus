@@ -90,3 +90,38 @@ def test_analysis_runs_on_closed_candles_only_and_rejects_bad_parameters():
     assert m._params({"market": "KRW-BTC", "n": "14", "k": "2.5"}, ("market",)) == {"n": 14, "k": 2.5}
     with pytest.raises(BadInput):
         m._params({"n": "abc"}, ())
+
+
+def test_derivatives_parsing_keeps_sides_apart_and_series_oldest_first():
+    from argus.live import derivs as d
+
+    msg = {"topic": "allLiquidation.BTCUSDT", "data": [{"T": 5, "s": "BTCUSDT", "S": "Buy", "v": "0.5", "p": "100"},
+                                                        {"T": 6, "s": "BTCUSDT", "S": "Sell", "v": "2", "p": "110"}]}
+    rows = d.parse_liquidations(msg)
+    assert [(r["side"], r["usd"]) for r in rows] == [("long", 50.0), ("short", 220.0)]      # S=Buy: a long was closed out
+    assert d.parse_liquidations({"op": "subscribe", "success": True}) == []
+    b = d.price_buckets(rows, bins=2)
+    assert b["long_usd"] == [50.0, 0.0] and b["short_usd"] == [0.0, 220.0] and b["edges"] == [100.0, 105.0, 110.0]
+    assert d.price_buckets([]) == {"edges": [], "long_usd": [], "short_usd": []}
+    res = {"list": [{"openInterest": "2", "timestamp": "2000"}, {"openInterest": "1", "timestamp": "1000"}]}
+    assert d.parse_series("oi", res) == [[1, 1.0], [2, 2.0]]
+    s = d.parse_summary({"list": [{"symbol": "BTCUSDT", "lastPrice": "1", "markPrice": "1", "indexPrice": "", "price24hPcnt": "0.01",
+                                   "fundingRate": "0.0001", "nextFundingTime": "9", "openInterest": "3", "openInterestValue": "3", "turnover24h": "4"}]})
+    assert s["index"] is None and s["funding_rate"] == 0.0001 and s["next_funding_ms"] == 9
+
+
+def test_derivatives_requests_are_cached_per_symbol_and_kind():
+    from argus.live import derivs as d
+
+    now, calls = [0.0], []
+
+    def get(path, params):
+        calls.append(path)
+        return {"list": [{"buyRatio": "0.6", "timestamp": "1000"}]}
+
+    x = d.Derivs(get=get, clock=lambda: now[0])
+    x.series("BTCUSDT", "ratio"); x.series("BTCUSDT", "ratio"); x.series("ETHUSDT", "ratio")
+    assert calls == ["account-ratio", "account-ratio"]
+    now[0] = 61.0
+    x.series("BTCUSDT", "ratio")
+    assert len(calls) == 3
