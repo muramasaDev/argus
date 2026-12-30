@@ -105,6 +105,9 @@ def _rows(exp_id: str, res: dict) -> list[dict]:
         return _rows_exp014(res)
     if exp_id in ("EXP-011", "EXP-012", "EXP-013", "EXP-015", "EXP-016", "EXP-017", "EXP-018", "EXP-019", "EXP-020"):
         return _rows_cells(exp_id, res)
+    if exp_id == "EXP-023":
+        return [{"market": "선물 신규 상장", "rule": f"둘째 날 공매도 + BTC 매수, {c['horizon']}일 보유, 손절 {'1.5배' if c['stop'] else '없음'}",
+                 "kind": "건당 평균 순수익", "val": c["val"].get("mean"), "trades": c["val"].get("events", 0), "verdict": c["verdict"]} for c in res["cells"]]
     if exp_id == "EXP-022":      # one segment, descriptive: a single row
         s = res["summary"]
         return [{"market": f"알트코인 {len(res['matched'])}종", "rule": f"전달 펀딩비 상위 {res['config']['top']}종목, 월 교체",
@@ -159,6 +162,7 @@ TITLES = {
     "EXP-020": "상장 후 약세가 끝나는 시점 (예측 연구)",
     "EXP-021": "펀딩비 수취의 일별 분포 (기술 통계)",
     "EXP-022": "알트코인 펀딩비의 지속성 (기술 통계)",
+    "EXP-023": "선물 신규 상장 공매도 (BTC 헤지)",
 }
 
 

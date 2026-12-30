@@ -9,6 +9,7 @@ import io
 import re
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 import zipfile
 from datetime import datetime, timezone
@@ -36,7 +37,7 @@ def fetch(root: Path, symbols: list[str], days: list[str], pause_s: float = 0.2,
                 continue
             p.parent.mkdir(parents=True, exist_ok=True)
             try:
-                with urllib.request.urlopen(f"{BASE}/{sym}/1s/{p.name}", timeout=60) as r:
+                with _open(f"{BASE}/{sym}/1s/{p.name}", timeout=60) as r:
                     body = r.read()
                 p.write_bytes(body)
                 got += 1
@@ -73,6 +74,19 @@ def closes(root: Path, symbol: str, day: str) -> np.ndarray | None:
 
 # ---- perpetual funding history (monthly files), registered for EXP-017 ----
 
+def _open(url: str, timeout: float = 60, tries: int = 5):
+    """urlopen that waits and tries again when the connection drops. A 404 or another HTTP status is not retried."""
+    for attempt in range(tries):
+        try:
+            return urllib.request.urlopen(urllib.parse.quote(url, safe=":/?&=%"), timeout=timeout)   # a few symbols are not ASCII
+        except urllib.error.HTTPError:
+            raise
+        except (urllib.error.URLError, ConnectionError, TimeoutError):
+            if attempt == tries - 1:
+                raise
+            time.sleep(2.0 * (attempt + 1))
+
+
 FUNDING_BASE = "https://data.binance.vision/data/futures/um/monthly/fundingRate"
 
 
@@ -93,7 +107,7 @@ def fetch_funding(root: Path, symbols: list[str], months: list[str], pause_s: fl
                 continue
             p.parent.mkdir(parents=True, exist_ok=True)
             try:
-                with urllib.request.urlopen(f"{FUNDING_BASE}/{sym}/{p.name}", timeout=60) as r:
+                with _open(f"{FUNDING_BASE}/{sym}/{p.name}", timeout=60) as r:
                     body = r.read()
                 p.write_bytes(body)
                 got += 1
@@ -153,7 +167,7 @@ def fetch_daily(root: Path, symbols: list[str], months: list[str], pause_s: floa
                 continue
             p.parent.mkdir(parents=True, exist_ok=True)
             try:
-                with urllib.request.urlopen(f"{DAILY_BASE}/{sym}/1d/{p.name}", timeout=60) as r:
+                with _open(f"{DAILY_BASE}/{sym}/1d/{p.name}", timeout=60) as r:
                     body = r.read()
                 p.write_bytes(body)
                 got += 1
@@ -210,7 +224,7 @@ def _listing(prefix: str, pattern: str, pause_s: float = 0.05) -> list[str]:
     out, marker = [], ""
     while True:
         url = f"{UM_LIST}?delimiter=/&prefix={prefix}" + (f"&marker={marker}" if marker else "")
-        with urllib.request.urlopen(url, timeout=60) as r:
+        with _open(url, timeout=60) as r:
             text = r.read().decode("utf-8", "replace")
         out += re.findall(pattern, text)
         nxt = re.search(r"<NextMarker>([^<]+)</NextMarker>", text)
@@ -227,7 +241,7 @@ def um_symbols() -> list[str]:
 
 def um_months(symbol: str) -> list[str]:
     """Months (YYYY-MM) that have a daily-bar file for the symbol. Months from 2026 on are left out: they are never used."""
-    found = _listing(f"{UM_PREFIX}{symbol}/1d/", rf"{symbol}-1d-(\d{{4}}-\d{{2}})\.zip</Key>")
+    found = _listing(f"{UM_PREFIX}{symbol}/1d/", rf"{re.escape(symbol)}-1d-(\d{{4}}-\d{{2}})\.zip</Key>")
     return sorted(m for m in set(found) if m < "2026")
 
 
@@ -247,7 +261,7 @@ def fetch_um_daily(root: Path, symbol: str, months: list[str], pause_s: float = 
             continue
         p.parent.mkdir(parents=True, exist_ok=True)
         try:
-            with urllib.request.urlopen(f"{UM_BASE}/{symbol}/1d/{p.name}", timeout=60) as r:
+            with _open(f"{UM_BASE}/{symbol}/1d/{p.name}", timeout=60) as r:
                 p.write_bytes(r.read())
             got += 1
         except urllib.error.HTTPError as e:
