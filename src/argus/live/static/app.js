@@ -335,11 +335,20 @@
     while (con.children.length > 300) con.lastChild.remove();
     $("console-n").textContent = con.children.length ? con.children.length + "건" : "기록 없음";
   }
+  // A holding time in the largest two units that matter: seconds for a scalp, days and hours for the daily rule.
+  function holdText(s) {
+    if (s < 60) return s + "초";
+    if (s < 3600) return Math.floor(s / 60) + "분 " + (s % 60) + "초";
+    if (s < 86400) return Math.floor(s / 3600) + "시간 " + Math.floor(s % 3600 / 60) + "분";
+    return Math.floor(s / 86400) + "일 " + Math.floor(s % 86400 / 3600) + "시간";
+  }
   function blotterRow(t) {
     const r = document.createElement("tr");
     const hold = Math.round((t.exit_ts - t.entry_ts) / 1000);
-    r.innerHTML = `<td>${clock(t.exit_ts, "Asia/Seoul")}</td><td>${t.market.replace("KRW-", "")}</td><td>${qty(t.qty)}</td><td>${krw(t.entry_px)}</td><td>${krw(t.exit_px)}</td><td>${hold}초</td><td>${krw(t.fees)}</td><td class="${pnl(t.pnl)}">${signed(t.pnl)}</td><td class="${pnl(t.ret)}">${pct(t.ret)}</td><td class="l"></td>`;
+    r.innerHTML = `<td>${clock(t.exit_ts, "Asia/Seoul")}</td><td>${t.market.replace("KRW-", "")}</td><td>${qty(t.qty)}</td><td>${krw(t.entry_px)}</td><td>${krw(t.exit_px)}</td><td>${holdText(hold)}</td><td>${krw(t.fees)}</td><td class="${pnl(t.pnl)}">${signed(t.pnl)}</td><td class="${pnl(t.ret)}">${pct(t.ret)}</td><td class="l"></td>`;
     r.lastChild.textContent = t.exit_reason;
+    r.lastChild.title = t.exit_reason;      // the cell is cut to the panel's width; the full reason is one hover away
+    r.lastChild.classList.add("why");
     return r;
   }
   function addTrades(ts, reset) {

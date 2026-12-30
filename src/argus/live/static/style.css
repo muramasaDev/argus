@@ -201,6 +201,9 @@ kbd {
 .tbl td { text-align: right; padding: 0 8px; height: var(--row); white-space: nowrap; border-bottom: 1px solid var(--line-soft); }
 .tbl th:first-child, .tbl td:first-child, .tbl .l { text-align: left; }
 .tbl td.l { color: var(--muted); }
+.tbl.dense th, .tbl.dense td { padding: 0 4px; }   /* ten columns in a narrow panel */
+.tbl.dense th:first-child, .tbl.dense td:first-child { padding-left: 8px; }
+.tbl td.why { width: 100%; max-width: 0; min-width: 72px; overflow: hidden; text-overflow: ellipsis; }   /* takes what is left and cuts there */
 .tbl tbody tr:hover { background: var(--raise); }
 .pos td.none { color: var(--faint); text-align: left; }
 /* Real balance, read-only. With no keys the section is hidden and the strategy panel takes its row. */
