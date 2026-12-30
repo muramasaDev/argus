@@ -21,6 +21,7 @@ from aiohttp import WSMsgType, web
 from argus import clock
 from argus.data import upbit
 from argus.data.stream import BookDedup, HourlyWriter
+from argus.live import depth_api
 from argus.live.paper import PaperBroker
 from argus.live.strategy import ObiScalp, Risk
 
@@ -49,6 +50,7 @@ class Market:
         self.ticker: dict = {}
         self.ticker_dirty = False
         self._seen: deque = deque(maxlen=2000)
+        self.depth_hist: deque = deque(maxlen=depth_api.KEEP_S)   # one book a second, for the depth heatmap
 
     def add_trade(self, ts: int, price: float, vol: float, is_buy: bool, seq) -> bool:
         if seq in self._seen:  # the snapshot on (re)connect repeats the last trade
@@ -128,6 +130,7 @@ class Engine:
             m.bids = [(u["bid_price"], u["bid_size"]) for u in msg["orderbook_units"]]
             m.book_ts, m.book_recv, m.book_dirty = msg["timestamp"], recv, True
             m.book_seen = time.monotonic()
+            depth_api.sample(m.depth_hist, recv, m.asks, m.bids)
             self.lag_ms.append(recv - msg["timestamp"])
             if self._writer and self._dedup.is_new(msg):
                 self._writer.write("orderbook", datetime.fromtimestamp(recv / 1000, UTC), {**msg, "recv_ts": recv})
@@ -458,7 +461,7 @@ def make_app(engine: Engine, port: int, account=None, liquidation_dir: Path | No
     from argus.live import derivs
 
     app["derivs"] = derivs.Derivs(record_dir=liquidation_dir)
-    for method, path, handler in market_api.routes() + market_api.analysis_routes() + analysis_api.routes() + derivs.routes():
+    for method, path, handler in market_api.routes() + market_api.analysis_routes() + analysis_api.routes() + derivs.routes() + depth_api.routes():
         app.router.add_route(method, path, handler)
     app.router.add_static("/static", STATIC)
     app.on_startup.append(_start)
