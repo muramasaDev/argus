@@ -541,3 +541,19 @@ def test_manual_order_is_refused_on_a_real_order_session():
     t = eng.now_ms()
     e.on_message(book_msg("KRW-X", 1001.0, 1000.0, 5000.0, 5000.0, t), t)
     assert e.manual_order("KRW-X", "buy", krw=100_000) == (False, "실주문 세션에서는 수동 주문을 받지 않습니다") and not e.broker.pos
+
+
+def test_risk_day_does_not_start_before_a_held_market_has_a_quote(tmp_path):
+    """After a restart the ledger restores a position before its order book arrives. Equity is then
+    cash alone; taking that as the day's base would switch the daily loss limit off."""
+    from argus.live import engine as eng
+
+    ledger = tmp_path / "ledger.jsonl"
+    b = PaperBroker(1_000_000, 0.0005, ledger)
+    assert b.buy("KRW-X", 900_000, [(1000.0, 5000.0)], 1, "rule")
+    e = Engine(["KRW-X"], PaperBroker.restore(ledger), None)
+    assert e.account()["risk"]["day_pnl"] == 0.0 and e.risk._day is None     # no quote yet: no base
+    t = eng.now_ms()
+    e.on_message(book_msg("KRW-X", 1001.0, 1000.0, 5000.0, 5000.0, t), t)
+    a = e.account()
+    assert e.risk._day is not None and abs(a["risk"]["day_pnl"]) < 0.01 and e.risk._day_start > 900_000

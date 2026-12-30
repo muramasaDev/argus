@@ -404,6 +404,9 @@ class Engine:
         restart in the middle of a losing day does not hand the strategy a fresh loss allowance."""
         if self.risk._day == day:
             return
+        bids = self.bids()
+        if any(code not in bids for code in self.broker.pos):
+            return      # after a restart a held market has no quote yet: equity would count it as zero and set a false base
         today = sum(t["pnl"] for t in self.broker.closed if datetime.fromtimestamp(t["exit_ts"] / 1000, UTC).date() == day)
         self.risk.roll_day(day, equity - today)
 

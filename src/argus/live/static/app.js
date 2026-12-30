@@ -256,15 +256,62 @@
     }
     $("ready-n").textContent = items.length ? "막는 항목 " + open : "";
   }
-  const SUBS = { blotter: "수수료 차감 후 기준", research: "과거 데이터 실험의 사전 기준 판정. 연율은 로그수익률", ready: "실제 주문은 모든 막는 항목이 충족돼야 나갑니다. 지금은 잠겨 있습니다" };
+  const SUBS = { order: "모의 계좌의 시장가 주문. 실제 주문은 나가지 않습니다", blotter: "수수료 차감 후 기준", research: "과거 데이터 실험의 사전 기준 판정. 연율은 로그수익률", ready: "실제 주문은 모든 막는 항목이 충족돼야 나갑니다. 지금은 잠겨 있습니다" };
   function showLower(which) {
-    for (const k of ["blotter", "research", "ready"]) {
+    for (const k of ["blotter", "order", "research", "ready"]) {
       $("view-" + k).hidden = k !== which;
       $("tab-" + k).setAttribute("aria-selected", String(k === which));
     }
     $("lower-sub").textContent = SUBS[which];
   }
   $("tab-blotter").onclick = () => showLower("blotter");
+  $("tab-order").onclick = () => { showLower("order"); drawTicket(); };
+
+  // ---------- order ticket (paper, market orders) ----------
+  const T = { side: "buy", share: 1 };
+  const num = (v) => Number(String(v).replace(/[^0-9.]/g, "")) || 0;
+  function drawTicket() {
+    if ($("view-order").hidden || !S.sel) return;
+    const b = S.books[S.sel], a = S.account;
+    const pos = a && a.positions.find((x) => x.market === S.sel);
+    const buy = T.side === "buy";
+    $("tk-market").textContent = S.sel;
+    $("tk-buy").setAttribute("aria-pressed", String(buy));
+    $("tk-sell").setAttribute("aria-pressed", String(!buy));
+    $("tk-buy-row").hidden = !buy;
+    $("tk-sell-row").hidden = buy;
+    $("tk-avail").textContent = buy ? `주문 가능 ${a ? krw(a.cash) : "–"}원` : `보유 ${pos ? qty(pos.qty) : "0"}`;
+    for (const c of $("tk-sell-row").querySelectorAll("[data-s]")) c.setAttribute("aria-pressed", String(Number(c.dataset.s) === T.share));
+    const px = b && (buy ? b.a[0] && b.a[0][0] : b.b[0] && b.b[0][0]);
+    const amount = buy ? Math.min(num($("tk-krw").value), a ? a.cash : 0) : 0;
+    const q = buy ? (px ? amount / (px * (1 + S.fee)) : 0) : (pos ? pos.qty * T.share : 0);
+    $("tk-px").textContent = px ? krw(px) : "–";
+    $("tk-qty").textContent = q > 0 ? qty(q) : "–";
+    $("tk-fee").textContent = q > 0 && px ? krw(q * px * S.fee) + "원" : "–";
+    const send = $("tk-send");
+    send.textContent = buy ? "모의 매수" : "모의 매도";
+    send.disabled = buy ? amount < 5000 : !pos;
+  }
+  const ticketSay = (text, kind) => { const o = $("tk-msg"); o.textContent = text; o.className = "tk-msg " + (kind || ""); };
+  $("tk-buy").onclick = () => { T.side = "buy"; ticketSay(""); drawTicket(); };
+  $("tk-sell").onclick = () => { T.side = "sell"; ticketSay(""); drawTicket(); };
+  $("tk-krw").addEventListener("input", (e) => { const v = num(e.target.value); e.target.value = v ? krw(Math.floor(v)) : ""; drawTicket(); });
+  $("tk-buy-row").addEventListener("click", (e) => {
+    const f = e.target.dataset && e.target.dataset.f;
+    if (!f || !S.account) return;
+    $("tk-krw").value = krw(Math.floor(S.account.cash * Number(f)));
+    drawTicket();
+  });
+  $("tk-sell-row").addEventListener("click", (e) => { const s = e.target.dataset && e.target.dataset.s; if (s) { T.share = Number(s); drawTicket(); } });
+  $("view-order").addEventListener("submit", (e) => {
+    e.preventDefault();
+    if (!S.sel || $("tk-send").disabled) return;
+    const o = T.side === "buy" ? { cmd: "order", market: S.sel, side: "buy", krw: num($("tk-krw").value) } : { cmd: "order", market: S.sel, side: "sell", share: T.share };
+    if (!ws || ws.readyState !== 1) return ticketSay("터미널과 연결이 끊겨 주문을 보내지 못했습니다.", "err");
+    send(o);
+    ticketSay("주문을 보냈습니다. 결과는 판단 기록에 남습니다.", "done");
+    if (T.side === "buy") $("tk-krw").value = "";
+  });
   $("tab-research").onclick = () => showLower("research");
   $("tab-ready").onclick = () => showLower("ready");
   function loadLower() {
@@ -362,6 +409,7 @@
   function drawAccount() {
     drawLevels();
     drawPosition();
+    drawTicket();
     const a = S.account;
     if (!a) return;
     // A held market is marked on its tab, so a position stays visible whichever market or view is open.
@@ -463,7 +511,7 @@
     if (!S.markets.includes(m)) return;
     S.sel = m;
     delete S.lastPx[m];
-    drawHeader(); drawBook(); drawTape(); drawChart(); drawFlow(); drawStatus(); drawPosition();
+    drawHeader(); drawBook(); drawTape(); drawChart(); drawFlow(); drawStatus(); drawPosition(); drawTicket();
     chart.timeScale().scrollToRealTime();
   }
 
@@ -553,7 +601,7 @@
       if (m.logs.some((l) => l.kind === "ENTRY" || l.kind === "EXIT")) drawMarkers();
     }
     if (m.eq) { eqLine.update({ time: m.eq[0] + KST, value: m.eq[1] }); eqChart.timeScale().fitContent(); }
-    if (m.books && m.books[S.sel]) drawBook();
+    if (m.books && m.books[S.sel]) { drawBook(); drawTicket(); }
     if (m.tickers) drawHeader();
     drawAccount(); drawStatus();
   }
@@ -570,10 +618,10 @@
   };
   // ---------- command line ----------
   // Every control is also a typed command, so the keyboard alone runs the terminal.
-  const LOWER = { trades: "blotter", "거래": "blotter", research: "research", "검증": "research", ready: "ready", "준비": "ready" };
+  const LOWER = { order: "order", "주문창": "order", trades: "blotter", "거래": "blotter", research: "research", "검증": "research", ready: "ready", "준비": "ready" };
   const VIEW_WORDS = { trade: "trade", "주문": "trade", multi: "multi", "멀티": "multi", depth: "depth", "히트맵": "depth", analysis: "analysis", "분석": "analysis",
     watch: "watch", "감시": "watch", market: "market", "시세": "market", derivs: "derivs", "파생": "derivs", review: "review", system: "system", "점검": "system" };
-  const WORDS = ["auto on", "auto off", "kill", "kill off", "flat", "trades", "research", "ready", "log", "help",
+  const WORDS = ["auto on", "auto off", "kill", "kill off", "flat", "order", "trades", "research", "ready", "log", "help",
     "trade", "multi", "depth", "analysis", "watch", "market", "derivs", "review", "system"];
   const toggleConsole = (on) => { const c = $("console"); c.hidden = on === undefined ? !c.hidden : !on; return !c.hidden; };
   const say = (text, kind) => { const o = $("cmd-out"); o.textContent = text; o.className = "out " + (kind || ""); };
@@ -607,7 +655,7 @@
     }
     if (t === "log" || t === "로그") return say(toggleConsole() ? "로그를 열었습니다. log를 다시 입력하거나 L로 닫습니다." : "로그를 닫았습니다.", "done");
     if (VIEW_WORDS[t]) { dispatchEvent(new CustomEvent("argus:go", { detail: VIEW_WORDS[t] })); return say("화면 이동: " + t, "done"); }
-    if (LOWER[t]) { showLower(LOWER[t]); return say("아래 표: " + $("tab-" + LOWER[t]).textContent.trim(), "done"); }
+    if (LOWER[t]) { showLower(LOWER[t]); drawTicket(); return say("아래 표: " + $("tab-" + LOWER[t]).textContent.trim(), "done"); }
     const m = findMarket(t);
     if (m) { select(m); return say(m, "done"); }
     const near = candidates(t.slice(0, 2));

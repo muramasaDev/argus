@@ -135,6 +135,7 @@
 | `kill` | `{"cmd":"kill","on":true}` | 비상 정지를 걸거나 푼다. 걸면 신규 진입이 차단된다 |
 | `auto` | `{"cmd":"auto","on":false}` | 자동 진입을 켜거나 끈다. 보유 포지션의 청산 규칙은 유지된다 |
 | `flatten` | `{"cmd":"flatten"}` | 보유 포지션을 모두 청산한다. 두 번 확인은 화면 쪽에서 한다 |
+| `order` | `{"cmd":"order","market":"KRW-XRP","side":"buy","krw":100000}` 또는 `{"cmd":"order","market":"KRW-XRP","side":"sell","share":0.5}` | 모의 계좌의 수동 시장가 주문. 매수는 금액, 매도는 보유 수량의 비율(생략하면 전량). 실주문 세션에서는 거절한다. 비상 정지 중에는 매수를 거절한다. 거절 사유는 판단 기록에 `WARN`으로 남는다 |
 
 명령에 대한 응답 메시지는 없다. 결과는 다음 `tick`의 `logs`와 `account.risk`로 확인한다.
 

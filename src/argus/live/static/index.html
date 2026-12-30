@@ -10,7 +10,7 @@
 <link rel="apple-touch-icon" href="/static/brand/web/app-dark.png">
 <link rel="manifest" href="/static/brand/manifest.webmanifest">
 <meta name="theme-color" content="#000000">
-<link rel="stylesheet" href="/static/style.css?v=33">
+<link rel="stylesheet" href="/static/style.css?v=35">
 </head>
 <body>
 <header class="top">
@@ -148,6 +148,7 @@
   <section class="panel blotter" aria-label="거래 내역">
     <h2 class="seg" role="tablist">
       <button class="segb" id="tab-blotter" role="tab" aria-selected="true" aria-controls="view-blotter">거래 내역</button>
+      <button class="segb" id="tab-order" role="tab" aria-selected="false" aria-controls="view-order">주문</button>
       <button class="segb" id="tab-research" role="tab" aria-selected="false" aria-controls="view-research">전략 검증 <span class="num" id="research-n"></span></button>
       <button class="segb" id="tab-ready" role="tab" aria-selected="false" aria-controls="view-ready">실거래 준비 <span class="num" id="ready-n"></span></button>
       <span class="sub" id="lower-sub">수수료 차감 후 기준</span></h2>
@@ -161,6 +162,40 @@
         <tbody id="ready"></tbody>
       </table>
     </div>
+    <form class="scroll ticket" id="view-order" role="tabpanel" hidden autocomplete="off">
+      <div class="tk-row">
+        <span class="tk-mkt" id="tk-market">–</span>
+        <span class="tk-side" role="group" aria-label="주문 방향">
+          <button type="button" class="chip" id="tk-buy" aria-pressed="true">매수</button>
+          <button type="button" class="chip" id="tk-sell" aria-pressed="false">매도</button>
+        </span>
+        <span class="sub" id="tk-avail"></span>
+      </div>
+      <div class="tk-row" id="tk-buy-row">
+        <label class="tk-label" for="tk-krw">주문 금액</label>
+        <input class="tk-input num" id="tk-krw" inputmode="numeric" placeholder="0" aria-describedby="tk-msg">
+        <span class="tk-unit">원</span>
+        <span class="tk-quick" role="group" aria-label="현금 대비 비율">
+          <button type="button" class="chip" data-f="0.1">10%</button><button type="button" class="chip" data-f="0.25">25%</button><button type="button" class="chip" data-f="0.5">50%</button><button type="button" class="chip" data-f="1">전액</button>
+        </span>
+      </div>
+      <div class="tk-row" id="tk-sell-row" hidden>
+        <span class="tk-label">매도 비율</span>
+        <span class="tk-quick" role="group" aria-label="보유 수량 대비 비율">
+          <button type="button" class="chip" data-s="0.25" aria-pressed="false">25%</button><button type="button" class="chip" data-s="0.5" aria-pressed="false">50%</button><button type="button" class="chip" data-s="1" aria-pressed="true">전량</button>
+        </span>
+      </div>
+      <dl class="kv tk-est">
+        <div><dt>예상 체결가</dt><dd class="num" id="tk-px">–</dd></div>
+        <div><dt>예상 수량</dt><dd class="num" id="tk-qty">–</dd></div>
+        <div><dt>수수료</dt><dd class="num" id="tk-fee">–</dd></div>
+        <div><dt>주문 방식</dt><dd>시장가</dd></div>
+      </dl>
+      <div class="tk-row">
+        <button type="submit" class="btn" id="tk-send">모의 매수</button>
+        <span class="tk-msg" id="tk-msg" role="status"></span>
+      </div>
+    </form>
     <div class="scroll" id="view-blotter" role="tabpanel">
       <table class="tbl dense">
         <thead><tr><th>청산 시각</th><th>종목</th><th>수량</th><th>진입가</th><th>청산가</th><th>보유</th><th>수수료</th><th>손익 (원)</th><th>순수익률</th><th class="l">청산 사유</th></tr></thead>
@@ -199,7 +234,7 @@
       <tr><td>auto on / auto off</td><td>자동 진입 켜기 / 끄기</td></tr>
       <tr><td>kill / kill off</td><td>비상 정지 / 해제</td></tr>
       <tr><td>flat</td><td>전량 청산. 5초 안에 한 번 더 입력해야 실행</td></tr>
-      <tr><td>trades / research / ready</td><td>아래 표 전환: 거래 내역, 전략 검증, 실거래 준비</td></tr>
+      <tr><td>order / trades / research / ready</td><td>아래 표 전환: 주문, 거래 내역, 전략 검증, 실거래 준비</td></tr>
       <tr><td>multi, depth, analysis, watch, market, derivs, review, system, trade</td><td>화면 이동. 멀티, 히트맵, 분석, 감시, 시세, 파생, 점검, 주문도 됩니다</td></tr>
       <tr><td>log</td><td>로그 열기 / 닫기</td></tr>
       <tr><td>help</td><td>이 도움말</td></tr>
@@ -221,7 +256,7 @@
 
 <script src="/static/vendor/lightweight-charts.js"></script>
 <script src="/static/position.js?v=2"></script>
-<script src="/static/app.js?v=21"></script>
+<script src="/static/app.js?v=22"></script>
 <script type="module" src="/static/shell.js?v=30"></script>
 </body>
 </html>
