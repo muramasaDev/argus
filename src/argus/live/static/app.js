@@ -57,6 +57,24 @@
     candle.setData(cs.map(bar));
     volume.setData(cs.map(vbar));
     drawMarkers();
+    drawLevels();
+  }
+  // Levels of the open position on the selected market: average entry, take-profit and stop of the running strategy.
+  let levelLines = [], levelKey = "";
+  function drawLevels() {
+    const p = S.account && S.account.positions.find((x) => x.market === S.sel);
+    const prm = S.strategy && S.strategy.params;
+    const entry = p ? p.avg_cost / (1 + S.fee) : null;
+    const key = p ? `${S.sel}|${entry}|${prm && prm.tp}|${prm && prm.sl}` : "";
+    if (key === levelKey) return;
+    levelKey = key;
+    for (const l of levelLines) candle.removePriceLine(l);
+    levelLines = [];
+    if (!p) return;
+    const add = (price, title, color, style) => levelLines.push(candle.createPriceLine({ price, title, color, lineWidth: 1, lineStyle: style, axisLabelVisible: true }));
+    add(entry, "매수 평단", C("--amber"), 0);
+    if (prm && prm.tp) add(entry * (1 + prm.tp), "익절 기준", C("--gain"), 2);
+    if (prm && prm.sl) add(entry * (1 - prm.sl), "손절 기준", C("--loss"), 2);
   }
   function drawMarkers() {
     const first = (S.candles[S.sel] || [])[0];
@@ -292,6 +310,7 @@
 
   // ---------- account, status ----------
   function drawAccount() {
+    drawLevels();
     const a = S.account;
     if (!a) return;
     $("a-equity").textContent = krw(a.equity) + "원";
