@@ -1005,3 +1005,50 @@ def test_exp022_picks_by_last_month_and_charges_turnover():
     assert s["months"] == 2 and s["verdict"] == "근거 부족" and s["negative_months"] == 2 and s["mean_turnover"] == 1.0
     assert exp022.summarise([], cfg)["verdict"] == "데이터 부족"
     assert exp022.spearman([1, 2, 3], [10, 20, 30]) == pytest.approx(1.0) and exp022.spearman([1, 2], [2, 1]) is None
+
+
+# ---- EXP-023 ----
+
+def test_exp023_event_hedge_funding_stop_and_drops():
+    from argus.experiments import exp023
+
+    cfg = exp023.CONFIG
+    days = exp023._days("2024-01-10", 9)                       # listing day, then entry .. exit for a 7-day hold
+    alt = {d: (100.0, 101.0, 99.0, 100.0) for d in days}
+    alt[days[8]] = (80.0, 81.0, 79.0, 80.0)                     # exit day opens 20% lower
+    btc = {d: (50_000.0, 50_500.0, 49_500.0, 50_000.0) for d in days}
+    btc[days[8]] = (51_000.0, 51_000.0, 51_000.0, 51_000.0)     # the hedge gains 2%
+    af, bf = {d: 0.001 for d in days}, {d: 0.0003 for d in days}
+    r, why = exp023.event(alt, btc, af, bf, days[0], 7, None)
+    assert why == "" and r["days_held"] == 7 and not r["stopped"]
+    assert r["funding"] == pytest.approx(7 * 0.0007) and r["gross"] == pytest.approx(0.20 + 0.02 + 0.0049)
+    assert r["pnl"] == pytest.approx(r["gross"] - exp023.cost()) and exp023.cost() == pytest.approx(0.0046) and exp023.cost(cfg, 2.0) == pytest.approx(0.0070)
+    assert r["mae"] == pytest.approx(0.01)
+    spike = dict(alt)
+    spike[days[3]] = (100.0, 160.0, 99.0, 150.0)                # third day of the hold: the high passes 1.5x
+    s, _ = exp023.event(spike, btc, af, bf, days[0], 7, 1.5)
+    assert s["stopped"] and s["days_held"] == 3 and s["gross"] == pytest.approx(-(1.5 * 1.02 - 1) + 0.0 + 3 * 0.0007)
+    assert exp023.event(spike, btc, af, bf, days[0], 7, None)[0]["mae"] == pytest.approx(0.60)
+    gap = dict(alt)
+    gap[days[2]] = (170.0, 180.0, 165.0, 170.0)                 # opens above the stop: closed at the open
+    assert exp023.event(gap, btc, af, bf, days[0], 7, 1.5)[0]["gross"] == pytest.approx(-0.70 + 2 * 0.0007)
+    assert exp023.event({d: v for d, v in alt.items() if d != days[4]}, btc, af, bf, days[0], 7, None) == (None, "bar missing")
+    assert exp023.event(alt, btc, {d: v for d, v in af.items() if d != days[4]}, bf, days[0], 7, None) == (None, "funding missing")
+    assert exp023.eligible("ADAUSDT") and not exp023.eligible("BTCUSDT") and not exp023.eligible("ETHUSDT_240329") and not exp023.eligible("ADAUSDC")
+    assert exp023.next_months("2025-11", 3) == ["2025-11", "2025-12"] and exp023.holm([0.01, None, 0.04, 0.03]) == [pytest.approx(0.03), None, pytest.approx(0.06), pytest.approx(0.06)]
+
+
+def test_exp023_verdict_and_summary():
+    from argus.experiments import exp023
+
+    cfg = {**exp023.CONFIG, "bootstrap_n": 300}
+    rows = [{"first_day": f"2024-{1 + i % 6:02d}-05", "pnl": 0.05 if i % 4 else -0.02, "gross": 0.0, "funding": 0.001, "unhedged": 0.0, "mae": 0.1 * (i % 5), "stopped": False}
+            for i in range(120)]
+    s = exp023.summarise(rows, cfg)
+    assert s["events"] == 120 and s["mean"] == pytest.approx(0.0325) and s["win"] == 0.75 and s["worst"] == -0.02 and s["months"] == 6
+    assert s["mean_slip2"] == pytest.approx(0.0325 - 0.0024) and s["p"] < 0.05 and s["by_year"] == {"2024": [120, pytest.approx(0.0325)]}
+    assert exp023.verdict({"events": 50, "mean": 0.01}, s, 0.01, cfg) == "모의투자 후보"
+    assert exp023.verdict({"events": 50, "mean": -0.01}, s, 0.01, cfg) == "근거 부족"
+    assert exp023.verdict({"events": 50, "mean": 0.01}, {**s, "mean": -0.001}, 0.01, cfg) == "기각"
+    assert exp023.verdict({"events": 50, "mean": 0.01}, {**s, "events": 99}, 0.01, cfg) == "데이터 부족"
+    assert exp023.summarise([], cfg) == {"events": 0}

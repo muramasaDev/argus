@@ -6,6 +6,7 @@ A day without a file is recorded as missing; a second without trades has no bar 
 from __future__ import annotations
 
 import io
+import re
 import time
 import urllib.error
 import urllib.request
@@ -194,4 +195,93 @@ def daily_opens(root: Path, symbol: str, months: list[str]) -> dict[str, float]:
             for day, open_ in parse_daily(z.read(z.namelist()[0]).decode("ascii", "replace")):
                 if day < "2026":
                     out[day] = open_
+    return out
+
+
+# ---- USD-M perpetual futures: daily bars, delisted symbols included ----
+
+UM_BASE = "https://data.binance.vision/data/futures/um/monthly/klines"
+UM_LIST = "https://s3-ap-northeast-1.amazonaws.com/data.binance.vision"
+UM_PREFIX = "data/futures/um/monthly/klines/"
+
+
+def _listing(prefix: str, pattern: str, pause_s: float = 0.05) -> list[str]:
+    """Every match of `pattern` in the bucket listing under a prefix, following the pages."""
+    out, marker = [], ""
+    while True:
+        url = f"{UM_LIST}?delimiter=/&prefix={prefix}" + (f"&marker={marker}" if marker else "")
+        with urllib.request.urlopen(url, timeout=60) as r:
+            text = r.read().decode("utf-8", "replace")
+        out += re.findall(pattern, text)
+        nxt = re.search(r"<NextMarker>([^<]+)</NextMarker>", text)
+        if "<IsTruncated>true</IsTruncated>" not in text or not nxt:
+            return out
+        marker = nxt.group(1)
+        time.sleep(pause_s)
+
+
+def um_symbols() -> list[str]:
+    """Every symbol that has monthly futures bars on the site, delisted ones too."""
+    return sorted(set(_listing(UM_PREFIX, r"<Prefix>" + UM_PREFIX + r"([^/<]+)/</Prefix>")))
+
+
+def um_months(symbol: str) -> list[str]:
+    """Months (YYYY-MM) that have a daily-bar file for the symbol. Months from 2026 on are left out: they are never used."""
+    found = _listing(f"{UM_PREFIX}{symbol}/1d/", rf"{symbol}-1d-(\d{{4}}-\d{{2}})\.zip</Key>")
+    return sorted(m for m in set(found) if m < "2026")
+
+
+def um_daily_path(root: Path, symbol: str, month: str) -> Path:
+    return Path(root) / "external" / "binance" / "um_daily" / symbol / f"{symbol}-1d-{month}.zip"
+
+
+def fetch_um_daily(root: Path, symbol: str, months: list[str], pause_s: float = 0.05) -> dict:
+    """Download monthly daily-bar files of one futures symbol. A month the site does not have is marked and not asked again."""
+    got = had = missing = 0
+    for month in months:
+        if month >= "2026":
+            raise ValueError("2026 is the untouched final segment; it is not fetched")
+        p = um_daily_path(root, symbol, month)
+        if p.exists() or p.with_suffix(".missing").exists():
+            had += 1
+            continue
+        p.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            with urllib.request.urlopen(f"{UM_BASE}/{symbol}/1d/{p.name}", timeout=60) as r:
+                p.write_bytes(r.read())
+            got += 1
+        except urllib.error.HTTPError as e:
+            if e.code != 404:
+                raise
+            p.with_suffix(".missing").write_text("404", encoding="utf-8")
+            missing += 1
+        time.sleep(pause_s)
+    return {"downloaded": got, "already_there": had, "missing": missing}
+
+
+def parse_ohlc(text: str) -> list[tuple[str, float, float, float, float]]:
+    """(UTC day, open, high, low, close) from one monthly file of daily bars. Milliseconds or microseconds; a header is skipped."""
+    out = []
+    for line in text.splitlines():
+        cells = line.strip().split(",")
+        if len(cells) < 5 or not cells[0].strip().isdigit():
+            continue
+        t = int(cells[0])
+        if t > 10**14:
+            t //= 1000
+        out.append((datetime.fromtimestamp(t / 1000, timezone.utc).strftime("%Y-%m-%d"), *(float(c) for c in cells[1:5])))
+    return out
+
+
+def um_daily(root: Path, symbol: str, months: list[str]) -> dict[str, tuple[float, float, float, float]]:
+    """(open, high, low, close) by UTC day from the files on disk. Days from 2026 on are dropped."""
+    out: dict[str, tuple] = {}
+    for month in months:
+        p = um_daily_path(root, symbol, month)
+        if not p.exists():
+            continue
+        with zipfile.ZipFile(io.BytesIO(p.read_bytes())) as z:
+            for day, *ohlc in parse_ohlc(z.read(z.namelist()[0]).decode("ascii", "replace")):
+                if day < "2026":
+                    out[day] = tuple(ohlc)
     return out
