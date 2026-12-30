@@ -246,3 +246,14 @@ def test_listing_age_marks_young_markets_and_rechecks_only_those():
     assert asked == [("candles/days", "KRW-NEW", 61), ("candles/days", "KRW-OLD", 61)]
     now[0] = m.LISTING_RECHECK_S + 1
     assert md.next_listing_check() == "KRW-NEW"                                                # the young one is asked again; the old one never
+
+
+def test_tether_gap_compares_upbit_with_the_index_price_in_won():
+    from argus.live import derivs
+
+    tickers = [{"market": "KRW-BTC", "price": 101_000_000.0}, {"market": "KRW-USDT", "price": 1_400.0}]
+    g = derivs.tether_gap("BTCUSDT", {"index": 70_000.0, "last": 1.0}, tickers)
+    assert g == {"krw": 101_000_000.0, "usdt_krw": 1_400.0, "gap": pytest.approx(101e6 / (70_000 * 1_400) - 1)}
+    assert derivs.tether_gap("BTCUSDT", {"index": None, "last": 70_000.0}, tickers)["gap"] == pytest.approx(101e6 / 98e6 - 1)   # no index: last price
+    assert derivs.tether_gap("XYZUSDT", {"index": 1.0}, tickers) is None            # Upbit does not list it
+    assert derivs.tether_gap("BTCUSDT", {"index": 70_000.0}, tickers[:1]) is None   # no tether price

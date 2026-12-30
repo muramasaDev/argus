@@ -68,7 +68,9 @@ async function draw() {
     stat("미결제약정", usd(s.open_interest_usd), `${s.open_interest?.toLocaleString("en-US", { maximumFractionDigits: 0 })} ${symbol.replace("USDT", "")}`) +
     stat("롱 계정 비율", ratio == null ? "–" : (ratio * 100).toFixed(1) + "%", "순매수 포지션 계정의 비중 · 금액 기준 아님") +
     stat("베이시스", pct(basis, 3), `기준가 ${px(s.mark)} · 지수 ${s.index ? px(s.index) : "–"}`) +
-    stat("24시간 거래대금", usd(s.turnover_24h_usd), `가격 ${pct(s.change_24h, 2)}`);
+    stat("24시간 거래대금", usd(s.turnover_24h_usd), `가격 ${pct(s.change_24h, 2)}`) +
+    stat("업비트 괴리 (테더 환산)", d.upbit ? pct(d.upbit.gap, 2) : "–",
+      d.upbit ? `업비트 ${d.upbit.krw.toLocaleString("ko-KR")}원 · USDT ${d.upbit.usdt_krw.toLocaleString("ko-KR")}원 · 참고 지표` : "업비트 원화 시장에 없는 종목");
   const pts = (rows, k = 1) => rows.map(([t, v]) => ({ time: t + KST, value: v * k }));
   charts.oi.series.setData(pts(d.oi)); charts.funding.series.setData(pts(d.funding, 100)); charts.ratio.series.setData(pts(d.ratio, 100));
   for (const c of Object.values(charts)) c.chart.timeScale().fitContent();
