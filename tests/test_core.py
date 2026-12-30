@@ -844,3 +844,47 @@ def test_exp017_forward_return_difference_runs_and_verdict():
     assert exp017.verdict(good, {**s, "diff": 0.01}) == "근거 부족"          # the sign flipped between the two segments
     assert exp017.verdict({**good, "p_holm": 0.2}, s) == "근거 부족"
     assert exp017.verdict({**good, "flagged": 59}, s) == "데이터 부족"
+
+
+# ---- EXP-018 ----
+
+def test_exp018_listings_excess_returns_and_dropped_events():
+    from datetime import UTC, datetime, timedelta
+
+    from argus.experiments import exp018
+
+    days = 80
+    d0 = datetime(2023, 12, 1, tzinfo=UTC)
+    o = np.full((days, 4), np.nan)
+    o[:, 0] = 100.0 * 1.01 ** np.arange(days)                 # the benchmark rises 1% a day
+    o[10:, 1] = 50.0                                           # listed on day 10, flat afterwards
+    o[40:, 2] = 10.0 * 1.01 ** np.arange(days - 40)            # listed on day 40 (2024-01-10), moves with the benchmark
+    o[:, 3] = 7.0                                              # has a candle from the first day of the panel: listed before the range
+    p = {"dates": [d0 + timedelta(days=i) for i in range(days)], "markets": ["KRW-BTC", "KRW-NEW", "KRW-LATE", "KRW-OLD"], "open": o}
+    cfg = {**exp018.CONFIG, "listed": ["2023-12-05", "2025-12-01"]}
+    assert exp018.listings(p, cfg) == [(1, 10), (2, 40)]       # the benchmark and the market seen before the range are left out
+    e = exp018.excess(p, 1, 10, 1, 8, 0)
+    assert e == pytest.approx(1.0 - 1.01 ** 7)                 # flat coin against a rising benchmark, days 11 to 18
+    assert exp018.excess(p, 2, 40, 1, 31, 0) == pytest.approx(0.0)
+    assert exp018.excess(p, 2, 40, 31, 61, 0) is None          # would need day 101: past the data
+    o[45, 2] = np.nan
+    assert exp018.excess(p, 2, 40, 5, 31, 0) is None           # a missing open is not bridged
+
+
+def test_exp018_month_blocks_and_verdict():
+    from argus.experiments import exp018
+
+    rng = np.random.default_rng(1)
+    x = rng.normal(-0.10, 0.2, 120)
+    month = np.repeat(np.arange(24), 5)
+    s = exp018.summarise(list(zip(x.tolist(), month.tolist())), dropped=3)
+    assert s["events"] == 120 and s["dropped"] == 3 and s["months"] == 24 and s["ci_high"] < 0 and s["p"] < 0.01
+    assert s["q25"] < s["median"] < s["q75"] and 0.5 < s["negative_share"] < 0.9
+    one = exp018.summarise([(0.1, 5), (0.2, 5)], 0)
+    assert one["p"] is None and exp018.verdict({**one, "events": 40}, s) == "데이터 부족"   # one month only: no interval
+    good = {**s, "p_holm": 0.01}
+    assert exp018.verdict(good, s) == "패턴 지지"
+    assert exp018.verdict(good, {**s, "mean": 0.05}) == "근거 부족"
+    assert exp018.verdict({**good, "p_holm": 0.06}, s) == "근거 부족"
+    assert exp018.verdict({**good, "events": 29}, s) == "데이터 부족"
+    assert exp018.summarise([], 2) == {"events": 0, "dropped": 2}
