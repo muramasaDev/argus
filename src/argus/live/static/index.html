@@ -10,7 +10,7 @@
 <link rel="apple-touch-icon" href="/static/brand/web/app-dark.png">
 <link rel="manifest" href="/static/brand/manifest.webmanifest">
 <meta name="theme-color" content="#000000">
-<link rel="stylesheet" href="/static/style.css?v=3">
+<link rel="stylesheet" href="/static/style.css?v=5">
 </head>
 <body>
 <header class="top">
@@ -81,6 +81,19 @@
         <thead><tr><th>보유</th><th>수량</th><th>평균 단가</th><th>평가액</th><th>청산 시 수익률</th></tr></thead>
         <tbody id="pos"></tbody>
       </table>
+    </section>
+
+    <section class="panel racct" aria-label="실계좌 잔고" id="racct" hidden>
+      <h2><span class="ttl">실계좌</span> <span class="sub">업비트 · 조회만, 주문 없음</span><span class="right sub" id="ra-age"></span></h2>
+      <dl class="kv">
+        <div><dt>총 평가</dt><dd class="num" id="ra-total">–</dd></div>
+        <div><dt>원화</dt><dd class="num" id="ra-krw">–</dd></div>
+      </dl>
+      <table class="tbl pos">
+        <thead><tr><th>보유</th><th>수량</th><th>평균 단가</th><th>평가액</th><th>수익률</th></tr></thead>
+        <tbody id="ra-coins"></tbody>
+      </table>
+      <p class="ra-err" id="ra-err" hidden></p>
     </section>
 
     <section class="panel strat" aria-label="전략과 위험 한도">
@@ -165,6 +178,6 @@
 </footer>
 
 <script src="/static/vendor/lightweight-charts.js"></script>
-<script src="/static/app.js?v=3"></script>
+<script src="/static/app.js?v=5"></script>
 </body>
 </html>

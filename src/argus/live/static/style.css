@@ -122,7 +122,7 @@ kbd {
 }
 .left { grid-area: left; display: grid; grid-template-rows: minmax(0, 2.1fr) minmax(150px, 1fr); gap: 1px; background: var(--line); min-height: 0; }
 .chart { grid-area: chart; }
-.side { grid-area: side; display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 1px; background: var(--line); min-height: 0; }
+.side { grid-area: side; display: grid; grid-template-rows: auto auto minmax(0, 1fr); gap: 1px; background: var(--line); min-height: 0; }
 .lower { grid-area: lower; display: grid; grid-template-columns: minmax(0, 0.8fr) minmax(0, 1fr); gap: 1px; background: var(--line); min-height: 0; }
 
 .panel { background: var(--panel); min-width: 0; min-height: 0; display: flex; flex-direction: column; }
@@ -194,6 +194,12 @@ kbd {
 .tbl td.l { color: var(--muted); }
 .tbl tbody tr:hover { background: var(--raise); }
 .pos td.none { color: var(--faint); text-align: left; }
+/* Real balance, read-only. With no keys the section is hidden and the strategy panel takes its row. */
+.racct[hidden] { display: none; }
+.side:has(.racct[hidden]) { grid-template-rows: auto minmax(0, 1fr); }
+.racct .kv { padding-top: 4px; padding-bottom: 4px; }
+.racct .tbl { margin-bottom: 4px; }
+.ra-err { margin: 0; padding: 4px 10px 6px; color: var(--amber); font-size: 12px; overflow-wrap: anywhere; }
 .empty { margin: 14px 12px; color: var(--muted); max-width: 62ch; line-height: 1.6; }
 .empty code { color: var(--ink); }
 

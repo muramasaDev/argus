@@ -377,6 +377,8 @@ async def _start(app: web.Application) -> None:
     e: Engine = app["engine"]
     app["tasks"] = [asyncio.create_task(e.feed()), asyncio.create_task(e.broadcast()), asyncio.create_task(e.seed_candles()),
                         asyncio.create_task(clock.keep_measuring())]
+    if app.get("account"):
+        app["tasks"].append(asyncio.create_task(app["account"].keep_refreshing()))
 
 
 async def _stop(app: web.Application) -> None:
@@ -400,21 +402,30 @@ async def readiness_handler(request: web.Request) -> web.Response:
     return web.json_response(items, dumps=lambda o: json.dumps(o, ensure_ascii=False))
 
 
-def make_app(engine: Engine, port: int) -> web.Application:
+async def account_handler(request: web.Request) -> web.Response:
+    """Balances of the real account, read-only. Without keys the terminal says the account is not linked."""
+    w = request.app.get("account")
+    return web.json_response(w.state if w else {"linked": False}, dumps=lambda o: json.dumps(o, ensure_ascii=False))
+
+
+def make_app(engine: Engine, port: int, account=None) -> web.Application:
     app = web.Application()
     app["engine"] = engine
+    app["account"] = account
     app["allowed_origins"] = {f"http://127.0.0.1:{port}", f"http://localhost:{port}"}
     app.router.add_get("/", index)
     app.router.add_get("/ws", ws_handler)
     app.router.add_get("/api/research", research_handler)
     app.router.add_get("/api/readiness", readiness_handler)
+    app.router.add_get("/api/account", account_handler)
     app.router.add_static("/static", STATIC)
     app.on_startup.append(_start)
     app.on_cleanup.append(_stop)
     return app
 
 
-def serve(markets: list[str], data: Path, seed: float, fee: float, port: int, record: bool, reset: bool, auto: bool = True, broker=None) -> None:
+def serve(markets: list[str], data: Path, seed: float, fee: float, port: int, record: bool, reset: bool, auto: bool = True, broker=None,
+          account=None) -> None:
     ledger = Path(data) / "paper" / "ledger.jsonl"
     if reset and ledger.exists():
         ledger.rename(ledger.with_name(f"ledger.{datetime.now():%Y%m%d-%H%M%S}.jsonl"))
@@ -426,4 +437,4 @@ def serve(markets: list[str], data: Path, seed: float, fee: float, port: int, re
     if broker.fills:
         engine.log("INFO", "", f"원장 복구: 체결 {len(broker.fills)}건, 현금 {broker.cash:,.0f}원")
     print(f"ARGUS terminal ({'REAL ORDERS' if getattr(broker, 'is_live', False) else 'PAPER'}): http://127.0.0.1:{port}")
-    web.run_app(make_app(engine, port), host="127.0.0.1", port=port, print=None)
+    web.run_app(make_app(engine, port, account), host="127.0.0.1", port=port, print=None)

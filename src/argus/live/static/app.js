@@ -216,6 +216,44 @@
     fetch("/api/readiness").then((r) => r.json()).then(drawReady).catch(() => drawReady([]));
   }
   loadLower();
+
+  // ---- real account: balances only, polled; this page has no way to send a real order ----
+  const fmtQty = (x) => (x >= 100 ? x.toLocaleString("ko-KR", { maximumFractionDigits: 2 }) : x.toFixed(x >= 1 ? 4 : 8).replace(/0+$/, "").replace(/\.$/, ""));
+  const fmtPx = (x) => (x == null ? "–" : x >= 100 ? Math.round(x).toLocaleString("ko-KR") : x.toLocaleString("ko-KR", { maximumFractionDigits: 4 }));
+  const wonText = (x) => (x == null ? "–" : Math.round(x).toLocaleString("ko-KR") + "원");
+  function drawRealAccount(a) {
+    const box = $("racct");
+    box.hidden = !a || !a.linked;
+    if (box.hidden) return;
+    const stale = a.ts == null || Date.now() - a.ts > 60000;
+    $("ra-age").textContent = a.ts == null ? "조회 전" : stale ? Math.round((Date.now() - a.ts) / 1000) + "초 전 값" : "방금 조회";
+    $("ra-age").classList.toggle("warn", stale);
+    $("ra-err").hidden = !a.error;
+    $("ra-err").textContent = a.error ? "조회 실패: " + a.error : "";
+    if (a.ts == null) return;
+    $("ra-total").textContent = wonText(a.total) + (a.unpriced.length ? " +" : "");
+    $("ra-krw").textContent = wonText(a.krw);
+    const tb = $("ra-coins");
+    tb.textContent = "";
+    if (!a.coins.length) {
+      const td = tb.insertRow().insertCell();
+      td.colSpan = 5; td.className = "none"; td.textContent = "보유 코인 없음.";
+    }
+    for (const c of a.coins) {
+      const tr = tb.insertRow();
+      const cell = (t, k) => { const td = tr.insertCell(); td.textContent = t; if (k) td.className = k; };
+      cell(c.currency, "l");
+      cell(fmtQty(c.qty), "num");
+      cell(fmtPx(c.avg_px), "num");
+      cell(c.value == null ? "원화 시세 없음" : wonText(c.value), "num");
+      cell(pct(c.ret), "num " + (c.ret > 0 ? "up" : c.ret < 0 ? "down" : ""));
+    }
+  }
+  function loadRealAccount() {
+    fetch("/api/account").then((r) => r.json()).then(drawRealAccount).catch(() => {});
+  }
+  loadRealAccount();
+  setInterval(loadRealAccount, 15000);
   setInterval(loadLower, 60000);  // reports are regenerated on disk while the terminal stays open
 
   // ---------- log and blotter ----------

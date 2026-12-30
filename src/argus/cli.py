@@ -320,12 +320,36 @@ def _live_real(a: argparse.Namespace) -> int:
     return 0
 
 
+def _account_watch():
+    """Read-only balance view of the real account, or None when no keys are set. Orders stay simulated."""
+    import os
+    import time
+
+    from argus.data import daily
+    from argus.exec import upbit
+    from argus.live.account import AccountWatch
+
+    if not os.environ.get(upbit.ENV_ACCESS) or not os.environ.get(upbit.ENV_SECRET):
+        print("--account: no keys in the environment; the real account is not shown", file=sys.stderr)
+        return None
+    cache: dict = {"at": 0.0, "markets": set()}
+
+    def listed() -> set[str]:
+        if time.time() - cache["at"] > 3600:
+            cache.update(at=time.time(), markets=set(daily.krw_markets()))
+        return cache["markets"]
+
+    # Only the balance listing is handed over: this object cannot place or cancel orders.
+    return AccountWatch(upbit.UpbitPrivate.from_env().accounts, listed=listed)
+
+
 def cmd_live(a: argparse.Namespace) -> int:
     from argus.live import engine
 
     if a.real:
         return _live_real(a)
-    engine.serve(a.market, a.data, a.seed, a.fee, a.port, not a.no_record, a.reset, auto=not a.no_auto)
+    engine.serve(a.market, a.data, a.seed, a.fee, a.port, not a.no_record, a.reset, auto=not a.no_auto,
+                 account=_account_watch() if a.account else None)
     return 0
 
 
@@ -418,6 +442,7 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--no-auto", action="store_true", help="start with automatic entries off (key A turns them on)")
     s.add_argument("--no-record", action="store_true", help="do not record trades and order book to disk")
     s.add_argument("--reset", action="store_true", help="archive the paper ledger and start from the seed")
+    s.add_argument("--account", action="store_true", help="show the real account balance, read-only (needs keys in the environment); orders stay simulated")
     s.add_argument("--real", action="store_true", help="send REAL orders; refuses unless every condition in docs/GO_LIVE.md holds")
     s.add_argument("--strategy", help="approved strategy id for --real")
     s.set_defaults(fn=cmd_live)

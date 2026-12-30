@@ -218,3 +218,51 @@ def test_smoke_sends_one_buy_and_one_sell_and_keeps_every_other_lock(tmp_path, m
     assert posts[0]["price"] == "5997" and posts[1]["volume"] == "0.0001" and "왕복 완료" in out and "시험 비용 13원" in out
     assert gate.SMOKE not in gate.APPROVED                        # the test never approves a strategy
     assert cli.main(["live", "--real", "--strategy", gate.SMOKE]) == 2 and len(posts) == 2
+
+
+def test_account_snapshot_values_coins_and_never_needs_order_access():
+    from argus.live.account import AccountWatch, snapshot
+
+    rows = [{"currency": "KRW", "balance": "1000.5", "locked": "0"},
+            {"currency": "XRP", "balance": "10", "locked": "5", "avg_buy_price": "800"},
+            {"currency": "VTHO", "balance": "100", "locked": "0", "avg_buy_price": "0"},
+            {"currency": "OLD", "balance": "3", "locked": "0", "avg_buy_price": "10"},     # no KRW market any more
+            {"currency": "DUST", "balance": "0", "locked": "0", "avg_buy_price": "5"}]
+    s = snapshot(rows, {"KRW-XRP": 1000.0, "KRW-VTHO": 2.0}, 123)
+    assert s["krw"] == 1000.5 and s["coin_value"] == 15 * 1000 + 200 and s["total"] == 1000.5 + 15200
+    assert [c["currency"] for c in s["coins"]] == ["XRP", "VTHO", "OLD"]              # largest value first; zero balance dropped
+    xrp, vtho, old = s["coins"]
+    assert xrp["ret"] == pytest.approx(0.25) and vtho["ret"] is None                  # no average price: no return shown
+    assert old["value"] is None and s["unpriced"] == ["OLD"]                          # unpriced coin is not counted as zero silently
+
+    asked = []
+    w = AccountWatch(lambda: rows, prices=lambda ms: asked.append(ms) or {"KRW-XRP": 1000.0, "KRW-VTHO": 2.0},
+                     listed=lambda: {"KRW-XRP", "KRW-VTHO"})
+    assert w.refresh()["total"] == 1000.5 + 15200 and asked == [["KRW-XRP", "KRW-VTHO"]]   # the unlisted market is not requested
+
+    def boom():
+        raise RuntimeError("401 no_authorization_ip")
+    w._list = boom
+    after = w.refresh()
+    assert after["total"] == 1000.5 + 15200 and "no_authorization_ip" in after["error"]   # old numbers stay, the failure is shown
+
+
+def test_account_endpoint_reports_not_linked_without_keys():
+    import asyncio
+
+    from aiohttp.test_utils import make_mocked_request
+
+    from argus.live import engine
+
+    class App(dict):
+        pass
+
+    async def call(account):
+        req = make_mocked_request("GET", "/api/account", app=App(account=account))
+        return json.loads((await engine.account_handler(req)).body)
+
+    assert asyncio.run(call(None)) == {"linked": False}
+
+    class W:
+        state = {"linked": True, "ts": 1, "krw": 5.0}
+    assert asyncio.run(call(W()))["krw"] == 5.0
