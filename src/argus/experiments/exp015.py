@@ -79,14 +79,16 @@ def signals(found: list[dict]) -> tuple[list[dict], list[dict]]:
 
 
 def simulate(b: dict, i: int, target: float, stop: float, limit: int) -> dict | None:
-    """Buy at the open of bar i; sell at the stop, the target or, after `limit` bars, at that bar's open.
+    """Buy at the open of bar i; sell at the stop, the target or, once `limit` bar periods have passed, at that bar's open.
 
-    A bar that touches both levels counts as stopped. None when the data ends first.
+    The limit is counted on the time grid, so missing bars do not stretch it: the exit is the open of the first
+    existing bar at or after entry + limit periods. A bar that touches both levels counts as stopped.
+    None when the data ends first.
     """
-    o, h, l = b["open"], b["high"], b["low"]
+    o, h, l, slot = b["open"], b["high"], b["low"], b["slot"]
     for j in range(i, len(o)):
         if j > i:
-            if j - i >= limit:
+            if slot[j] - slot[i] >= limit:
                 return {"exit_px": float(o[j]), "reason": "time", "bars": j - i, "exit_bar": j}
             if o[j] <= stop:
                 return {"exit_px": float(o[j]), "reason": "stop", "bars": j - i, "exit_bar": j}
@@ -107,7 +109,11 @@ def next_bar(b: dict, k: int) -> int | None:
 def market_trades(b: dict, group: int, limit: int, sigs: list[dict], allowed, rng, cfg: dict = CONFIG) -> tuple[list[dict], dict]:
     """Pattern trades of one market at one bar size, each with its matched control. Also the count of dropped signals by reason."""
     out, dropped = [], {"no_next_bar": 0, "not_in_pool": 0, "no_levels": 0, "already_past_level": 0, "position_open": 0, "data_ended": 0}
-    month = np.array([(d := slot_day(s, group)).year * 12 + d.month for s in b["slot"]])
+    days = [slot_day(s, group) for s in b["slot"]]
+    month = np.array([d.year * 12 + d.month for d in days])
+    day_ok = {d: allowed(d) for d in set(days)}
+    # bars a control may enter on: the bar before it exists on the grid, and the day passes the same filter as a pattern entry
+    can_enter = np.array([k > 0 and b["slot"][k] == b["slot"][k - 1] + 1 and day_ok[days[k]] for k in range(len(days))])
     busy_until = {}
     for s in sorted(sigs, key=lambda x: x["bar"]):
         i = next_bar(b, s["bar"])
@@ -135,10 +141,10 @@ def market_trades(b: dict, group: int, limit: int, sigs: list[dict], allowed, rn
         busy_until[s["cell"]] = t["exit_bar"]
         row = {"cell": s["cell"], "name": s["name"], "day": day, "entry_px": entry, **t,
                "net": exp013.net_return(entry, t["exit_px"], cfg), "net2": exp013.net_return(entry, t["exit_px"], cfg, 2.0), "control": None}
-        # control: a random bar of the same market and month, same level distances and time limit
-        pick = [k for k in np.flatnonzero(month == month[i]) if next_bar(b, int(k)) is not None]
-        if pick:
-            ci = int(rng.choice(pick)) + 1
+        # control: a random eligible entry bar of the same market and month, same level distances and time limit
+        pick = np.flatnonzero(can_enter & (month == month[i]))
+        if len(pick):
+            ci = int(rng.choice(pick))
             ce = float(b["open"][ci])
             c = simulate(b, ci, ce * s["target"] / entry, ce * s["stop"] / entry, limit)
             if c is not None:
@@ -200,6 +206,7 @@ def run(data: Path, log=print) -> dict:
     lo, hi = seg["dev"][0], seg["val"][1]
     markets = cfg["always"] + sorted({m for d, ms in pool.items() if lo <= d < hi for m in ms})
     rng = np.random.default_rng(cfg["control_seed"])
+    ref_rng = np.random.default_rng(cfg["control_seed"] + 1)      # reference draws must not shift the controls
     trades = {tf: [] for tf in cfg["timeframes"]}
     refs = {tf: [] for tf in cfg["timeframes"]}
     dropped = {tf: {} for tf in cfg["timeframes"]}
@@ -220,7 +227,7 @@ def run(data: Path, log=print) -> dict:
             trades[tf] += got
             for k, v in drop.items():
                 dropped[tf][k] = dropped[tf].get(k, 0) + v
-            refs[tf] += forward_returns(b, spec["group"], spec["limit"], bear, allowed, rng)
+            refs[tf] += forward_returns(b, spec["group"], spec["limit"], bear, allowed, ref_rng)
             for t in got:
                 if t["cell"] == "H":
                     names[t["name"]] = names.get(t["name"], 0) + 1
@@ -237,9 +244,12 @@ def run(data: Path, log=print) -> dict:
             res["reference"].append({"timeframe": tf, "cell": cell, "n": len(r),
                                      "after_bearish": float(np.mean([x["ret"] for x in r])) if r else None,
                                      "random_bar": float(np.mean([x["control"] for x in r])) if r else None})
-    cs = [c["val"]["net"] for c in res["cells"] if c["val"]["trades"] and c["val"]["net"]["p"] is not None]
-    for c, adj in zip(cs, stats.holm([c["p"] for c in cs])):
-        c["p_holm"] = adj
+    # Holm over all six registered cells: a cell without a p-value counts as p = 1, so it cannot loosen the others
+    nets = [c["val"].get("net") for c in res["cells"]]
+    ps = [1.0 if n is None or n["p"] is None else n["p"] for n in nets]
+    for n, adj in zip(nets, stats.holm(ps)):
+        if n is not None and n["p"] is not None:
+            n["p_holm"] = adj
     for c in res["cells"]:
         c["verdict"] = verdict(c["val"], c["dev"], cfg)
     return res
