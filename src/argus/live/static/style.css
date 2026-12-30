@@ -18,6 +18,8 @@
   --faint: #7c7f8f;     /* column heads, timestamps, 5.2:1 */
   --up: #3ddc84;
   --up-bg: rgba(61, 220, 132, 0.2);
+  --up-bar: rgba(61, 220, 132, 0.14);      /* depth bar behind a bid level */
+  --down-bar: rgba(255, 90, 82, 0.14);     /* depth bar behind an ask level */
   --danger: #ff5a52;
   --danger-bg: rgba(255, 90, 82, 0.2);
   --down: #ff5a52;
@@ -176,7 +178,7 @@ kbd {
 .mid { padding: 8px 12px; border-block: 1px solid var(--line); background: var(--raise); }
 .mid-row { display: flex; justify-content: space-between; line-height: 1.5; }
 .lbl { color: var(--muted); }
-.imb { position: relative; height: 6px; margin-top: 4px; background: var(--down-bg); }
+.imb { position: relative; height: 4px; margin-top: 4px; background: var(--down-bg); }
 .imb i { position: absolute; inset: 0; background: var(--up); opacity: 0.8; transform-origin: left; transition: transform 150ms ease-out; }
 @media (prefers-reduced-motion: reduce) { .imb i, .btn { transition: none; } }
 .imb b { position: absolute; top: -2px; bottom: -2px; width: 1px; background: var(--amber); }
@@ -194,7 +196,7 @@ kbd {
 /* ---- account ---- */
 .equity { display: flex; align-items: baseline; gap: 8px; padding: 8px 12px 2px; }
 .big { font-size: 16px; font-weight: 600; color: var(--ink); }   /* the top strip carries the large figure */
-.eq-box { height: 54px; margin: 2px 0 4px; }
+.eq-box { height: 56px; margin: 4px 0; }
 .kv { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; margin: 0; padding: 2px 12px 8px; }
 .kv div { display: flex; justify-content: space-between; gap: 8px; line-height: 1.6; padding: 4px 0; border-bottom: 1px solid var(--line-soft); }
 .kv dt { color: var(--muted); white-space: nowrap; }
@@ -274,7 +276,7 @@ kbd {
 }
 .prompt { color: var(--ink); font-weight: 600; font-size: 14px; }
 #cmd {
-  flex: 0 1 300px; min-width: 180px; height: 22px; padding: 0 4px; background: transparent; border: 0;
+  flex: 0 1 300px; min-width: 180px; height: 24px; padding: 0 4px; background: transparent; border: 0;
   border-bottom: 1px solid var(--line); color: var(--ink); font: 14px var(--mono); caret-color: var(--ink); caret-shape: block;
 }
 #cmd::placeholder { color: var(--faint); }
@@ -397,7 +399,7 @@ section.view { display: flex; flex-direction: column; }
 .mk-table th[data-k] { cursor: pointer; }
 .mk-table th[data-k]:hover { color: var(--text); }
 .mk-table th[aria-sort="descending"]::after, .mk-table th[aria-sort="ascending"]::after {
-  content: ""; display: inline-block; width: 5px; height: 5px; margin-left: 6px; vertical-align: 2px;
+  content: ""; display: inline-block; width: 4px; height: 4px; margin-left: 4px; vertical-align: 2px;
   border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(45deg);
 }
 .mk-table th[aria-sort="ascending"]::after { transform: rotate(-135deg); vertical-align: -1px; }
@@ -620,12 +622,6 @@ section.view { display: flex; flex-direction: column; }
 .vt-h { display: flex; justify-content: space-between; gap: 8px; color: var(--muted); }
 .vt-h b { font-weight: 600; }
 .vt-i { display: flex; flex-wrap: wrap; gap: 4px; }
-.vote { padding: 0 6px; border-left: 2px solid var(--line); background: var(--raise); color: var(--muted); font-size: 12px; line-height: 20px; white-space: nowrap; }
-.vote.up { border-left-color: var(--up); color: var(--text); }
-.vote.down { border-left-color: var(--down); color: var(--text); }
-.vote.up::after { content: " +"; color: var(--up); }
-.vote.down::after { content: " −"; color: var(--down); }
-.vote.flat::after { content: " 0"; }
 
 /* ---- figures: every digit the same width, everywhere ----
    The `font` shorthand resets font-variant-numeric and font-feature-settings, so a rule that used it
@@ -701,7 +697,7 @@ section.view { display: flex; flex-direction: column; }
 .subnav button:focus-visible { outline: 1px solid var(--ink); outline-offset: -2px; }
 .ch-extra { grid-auto-rows: minmax(0, 1fr); }
 .sgroup button { white-space: nowrap; }
-.ch-extra .mc-units button { padding: 0 6px; }
+.ch-extra .mc-units button { padding: 0 4px; }
 .ch-extra .mc-market { max-width: 120px; }
 @container (max-width: 440px) { .ch-extra .mc-chg { display: none; } }
 .ch-split[data-dir="col"] .ch-main { flex-grow: 1.4; }
@@ -721,8 +717,11 @@ section.view { display: flex; flex-direction: column; }
 .pairs-head button:first-child { text-align: left; }
 .pairs-head button:hover { color: var(--text); }
 .pairs-head button[aria-sort="ascending"], .pairs-head button[aria-sort="descending"] { color: var(--ink); }
-.pairs-head button[aria-sort="ascending"]::after { content: " \2191"; }
-.pairs-head button[aria-sort="descending"]::after { content: " \2193"; }
+.pairs-head button[aria-sort="ascending"]::after, .pairs-head button[aria-sort="descending"]::after {
+  content: ""; display: inline-block; width: 4px; height: 4px; margin-left: 4px; vertical-align: 2px;
+  border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(45deg);
+}
+.pairs-head button[aria-sort="ascending"]::after { transform: rotate(-135deg); vertical-align: 0; }
 .pairs-list { flex: 1; min-height: 0; margin: 0; padding: 4px 0; list-style: none; overflow-y: auto; }
 .pairs-list li { height: 28px; cursor: pointer; }
 .pairs-list li > .num { text-align: right; }
@@ -740,8 +739,8 @@ section.view { display: flex; flex-direction: column; }
 .lv.ask .px { color: var(--down); }
 .lv.bid .px { color: var(--up); }
 .lv i { top: 0; bottom: 0; }
-.lv.ask i { background: rgba(255, 90, 82, .14); }
-.lv.bid i { background: rgba(61, 220, 132, .14); }
+.lv.ask i { background: var(--down-bar); }
+.lv.bid i { background: var(--up-bar); }
 .lv.in { background: var(--raise); }
 .lv { cursor: default; }
 .mid { display: flex; align-items: baseline; gap: 8px; height: 40px; padding: 0 12px; align-items: center; }
