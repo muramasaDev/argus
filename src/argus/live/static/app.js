@@ -14,9 +14,10 @@
   const signed = (n) => (n == null ? "–" : (n > 0 ? "+" : "") + Math.round(n).toLocaleString("en-US"));
   const pct = (x, d = 2) => (x == null ? "–" : (x > 0 ? "+" : "") + (x * 100).toFixed(d) + "%");
   const qty = (x) => (x == null ? "–" : x.toFixed(x >= 100 ? 2 : 4));
-  const cls = (x) => (x > 0 ? "up" : x < 0 ? "down" : "");
+  const cls = (x) => (x > 0 ? "up" : x < 0 ? "down" : "");          // price direction: red up, blue down
+  const pnl = (x) => (x > 0 ? "gain" : x < 0 ? "loss" : "");        // profit and loss: green gain, magenta loss
   const clock = (ms, tz) => new Date(ms).toLocaleTimeString("en-GB", { hour12: false, timeZone: tz });
-  const setNum = (el, text, sign) => { el.textContent = text; el.className = "num " + (sign === undefined ? "" : cls(sign)); };
+  const setNum = (el, text, sign, kind = cls) => { el.textContent = text; el.className = "num " + (sign === undefined ? "" : kind(sign)); };
 
   // ---------- charts ----------
   const LW = window.LightweightCharts;
@@ -175,7 +176,7 @@
       const body = document.createElement("tbody");
       for (const r of x.rows) {
         const tr = document.createElement("tr");
-        tr.append(td(r.market.replace("KRW-", "")), td(r.rule, "l"), td(r.kind, "l"), td(pct(r.val, 1), cls(r.val)),
+        tr.append(td(r.market.replace("KRW-", "")), td(r.rule, "l"), td(r.kind, "l"), td(pct(r.val, 1), pnl(r.val)),
           td(r.trades == null ? "–" : r.trades.toLocaleString("en-US")), td(r.verdict, "l vd " + (VD[r.verdict] || "")));
         body.append(tr);
         total++; if (r.verdict === "모의투자 후보") passed++;
@@ -246,7 +247,7 @@
       cell(fmtQty(c.qty), "num");
       cell(fmtPx(c.avg_px), "num");
       cell(c.value == null ? "원화 시세 없음" : wonText(c.value), "num");
-      cell(pct(c.ret), "num " + (c.ret > 0 ? "up" : c.ret < 0 ? "down" : ""));
+      cell(pct(c.ret), "num " + pnl(c.ret));
     }
   }
   function loadRealAccount() {
@@ -263,7 +264,7 @@
     r.className = "lg " + l.kind;
     let extra = "";
     if (l.kind === "ENTRY") extra = `<small>${krw(l.px)}원 × ${qty(l.qty)} = ${krw(l.value)}원, 수수료 ${krw(l.fee)}원</small>`;
-    if (l.kind === "EXIT") extra = `<small>${krw(l.px)}원, 손익 <b class="${cls(l.pnl)}">${signed(l.pnl)}원 (${pct(l.ret)})</b>, 수수료 ${krw(l.fee)}원</small>`;
+    if (l.kind === "EXIT") extra = `<small>${krw(l.px)}원, 손익 <b class="${pnl(l.pnl)}">${signed(l.pnl)}원 (${pct(l.ret)})</b>, 수수료 ${krw(l.fee)}원</small>`;
     r.innerHTML = `<span class="t">${clock(l.ts, "Asia/Seoul")}</span><span class="k ${l.kind}">${KIND[l.kind] || l.kind}</span><span class="m">${(l.market || "").replace("KRW-", "")}</span><span class="x"></span>`;
     r.lastChild.textContent = l.text;
     r.lastChild.insertAdjacentHTML("beforeend", extra);
@@ -278,7 +279,7 @@
   function blotterRow(t) {
     const r = document.createElement("tr");
     const hold = Math.round((t.exit_ts - t.entry_ts) / 1000);
-    r.innerHTML = `<td>${clock(t.exit_ts, "Asia/Seoul")}</td><td>${t.market.replace("KRW-", "")}</td><td>${qty(t.qty)}</td><td>${krw(t.entry_px)}</td><td>${krw(t.exit_px)}</td><td>${hold}초</td><td>${krw(t.fees)}</td><td class="${cls(t.pnl)}">${signed(t.pnl)}</td><td class="${cls(t.ret)}">${pct(t.ret)}</td><td class="l"></td>`;
+    r.innerHTML = `<td>${clock(t.exit_ts, "Asia/Seoul")}</td><td>${t.market.replace("KRW-", "")}</td><td>${qty(t.qty)}</td><td>${krw(t.entry_px)}</td><td>${krw(t.exit_px)}</td><td>${hold}초</td><td>${krw(t.fees)}</td><td class="${pnl(t.pnl)}">${signed(t.pnl)}</td><td class="${pnl(t.ret)}">${pct(t.ret)}</td><td class="l"></td>`;
     r.lastChild.textContent = t.exit_reason;
     return r;
   }
@@ -294,20 +295,20 @@
     const a = S.account;
     if (!a) return;
     $("a-equity").textContent = krw(a.equity) + "원";
-    setNum($("a-ret"), pct(a.ret), a.ret);
+    setNum($("a-ret"), pct(a.ret), a.ret, pnl);
     $("a-seed").textContent = krw(a.seed);
     $("a-cash").textContent = krw(a.cash);
     $("a-pos").textContent = krw(a.position_value);
-    setNum($("a-unreal"), signed(a.unrealized), a.unrealized);
-    setNum($("a-real"), signed(a.realized), a.realized);
+    setNum($("a-unreal"), signed(a.unrealized), a.unrealized, pnl);
+    setNum($("a-real"), signed(a.realized), a.realized, pnl);
     $("a-fees").textContent = krw(a.fees);
     $("a-trades").textContent = a.trades;
     $("a-win").textContent = a.win_rate == null ? "–" : (a.win_rate * 100).toFixed(0) + "%";
     const body = $("pos");
     if (!a.positions.length) body.innerHTML = '<tr><td class="none" colspan="5">보유 없음. 전액 현금입니다.</td></tr>';
-    else body.innerHTML = a.positions.map((p) => `<tr><td>${p.market.replace("KRW-", "")}</td><td>${qty(p.qty)}</td><td>${krw(p.avg_cost)}</td><td>${krw(p.value)}</td><td class="${cls(p.ret)}">${pct(p.ret)}</td></tr>`).join("");
+    else body.innerHTML = a.positions.map((p) => `<tr><td>${p.market.replace("KRW-", "")}</td><td>${qty(p.qty)}</td><td>${krw(p.avg_cost)}</td><td>${krw(p.value)}</td><td class="${pnl(p.ret)}">${pct(p.ret)}</td></tr>`).join("");
     const r = a.risk;
-    setNum($("r-day"), pct(r.day_pnl), r.day_pnl);
+    setNum($("r-day"), pct(r.day_pnl), r.day_pnl, pnl);
     $("r-daylim").textContent = "-" + (r.daily_loss * 100).toFixed(1) + "%";
     $("r-hour").textContent = r.entries_hour + " / " + r.max_trades_per_hour;
     $("r-frac").textContent = (r.position_frac * 100).toFixed(0) + "%";

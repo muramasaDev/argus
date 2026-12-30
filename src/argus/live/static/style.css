@@ -22,6 +22,8 @@
   --down-bg: rgba(88, 166, 255, 0.2);
   --amber: #ffb224;
   --amber-bg: rgba(255, 178, 36, 0.16);
+  --gain: #57d9a3;      /* profit, in amounts and returns */
+  --loss: #e36bd6;      /* loss. Not red or blue: those mean the price moved, not that money was made or lost */
   --ok: #57d9a3;        /* the one green left: a healthy feed or a met condition */
   --sans: "Pretendard Variable", Pretendard, "Segoe UI", "Malgun Gothic", system-ui, sans-serif;
   --mono: "Cascadia Mono", "Consolas", "D2Coding", monospace;   /* the command line and key caps only */
@@ -50,6 +52,8 @@ kbd {
 .num { font-family: var(--sans); font-variant-numeric: tabular-nums; letter-spacing: 0; }
 .up { color: var(--up); }
 .down { color: var(--down); }
+.gain { color: var(--gain); }
+.loss { color: var(--loss); }
 .muted { color: var(--muted); }
 .warn { color: var(--amber); }
 .right { margin-left: auto; }
@@ -407,7 +411,7 @@ section.view { display: flex; flex-direction: column; }
 .rv-stat { display: flex; flex-direction: column; gap: 4px; padding: 12px 16px; background: var(--bg); }
 .rv-stat dt { color: var(--faint); font-size: 12px; }
 .rv-stat dd { margin: 0; font-size: 20px; font-weight: 600; color: var(--ink); }
-.rv-stat dd.up { color: var(--up); } .rv-stat dd.down { color: var(--down); }
+.rv-stat dd.gain { color: var(--gain); } .rv-stat dd.loss { color: var(--loss); }
 .rv-stat span { color: var(--muted); font-size: 12px; }
 .tbl td.ok { color: var(--ok); }
 

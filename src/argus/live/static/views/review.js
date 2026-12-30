@@ -1,9 +1,9 @@
 // Strategy review: verdicts of every registered experiment, and the realised result of this terminal's paper trades.
-import { fmtPrice, fmtPct, signClass } from "../shell.js";
+import { fmtPrice, fmtPct, pnlClass } from "../shell.js";
 
 let root, timer = null, exps = [], picked = null;
 const won = (x) => (x == null ? "–" : Math.round(x).toLocaleString("ko-KR") + "원");
-const VERDICT_CLASS = { "기각": "down", "근거 부족": "muted", "데이터 부족": "muted" };
+const VERDICT_CLASS = { "기각": "muted", "근거 부족": "muted", "데이터 부족": "muted" };
 const kst = (ms) => new Date(ms + 9 * 3600e3).toISOString().slice(5, 16).replace("T", " ");
 const hold = (s) => (s == null ? "–" : s < 90 ? Math.round(s) + "초" : s < 5400 ? Math.round(s / 60) + "분" : (s / 3600).toFixed(1) + "시간");
 
@@ -43,7 +43,7 @@ function drawRows() {
   tb.replaceChildren(...(e ? e.rows : []).map((r) => {
     const tr = document.createElement("tr");
     for (const [text, cls] of [[r.market, "l"], [r.rule, "l"], [r.kind, "l muted"],
-      [r.val == null ? "–" : (r.val >= 0 ? "+" : "") + Number(r.val).toFixed(3), "num " + signClass(r.val)],
+      [r.val == null ? "–" : (r.val >= 0 ? "+" : "") + Number(r.val).toFixed(3), "num " + pnlClass(r.val)],
       [r.trades == null ? "–" : Number(r.trades).toLocaleString("ko-KR"), "num"], [r.verdict, "l " + (VERDICT_CLASS[r.verdict] ?? "ok")]]) {
       const td = tr.insertCell(); td.textContent = text ?? ""; td.className = cls;
     }
@@ -56,18 +56,18 @@ async function drawPaper() {
   try { d = await (await fetch("/api/trades")).json(); } catch { return; }
   const s = d.stats;
   root.querySelector(".rv-stats").innerHTML =
-    stat("실현 손익", won(s.total_pnl), signClass(s.total_pnl), s.total_ret == null ? "" : `시드 대비 ${fmtPct(s.total_ret)}`) +
-    stat("최대 낙폭", won(-s.max_drawdown), s.max_drawdown > 0 ? "down" : "", fmtPct(-s.max_drawdown_pct)) +
+    stat("실현 손익", won(s.total_pnl), pnlClass(s.total_pnl), s.total_ret == null ? "" : `시드 대비 ${fmtPct(s.total_ret)}`) +
+    stat("최대 낙폭", won(-s.max_drawdown), s.max_drawdown > 0 ? "loss" : "", fmtPct(-s.max_drawdown_pct)) +
     stat("승률", s.win_rate == null ? "–" : (s.win_rate * 100).toFixed(1) + "%", "", `${s.wins}승 ${s.losses}패 / ${s.trades}건`) +
     stat("손익비", s.profit_factor == null ? "–" : s.profit_factor.toFixed(2), "", "총이익 ÷ 총손실") +
-    stat("건당 수익률", s.avg_ret == null ? "–" : fmtPct(s.avg_ret), signClass(s.avg_ret), "수수료 차감 후 평균") +
+    stat("건당 수익률", s.avg_ret == null ? "–" : fmtPct(s.avg_ret), pnlClass(s.avg_ret), "수수료 차감 후 평균") +
     stat("수수료", won(s.fees), "", `평균 보유 ${hold(s.avg_hold_s)}`);
   root.querySelector(".rv-period").textContent = s.trades ? `${kst(s.first_ts)} – ${kst(s.last_ts)} KST · 시드 ${won(d.seed)}` : "청산된 거래 없음";
   const tb = root.querySelector(".rv-trades tbody");
   tb.replaceChildren(...d.trades.slice().reverse().map((t) => {
     const tr = document.createElement("tr");
     for (const [text, cls] of [[kst(t.exit_ts), "num l"], [t.market.slice(4), "l"], [fmtPrice(t.entry_px), "num"], [fmtPrice(t.exit_px), "num"],
-      [won(t.pnl), "num " + signClass(t.pnl)], [fmtPct(t.ret), "num " + signClass(t.ret)], [hold((t.exit_ts - t.entry_ts) / 1000), "num"], [t.exit_reason || "", "l muted"]]) {
+      [won(t.pnl), "num " + pnlClass(t.pnl)], [fmtPct(t.ret), "num " + pnlClass(t.ret)], [hold((t.exit_ts - t.entry_ts) / 1000), "num"], [t.exit_reason || "", "l muted"]]) {
       const td = tr.insertCell(); td.textContent = text; td.className = cls;
     }
     return tr;

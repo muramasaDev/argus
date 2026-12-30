@@ -14,7 +14,8 @@ const mounted = new Set();
 
 export const markets = () => snapshot.markets;
 export const marketsMeta = () => ({ ts: snapshot.ts, error: snapshot.error });
-export const signClass = (x) => (x > 0 ? "up" : x < 0 ? "down" : "");
+export const signClass = (x) => (x > 0 ? "up" : x < 0 ? "down" : "");      // price direction
+export const pnlClass = (x) => (x > 0 ? "gain" : x < 0 ? "loss" : "");       // profit and loss
 export const fmtPct = (x) => (x == null ? "–" : (x > 0 ? "+" : "") + (x * 100).toFixed(2) + "%");
 export function fmtPrice(px) {
   if (px == null) return "–";
