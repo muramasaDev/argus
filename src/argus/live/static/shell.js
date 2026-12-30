@@ -7,8 +7,9 @@ import * as review from "./views/review.js";
 import * as analysis from "./views/analysis.js";
 import * as derivs from "./views/derivs.js";
 import * as watch from "./views/watch.js";
+import * as depth from "./views/depth.js";
 
-const VIEWS = { trade: null, multi: multichart, analysis, watch, market, derivs, review, system };
+const VIEWS = { trade: null, multi: multichart, depth, analysis, watch, market, derivs, review, system };
 const KEY = "argus.shell.v1";
 let snapshot = { ts: null, error: null, markets: [] };
 let current = "trade";

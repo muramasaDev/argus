@@ -10,7 +10,7 @@
 <link rel="apple-touch-icon" href="/static/brand/web/app-dark.png">
 <link rel="manifest" href="/static/brand/manifest.webmanifest">
 <meta name="theme-color" content="#000000">
-<link rel="stylesheet" href="/static/style.css?v=17">
+<link rel="stylesheet" href="/static/style.css?v=18">
 </head>
 <body>
 <header class="top">
@@ -40,6 +40,7 @@
   <div class="rail-group"><h2>매매</h2>
     <button data-go="trade" aria-current="page"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3.5h5M2 6.5h5M2 9.5h5M2 12.5h5M9.5 3v10M12.5 5v6"/></svg><span>주문·호가</span></button>
     <button data-go="multi"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="2" width="5" height="5" rx="1"/><rect x="9" y="2" width="5" height="5" rx="1"/><rect x="2" y="9" width="5" height="5" rx="1"/><rect x="9" y="9" width="5" height="5" rx="1"/></svg><span>멀티 차트</span></button>
+    <button data-go="depth"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 4h12M2 8h8M2 12h10"/><path d="M12.5 7v2M14 11.5v1"/></svg><span>호가 히트맵</span></button>
   </div>
   <div class="rail-group"><h2>시장</h2>
     <button data-go="analysis"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 11l3-6 3 4 2.5-5L14 11M2 13.5h12"/></svg><span>차트 분석</span></button>
@@ -169,6 +170,7 @@
   </div>
 </main>
 <section class="view" data-view="multi" hidden></section>
+<section class="view" data-view="depth" hidden></section>
 <section class="view" data-view="watch" hidden></section>
 <section class="view" data-view="market" hidden></section>
 <section class="view" data-view="analysis" hidden></section>
@@ -209,6 +211,6 @@
 
 <script src="/static/vendor/lightweight-charts.js"></script>
 <script src="/static/app.js?v=11"></script>
-<script type="module" src="/static/shell.js?v=17"></script>
+<script type="module" src="/static/shell.js?v=19"></script>
 </body>
 </html>

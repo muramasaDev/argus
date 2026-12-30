@@ -138,6 +138,7 @@ export function hide() { clearInterval(timer); }
 
 // Lets other views open a market here (first cell).
 export function open(market) {
+  if (!state) load();          // the first visit can come from another view, before this one was mounted
   state.cells[0].market = market; save();
   if (cells[0]) { cells[0].fillMarkets(); cells[0].el.querySelector(".mc-market").value = market; cells[0].reload(true); }
 }
