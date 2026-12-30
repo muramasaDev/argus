@@ -1,4 +1,4 @@
-# Starts ARGUS in REAL-order mode. Run it yourself; nothing registers or starts it automatically.
+﻿# Starts ARGUS in REAL-order mode. Run it yourself; nothing registers or starts it automatically.
 #   powershell -ExecutionPolicy Bypass -File scripts\start-live.ps1 -CheckOnly        # keys, fee, balance; no orders
 #   powershell -ExecutionPolicy Bypass -File scripts\start-live.ps1 -Strategy S-00X   # real orders
 # Keys come from the DPAPI file written by scripts\set-keys.ps1 and exist only in this process.

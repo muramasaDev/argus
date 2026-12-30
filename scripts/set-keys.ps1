@@ -1,4 +1,4 @@
-# Stores the Upbit API keys for the real-trading start script. Run it yourself, once:
+﻿# Stores the Upbit API keys for the real-trading start script. Run it yourself, once:
 #   powershell -ExecutionPolicy Bypass -File scripts\set-keys.ps1
 # The keys are typed hidden and saved encrypted with Windows DPAPI: only this Windows user on
 # this PC can read them back. They are not written to the repository, to logs or to the screen.
