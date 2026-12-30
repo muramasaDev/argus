@@ -132,3 +132,24 @@ def test_combo_rule_reports_its_votes_and_acts_only_on_yesterdays_score():
     late = now + 2 * 86_400_000                              # two days on, the same signal is stale: nothing happens
     assert s.entry("KRW-BTC", *book, late, 0.0005)[0] is False and s.exit("KRW-BTC", *book, late, {})[0] is False
     assert s.entry("KRW-XRP", *book, now, 0.0005)[0] is False and s.describe()["combo"] is True
+
+
+def test_readings_describe_the_same_day_the_votes_judge():
+    rng = np.random.default_rng(7)
+    n = 320
+    c = 100 * np.exp(np.cumsum(rng.normal(0.001, 0.02, n)))
+    o = np.concatenate([[c[0]], c[:-1]])
+    h, l = np.maximum(o, c) * 1.01, np.minimum(o, c) * 0.99
+    v = rng.uniform(1, 2, n)
+    vs = combo.votes(o, h, l, c, v, chart=[])
+    for i in (-1, -40, -90):
+        r = combo.readings(o, h, l, c, v, i)
+        assert set(r) == set(combo.NAME_KO) - {"chart", "candle"} and all(isinstance(x, str) and x for x in r.values())
+        assert (float(r["rsi"]) > 50) == (vs["rsi"][i] > 0)
+        assert r["sma20"].startswith("평균 대비 +") == (vs["sma20"][i] > 0)
+        assert {"구름 위": 1, "구름 아래": -1, "구름 안": 0}[r["ichimoku"]] == vs["ichimoku"][i]
+        assert (r["supertrend"] == "상승") == (vs["supertrend"][i] > 0)
+        assert (r["obv"] == "평균 위") == (vs["obv"][i] > 0)
+    e = combo.explain(vs)
+    assert all(it["rule"] == combo.RULE_KO[it["key"]] for g in e["groups"] for it in g["items"])
+    assert set(combo.RULE_KO) == set(combo.NAME_KO)

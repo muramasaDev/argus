@@ -27,6 +27,23 @@ NAME_KO = {
     "ichimoku": "일목 구름", "rsi": "RSI", "ret28": "28일 수익률", "cci": "CCI", "obv": "OBV", "mfi": "MFI",
     "donchian": "돈치안 돌파", "chart": "차트 패턴", "candle": "캔들 패턴",
 }
+# What each vote compares, with its settings, for the screen. The votes themselves are computed in votes().
+RULE_KO = {
+    "sma20": "종가가 20일 평균보다 위면 +1, 아래면 −1",
+    "sma50_200": "50일 평균이 200일 평균보다 위면 +1, 아래면 −1",
+    "macd": "MACD(12, 26, 9) 히스토그램이 0보다 크면 +1, 작으면 −1",
+    "adx": "ADX(14)가 25 이상일 때 +DI가 −DI보다 크면 +1, 작으면 −1. 25 미만이면 0",
+    "supertrend": "슈퍼트렌드(10, 3)가 상승 방향이면 +1, 하락 방향이면 −1",
+    "ichimoku": "종가가 일목 구름(9, 26, 52) 위면 +1, 아래면 −1, 안이면 0",
+    "rsi": "RSI(14)가 50보다 크면 +1, 작으면 −1",
+    "ret28": "28일 전 종가 대비 수익률이 0보다 크면 +1, 작으면 −1",
+    "cci": "CCI(20)가 +100보다 크면 +1, −100보다 작으면 −1, 그 사이는 0",
+    "obv": "OBV가 자신의 20일 평균보다 위면 +1, 아래면 −1",
+    "mfi": "MFI(14)가 50보다 크면 +1, 작으면 −1",
+    "donchian": "종가가 직전 20일 고가보다 높으면 +1, 직전 20일 저가보다 낮으면 −1, 그 사이는 0",
+    "chart": "최근 10일 안에 확정된 차트 패턴 돌파의 방향 합의 부호",
+    "candle": "최근 3일 캔들 패턴의 방향 합의 부호",
+}
 WARMUP = 200            # days before the slowest component (SMA200) has a value
 PIVOT_THRESHOLD = 0.10  # zigzag reversal on daily bars
 CHART_DAYS = 10
@@ -123,6 +140,37 @@ def votes(o, h, l, c, v, chart: list[tuple[int, int]] | None = None) -> dict[str
     }
 
 
+def readings(o, h, l, c, v, i: int = -1) -> dict[str, str]:
+    """The figures behind one day's votes, as short text for the screen. Display only: no vote is derived from this."""
+    o, h, l, c, v = (np.asarray(x, dtype=float) for x in (o, h, l, c, v))
+    macd, adx, ich, don, obv = I.macd(c), I.adx(h, l, c), I.ichimoku(h, l, c), I.donchian(h, l, 20), I.obv(c, v)
+    a, b = _shift(ich["senkou_a"], CLOUD_SHIFT), _shift(ich["senkou_b"], CLOUD_SHIFT)
+    top, bottom = np.maximum(a, b)[i], np.minimum(a, b)[i]
+    s20, s50, s200 = I.sma(c, 20)[i], I.sma(c, 50)[i], I.sma(c, 200)[i]
+    back = c[i - 28] if len(c) > 28 else np.nan
+
+    def pct(x: float) -> str:
+        return "–" if np.isnan(x) else f"{x * 100:+.1f}%"
+
+    def num(x: float, d: int = 1) -> str:
+        return "–" if np.isnan(x) else f"{x:.{d}f}"
+
+    return {
+        "sma20": "평균 대비 " + pct(c[i] / s20 - 1),
+        "sma50_200": "50일이 200일 대비 " + pct(s50 / s200 - 1),
+        "macd": "히스토그램 " + ("–" if np.isnan(macd["hist"][i]) else f"{macd['hist'][i] / c[i] * 100:+.2f}% (종가 대비)"),
+        "adx": f"ADX {num(adx['adx'][i])}, +DI {num(adx['plus_di'][i])}, −DI {num(adx['minus_di'][i])}",
+        "supertrend": "상승" if I.supertrend(h, l, c)["direction"][i] > 0 else "하락",
+        "ichimoku": "–" if np.isnan(top) else "구름 위" if c[i] > top else "구름 아래" if c[i] < bottom else "구름 안",
+        "rsi": num(I.rsi(c, 14)[i]),
+        "ret28": pct(c[i] / back - 1),
+        "cci": num(I.cci(h, l, c, 20)[i], 0),
+        "obv": "평균 위" if obv[i] > I.sma(obv, 20)[i] else "평균 아래",
+        "mfi": num(I.mfi(h, l, c, v, 14)[i]),
+        "donchian": "–" if len(c) < 22 else "고가 대비 " + pct(c[i] / _shift(don["upper"], 1)[i] - 1) + ", 저가 대비 " + pct(c[i] / _shift(don["lower"], 1)[i] - 1),
+    }
+
+
 def score(vs: dict[str, np.ndarray]) -> np.ndarray:
     """Mean of the five group means. NaN on a day where any vote is NaN."""
     groups = [np.mean([vs[k] for k in names], axis=0) for names in GROUPS.values()]
@@ -133,7 +181,7 @@ def explain(vs: dict[str, np.ndarray], i: int = -1) -> dict:
     """One day's votes laid out for display: each group's mean and its components, and the score."""
     groups = []
     for g, names in GROUPS.items():
-        items = [{"key": k, "name": NAME_KO[k], "vote": None if np.isnan(vs[k][i]) else int(vs[k][i])} for k in names]
+        items = [{"key": k, "name": NAME_KO[k], "rule": RULE_KO[k], "vote": None if np.isnan(vs[k][i]) else int(vs[k][i])} for k in names]
         known = [x["vote"] for x in items if x["vote"] is not None]
         groups.append({"key": g, "name": GROUP_KO[g], "mean": sum(known) / len(names) if len(known) == len(names) else None, "items": items})
     s = score(vs)[i]

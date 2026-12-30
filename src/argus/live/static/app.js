@@ -262,10 +262,13 @@
       mean.className = "num " + cls(grp.mean); mean.textContent = score2(grp.mean);
       head.appendChild(mean);
       for (const it of grp.items) {
-        const el = document.createElement("span");
-        el.className = "vote " + (it.vote > 0 ? "up" : it.vote < 0 ? "down" : "flat");
-        el.textContent = it.name;
-        el.title = it.vote > 0 ? "상승 의견 (+1)" : it.vote < 0 ? "하락 의견 (−1)" : "중립 (0)";
+        const el = document.createElement("div"), name = document.createElement("span"), val = document.createElement("span"), vote = document.createElement("b");
+        el.className = "vt-row"; el.title = it.rule || "";
+        name.className = "vt-n"; name.textContent = it.name;
+        val.className = "vt-v num"; val.textContent = (it.value || "").replace(/-(?=\d)/g, "−");
+        vote.className = "num " + (it.vote > 0 ? "up" : it.vote < 0 ? "down" : "flat");
+        vote.textContent = it.vote > 0 ? "+1" : it.vote < 0 ? "−1" : "0";
+        el.append(name, val, vote);
         items.appendChild(el);
       }
       row.append(head, items);

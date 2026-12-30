@@ -369,6 +369,10 @@ class ComboHold(TrendHold):
         e = combo.explain(vs)
         if e["score"] is None:
             return
+        shown = combo.readings(o, h, l, c, v)          # the figures behind the votes, for the screen only
+        for g in e["groups"]:
+            for it in g["items"]:
+                it["value"] = shown.get(it["key"]) or ("없음" if not it["vote"] else "상승 쪽" if it["vote"] > 0 else "하락 쪽")
         self.signal[market] = {"day": last, "close": float(c[-1]), "ma": float(c[-self.p.ma_days:].mean()),
                                "score": e["score"], "groups": e["groups"], "on": e["score"] > 0}
 

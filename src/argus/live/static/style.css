@@ -764,3 +764,15 @@ section.view { display: flex; flex-direction: column; }
 .ch-tools { align-items: center; gap: 8px; }
 .ch-tools .sgroup button { height: 28px; }
 @media (max-width: 1500px) { .chart h2 #ch-stats { display: none; } }
+
+/* ---- the votes as a table: indicator, its figure, its vote. The rule with its settings is the row's title. ---- */
+.votes .vt { display: block; padding: 0; }
+.votes .vt-h { display: flex; justify-content: space-between; align-items: baseline; height: 28px; padding: 4px 0 0; border-bottom: 1px solid var(--line); color: var(--ink); font-weight: 600; width: auto; }
+.votes .vt-i { display: block; }
+.vt-row { display: grid; grid-template-columns: minmax(0, auto) minmax(0, 1fr) 24px; align-items: center; gap: 8px; height: 24px; font-size: 13px; }
+.vt-n { color: var(--text); white-space: nowrap; }
+.vt-v { color: var(--muted); text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vt-row b { text-align: right; font-weight: 600; }
+.vt-row b.up { color: var(--up); }
+.vt-row b.down { color: var(--down); }
+.vt-row b.flat { color: var(--faint); }
