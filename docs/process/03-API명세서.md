@@ -1,0 +1,264 @@
+# API명세서
+
+기준일 2026-12-30. (가) 터미널이 제공하는 내부 인터페이스, (나) 코드가 호출하는 외부 API, (다) API 키 관리를 적는다. 모두 코드에서 읽은 내용이다.
+
+## 가. 터미널 내부 인터페이스
+
+### 가.1 공통
+
+| 항목 | 내용 | 근거 |
+|---|---|---|
+| 서버 | aiohttp. `127.0.0.1`에만 바인딩 | `live/engine.py` `serve` |
+| 포트 | 모의 터미널 8787(기본), 실주문 터미널 8788 | `cli.py`, `scripts/start-live.ps1` |
+| 프로토콜 | HTTP 평문. TLS 없음 | – |
+| 인증 | 없음. 계정, 세션, 토큰이 없다 | – |
+| Host 제한 | 모든 요청에 적용. `http://` + Host 헤더(소문자)가 `http://127.0.0.1:<포트>` 또는 `http://localhost:<포트>`가 아니면 403 `this terminal answers only on its own local address` | `require_local_host` |
+| Origin 제한 | `/ws`에만 적용. Origin 헤더가 위 두 값 중 하나가 아니면 403 `origin not allowed`. Origin이 없는 요청도 거부된다 | `ws_handler` |
+| 응답 형식 | JSON(UTF-8, 한글을 이스케이프하지 않음) | – |
+
+쓰기 동작은 `/ws`로 보내는 명령 세 가지뿐이다. HTTP 경로는 모두 GET이다.
+
+### 가.2 HTTP 경로
+
+| 경로 | 메서드 | 요청 | 응답 | 비고 |
+|---|---|---|---|---|
+| `/` | GET | 없음 | `static/index.html` | – |
+| `/static/*` | GET | 없음 | 정적 파일(스크립트, 스타일, 글꼴, 차트 라이브러리, 로고) | – |
+| `/api/research` | GET | 없음 | 실험 요약 배열 | `docs/experiments` 아래 결과 파일을 읽는다. 현재 작업 디렉터리 기준 상대 경로다 |
+| `/api/readiness` | GET | 없음 | 점검 항목 배열 | 시계 측정은 생략하고 계산한다 |
+| `/api/account` | GET | 없음 | 실계좌 잔고 스냅샷 | 키 없이 시작했으면 `{"linked": false}` |
+| `/api/markets` | GET | 없음 | 전 KRW 종목 시세 스냅샷 | 서버가 5초마다 받아 둔 값을 그대로 준다 |
+| `/api/candles` | GET | 쿼리 `market`, `unit`, `count` | 봉 배열 | 요청 시 거래소에서 받는다. 같은 요청은 2초 동안 캐시 |
+
+`/api/research` 응답의 각 원소는 실험 하나이고 필드는 `id`, `title`, `generated_at`, `final_run`(최종 구간 실행 여부), `counts`, `rows`다(`live/research.py` `summary`). `rows`의 각 행은 `market`, `rule`, `kind`, `val`, `trades`, `verdict`를 가진다. 실험 종류에 따라 행에 다른 값이 더 붙는지는 이 문서에서 전부 대조하지 않았다(미확인).
+
+`/api/readiness` 응답의 각 원소:
+
+| 필드 | 형 | 뜻 |
+|---|---|---|
+| `group` | 문자열 | `연구`, `잠금 장치`, `운영` |
+| `name` | 문자열 | 점검 항목 이름 |
+| `ok` | 불리언 | 충족 여부 |
+| `detail` | 문자열 | 설명. API 키 항목은 값 대신 "값은 표시하지 않음"을 낸다 |
+| `blocking` | 불리언 | 참이면 실주문 시작을 막는 항목 |
+
+`/api/account` 응답(연결된 경우):
+
+| 필드 | 형 | 뜻 |
+|---|---|---|
+| `linked` | 불리언 | 키를 받아 시작했는지 |
+| `ts` | 정수(ms) 또는 null | 마지막으로 성공한 조회 시각 |
+| `krw` | 숫자 | 원화 잔고(주문 대기분 포함) |
+| `coins` | 배열 | 원소: `currency`, `qty`, `avg_px`, `px`, `value`, `ret`. 원화 시세가 없으면 `px`, `value`, `ret`가 null |
+| `coin_value` | 숫자 | 시세가 있는 코인 평가액 합 |
+| `total` | 숫자 | `krw` + `coin_value` |
+| `unpriced` | 배열 | 합계에서 빠진 코인 |
+| `error` | 문자열 또는 null | 마지막 조회가 실패했으면 예외 이름과 메시지(200자까지). 직전 값은 그대로 둔다 |
+
+이 응답에는 실제 잔고가 들어 있다. 화면 캡처나 응답 본문을 저장소, 이슈, 문서에 붙이지 않는다.
+
+`/api/markets` 응답(`live/market_api.py`):
+
+| 필드 | 형 | 뜻 |
+|---|---|---|
+| `ts` | 숫자(ms) 또는 null | 마지막으로 성공한 조회 시각 |
+| `error` | 문자열 또는 null | 마지막 조회가 실패했으면 예외 이름과 메시지(200자까지). 직전 목록은 그대로 둔다 |
+| `markets` | 배열 | 원소: `market`, `name`(한글 이름), `warning`(유의 종목 여부), `price`, `change`, `value_24h`, `high`, `low`, `prev_close` |
+
+`/api/candles` 요청과 응답:
+
+| 항목 | 내용 |
+|---|---|
+| `market` | 필수. `KRW-` 뒤에 영문 대문자·숫자 1~15자. 아니면 400 |
+| `unit` | `1`, `3`, `5`, `15`, `30`, `60`, `240`, `D`, `W` 중 하나. 기본 `1`. 아니면 400 |
+| `count` | 1 이상 600 이하 정수. 기본 300. 아니면 400 |
+| 응답 | `market`, `unit`, `candles`(오래된 것부터. 원소: `time` 봉 시작 UTC 초, `open`, `high`, `low`, `close`, `volume`, `value`) |
+| 거래소 조회 실패 | 502 `거래소 조회 실패: <예외 이름>` |
+
+거래가 없던 구간에는 봉이 없고 채우지 않는다.
+
+### 가.3 WebSocket `/ws`
+
+연결 직후 서버가 `init` 메시지를 한 번 보내고, 이후 0.1초마다 `tick` 메시지를 보낸다. 서버는 20초 간격으로 하트비트를 보낸다.
+
+`init` 메시지 필드:
+
+| 필드 | 내용 |
+|---|---|
+| `t` | `"init"` |
+| `markets` | 종목 코드 배열 |
+| `fee` | 편도 수수료율 |
+| `strategy` | 전략 설명(`ObiScalp.describe()`) |
+| `candles` | 종목별 1분 봉 최근 600개 (`time` 초, `open`, `high`, `low`, `close`, `volume`) |
+| `trades` | 종목별 최근 체결 60건 (`ts`, `p`, `v`, `b`) |
+| `books` | 종목별 호가 (`a` 매도, `b` 매수, `ts`) |
+| `tickers` | 종목별 시세 (`price`, `chg`, `chg_abs`, `high`, `low`, `prev`, `vol24`, `val24`) |
+| `logs` | 판단 기록 최근 200건 (`ts`, `kind`, `market`, `text` 및 부가 값) |
+| `blotter` | 청산된 거래 최근 200건 |
+| `equity` | 평가자산 곡선 `[초, 금액]` |
+| `account` | 브로커 요약과 `risk`(위험 한도 상태) |
+| `status` | 아래 표 |
+
+`tick` 메시지는 `t: "tick"`, `status`, `account`, `eq`를 항상 담고, 바뀐 것이 있을 때만 `books`, `trades`, `candles`(종목별 마지막 봉 하나), `tickers`, `logs`를 담는다.
+
+`status` 필드:
+
+| 필드 | 뜻 |
+|---|---|
+| `connected` | 거래소 시세 연결 여부 |
+| `reconnects` | 재연결 횟수 |
+| `stale` | 호가가 3초 넘게 갱신되지 않은 종목 |
+| `msgs_per_s` | 최근 1초 수신 메시지 수 |
+| `lag_ms` | 수신 지연 중앙값 |
+| `uptime_s` | 가동 시간 |
+| `auto` | 자동 진입 켜짐 여부 |
+| `now` | 서버 시각(ms, NTP 보정) |
+| `recording` | 디스크 기록 여부 |
+| `live` | 실주문 브로커 여부 |
+| `clock_offset_ms` | 측정한 시계 오차. 측정 전이면 null |
+
+클라이언트가 보내는 명령(JSON 객체). 그 밖의 메시지와 JSON이 아닌 텍스트는 무시된다.
+
+| 명령 | 예 | 동작 |
+|---|---|---|
+| `kill` | `{"cmd":"kill","on":true}` | 비상 정지를 걸거나 푼다. 걸면 신규 진입이 차단된다 |
+| `auto` | `{"cmd":"auto","on":false}` | 자동 진입을 켜거나 끈다. 보유 포지션의 청산 규칙은 유지된다 |
+| `flatten` | `{"cmd":"flatten"}` | 보유 포지션을 모두 청산한다. 두 번 확인은 화면 쪽에서 한다 |
+
+명령에 대한 응답 메시지는 없다. 결과는 다음 `tick`의 `logs`와 `account.risk`로 확인한다.
+
+## 나. 외부 API 목록
+
+### 나.1 업비트 공개 (키 없음)
+
+| 엔드포인트 | 용도 | 호출 모듈 | 요청 한도 처리 | 실패 처리 |
+|---|---|---|---|---|
+| `GET https://api.upbit.com/v1/candles/minutes/{unit}` | 분봉 수집, 터미널 시작 시 과거 1분 봉 200개 | `data/upbit.py` (`cli fetch`, `scripts/fetch_exp013.py`, `engine.seed_candles`) | 호출 간격 0.13초 이상. 429면 1초, 2초… 늘려 가며 최대 6회 | 429가 아닌 HTTP 오류는 즉시 예외(418 포함). 네트워크 오류와 시간 초과는 1, 2, 4…초 뒤 재시도, 6회 실패 시 예외. 터미널에서는 경고 한 줄을 남기고 과거 봉 없이 진행 |
+| `GET /v1/candles/days` | 일봉 수집, 상장 시점 확인 | `data/daily.py` (EXP-007, EXP-009) | 위와 같은 방식(같은 모듈 안에서만 간격 공유) | 위와 같음 |
+| `GET /v1/market/all` | KRW 종목 목록 | `data/daily.py` (EXP-007, EXP-009, `spreads`, 터미널의 실계좌 조회에서 1시간 캐시) | 위와 같음 | 위와 같음 |
+| `GET /v1/orderbook` | 스프레드 조사 | `experiments/spreads.py` → `daily.get` | 위와 같음 | 위와 같음 |
+| `GET /v1/ticker` | 스프레드 조사의 거래대금 | `experiments/spreads.py` → `daily.get` | 위와 같음 | 위와 같음 |
+| `GET /v1/market/all` (`is_details=true`), `GET /v1/ticker` (전 종목) | 터미널의 전 종목 시세. 목록은 1시간 캐시, 시세는 5초마다 | `live/market_api.py` → `daily.get` | 위와 같음 | 예외가 나면 직전 목록을 두고 `error`에 사유를 넣는다 |
+| `GET /v1/candles/{minutes/N\|days\|weeks}` | 터미널의 봉 조회(200개씩 뒤로 넘기며 최대 600개) | `live/market_api.py` → `daily.get` | 위와 같음. 같은 요청은 2초 캐시 | 예외는 502 응답으로 바꾼다 |
+| `GET /v1/ticker` | 실계좌 보유 코인의 원화 시세 | `live/account.py` `public_prices` | 없음. 15초마다 한 번 호출 | 예외가 나면 직전 잔고 값을 두고 `error`에 사유를 넣는다. 시간 초과 10초 |
+| `wss://api.upbit.com/websocket/v1` | 체결·호가 기록 | `data/stream.py` | 해당 없음 | 끊기면 1초부터 두 배씩, 최대 60초 간격으로 재연결. 끊김을 `events.jsonl`에 기록. 서버 오류 메시지도 기록 |
+| `wss://api.upbit.com/websocket/v1` | 터미널의 시세·체결·호가 | `live/engine.py` `feed` | 해당 없음 | 끊기면 1초부터 두 배씩, 최대 30초 간격으로 재연결. 판단 기록에 경고 |
+
+`data/upbit.py`와 `data/daily.py`는 호출 간격 변수를 각자 갖는다. 두 모듈을 한 프로세스에서 동시에 쓰면 합산 호출 수는 조절되지 않는다. 기록기, 터미널, 실험은 별도 프로세스라서 프로세스 사이의 합산도 조절되지 않는다. 응답 헤더 `Remaining-Req`는 읽지 않는다.
+
+WebSocket은 30초마다 ping을 보내고 20초 안에 응답이 없으면 끊긴 것으로 본다.
+
+### 나.2 업비트 비공개 (JWT 필요)
+
+모두 `exec/upbit.py`의 `UpbitPrivate`를 거친다. 시간 초과는 10초다.
+
+| 엔드포인트 | 용도 | 호출하는 곳 | 필요한 키 권한 |
+|---|---|---|---|
+| `GET /v1/accounts` | 잔고 | `exec/check.py`, `cli smoke`, `cli live --real`, `live/account.py`(터미널 `--account`) | 자산조회 |
+| `GET /v1/orders/chance` | 수수료율, 최소 주문 금액 | `exec/check.py`, `cli smoke`, `cli live --real` | 주문조회 |
+| `GET /v1/order` | 주문 결과 조회(uuid 또는 identifier) | `exec/live.py` `_wait` | 주문조회 |
+| `POST /v1/orders` | 주문 | `exec/live.py` `_send` → `UpbitPrivate.place` | 주문하기 |
+| `DELETE /v1/order` | 주문 취소 | 호출하는 곳 없음(함수만 있음) | 주문하기 |
+
+엔드포인트별 필요 권한은 업비트 문서 기준으로 적은 것이다. 저장소에는 세 권한이 필요하다는 것만 기록돼 있고(`docs/GO_LIVE.md` 2절, `exec/check.py`의 `out_of_scope` 안내) 엔드포인트별 대응은 기록돼 있지 않다.
+
+요청 한도와 실패 처리(`UpbitPrivate._call`):
+
+- GET과 DELETE는 429를 받으면 1초, 2초 쉬고 최대 3회 보낸다. POST는 429를 받아도 다시 보내지 않는다.
+- 상태 코드 400 이상은 `UpbitError(status, name, message)`로 올린다. 오류 이름은 응답 본문의 `error.name`이다.
+- 네트워크 오류는 그대로 예외로 올라간다. 재시도하지 않는다.
+- `exec/check.py`는 오류 이름 여섯 가지(`no_authorization_ip`, `invalid_access_key`, `jwt_verification`, `invalid_query_payload`, `out_of_scope`, `expired_access_key`)에 한국어 안내를 붙인다.
+- `LiveBroker._send`는 주문 전송이나 결과 조회에서 예외가 나면 재주문하지 않고 `gate.halted`를 세운다. 운영자가 거래소에서 원장의 `identifier`로 주문을 확인해야 한다.
+- 주문마다 `identifier`(`argus-` + 무작위 32자리 16진수)를 붙인다. 원장에는 `identifier`와 거래소 `uuid`가 남는다.
+
+서명은 HS512 JWT다. 페이로드는 `access_key`, `nonce`(UUID), 그리고 파라미터가 있을 때 `query_hash`(파라미터 문자열의 SHA-512)와 `query_hash_alg`이다. 파라미터 문자열은 `key=value`를 `&`로 이은 것이고 URL 인코딩하지 않는다. GET 서명과 시장가 POST 서명은 실제 거래소가 받아들였다(`docs/GO_LIVE.md` 6절). 지정가 주문과 취소의 서명은 실제 거래소에서 확인하지 않았다(미확인).
+
+실주문 브로커가 실제로 보내는 주문은 시장가 매수(`side=bid`, `ord_type=price`)와 시장가 매도(`side=ask`, `ord_type=market`) 둘이다.
+
+### 나.3 외부 공개 파일 (키 없음)
+
+| 엔드포인트 | 용도 | 호출 모듈 | 요청 간격 | 실패 처리 |
+|---|---|---|---|---|
+| `https://datasets.tardis.dev/v1/upbit/{trades\|book_snapshot_5}/YYYY/MM/DD/{종목}.csv.gz` | 매월 1일 무료 파일(EXP-010, EXP-012, EXP-014) | `data/tardis.py` `fetch` | 파일마다 0.3초 쉼 | 404는 `.missing` 표시 파일을 남기고 넘어간다. 그 밖의 HTTP 오류와 네트워크 오류는 예외로 중단. 재시도 없음. 내려받기는 `.part`에 쓴 뒤 이름을 바꾼다. 시간 초과 120초 |
+| `https://data.binance.vision/data/spot/daily/klines/{심볼}/1s/{심볼}-1s-{날짜}.zip` | 1초 봉(EXP-014) | `data/binance.py` `fetch` | 파일마다 0.2초 쉼 | 404는 `.missing` 표시. 그 밖의 오류는 예외로 중단. 재시도 없음. 임시 파일을 거치지 않고 바로 쓴다. 시간 초과 60초 |
+
+두 로더 모두 2026년 날짜를 요청하면 `ValueError`를 낸다. 파일의 체크섬은 검증하지 않는다.
+
+### 나.4 NTP
+
+| 서버 | 용도 | 호출 모듈 | 주기 | 실패 처리 |
+|---|---|---|---|---|
+| `time.google.com`, `time.cloudflare.com`, `time.windows.com`, `pool.ntp.org` (UDP 123) | PC 시계 오차 측정 | `clock.py` (기록기, 터미널, `argus ready`) | 10분마다. 측정 실패 시 60초 뒤 다시 | 서버별 시간 초과 2초. 왕복 지연 0.5초 초과 응답은 버린다. 응답한 서버가 둘 미만이거나 서버 간 차이가 1초를 넘으면 측정을 받아들이지 않고 직전 보정값을 유지한다 |
+
+### 나.5 설치·배포 시에만 쓰는 외부 주소
+
+| 주소 | 쓰는 곳 |
+|---|---|
+| PyPI (uv가 사용) | `uv sync` |
+| `https://astral.sh/uv/install.sh` | `deploy/recorder-setup.sh` (서버에 uv가 없을 때) |
+| 이 저장소의 GitHub 주소 | `deploy/recorder-setup.sh` (저장소 복제) |
+| Ubuntu 패키지 저장소 | `deploy/recorder-setup.sh` (`git`, `curl`, `chrony`) |
+
+화면은 외부 주소에서 아무것도 받지 않는다. 차트 라이브러리와 글꼴은 `live/static/vendor/`에 있다.
+
+## 다. API 키 관리
+
+### 다.1 보관 위치와 읽을 수 있는 주체
+
+| 단계 | 위치 | 형태 | 읽을 수 있는 주체 |
+|---|---|---|---|
+| 발급 | 업비트 Open API 관리 화면 | – | 운영자 |
+| 저장 | `%LOCALAPPDATA%\argus\upbit-keys.xml` | PowerShell `SecureString`을 `Export-Clixml`로 저장. Windows DPAPI로 암호화된다 | 같은 PC의 같은 Windows 사용자로 도는 프로세스 |
+| 사용 | 프로세스 환경 변수 `ARGUS_UPBIT_ACCESS_KEY`, `ARGUS_UPBIT_SECRET_KEY` | 평문 | 그 PowerShell 프로세스와 자식 프로세스(`uv`, `python`) |
+| 프로그램 안 | `UpbitPrivate`의 비공개 속성 | 평문 | 해당 프로세스 |
+
+키를 환경 변수에 올리는 스크립트는 `scripts/start-live.ps1`(점검, 연결 시험, 실주문)과 `scripts/terminal.ps1`(잔고 조회용)이다. `scripts/record.ps1`과 `scripts/report.ps1`은 키를 읽지 않는다. 저장소, `config/live.toml`, `data/`에는 키가 들어가지 않는다.
+
+`scripts/set-keys.ps1`은 입력을 가린 채 받고(`Read-Host -AsSecureString`), 빈 값이면 저장하지 않는다.
+
+### 다.2 필요한 권한과 거래소 쪽 설정
+
+`docs/GO_LIVE.md` 2절에 따른다. 거래소 화면에서 운영자가 직접 설정하며 코드가 강제하지 않는다.
+
+- 켜는 권한: 자산조회, 주문조회, 주문하기.
+- 켜지 않는 권한: 출금하기.
+- 이 PC의 공인 IP를 허용 목록에 등록한다. 등록하지 않으면 `no_authorization_ip`가 온다. IP 값은 어떤 문서에도 적지 않는다.
+- 실거래용 키는 따로 발급하고 계좌에는 잃어도 되는 금액만 둔다.
+
+잔고 조회만 쓰는 터미널(`--account`)도 같은 키 파일을 쓴다. 조회 전용 키를 따로 두는 구조는 없다(미구축). 주문 권한이 있는 키가 터미널 프로세스의 환경 변수에 올라간다는 뜻이다. 터미널 코드에는 잔고 목록 함수만 넘어가지만, 프로세스 수준에서는 분리되지 않는다.
+
+### 다.3 교체와 폐기
+
+자동 교체는 없다. 구현된 수단은 다음 둘이다.
+
+| 작업 | 방법 | 근거 |
+|---|---|---|
+| 로컬 키 삭제 | `Remove-Item "$env:LOCALAPPDATA\argus\upbit-keys.xml"` | `scripts/set-keys.ps1` 주석 |
+| 로컬 키 교체 | `scripts/set-keys.ps1`을 다시 실행한다(파일을 덮어쓴다) | `scripts/set-keys.ps1` |
+
+키 파일을 지우거나 바꾼 뒤에도 이미 떠 있는 터미널 프로세스는 옛 키를 환경 변수에 갖고 있다. `ARGUS Terminal` 작업을 다시 시작해야 반영된다([07](07-운영절차서.md) 2절).
+
+거래소 쪽 폐기(업비트 화면에서 키 삭제)와 정기 교체 주기는 문서에 절차가 없다(미구축). 키가 만료되거나 삭제되면 `argus keycheck`가 `expired_access_key` 또는 `invalid_access_key`로 알려 준다.
+
+### 다.4 기록하지 않는 것
+
+| 항목 | 처리 | 근거 |
+|---|---|---|
+| 키 값 | 출력, 로그, 원장 어디에도 쓰지 않는다. `UpbitPrivate`의 `repr`은 `UpbitPrivate(keys hidden)`이다 | `exec/upbit.py`, `tests/test_exec.py` |
+| 준비 점검표의 키 항목 | 유무만 보이고 값은 "값은 표시하지 않음" | `exec/gate.py` `start_checks` |
+| JWT, Authorization 헤더 | 기록하지 않는다 | `exec/upbit.py`에 출력·로그 호출이 없다 |
+| 오류 메시지 | `UpbitError`에는 상태 코드, 오류 이름, 거래소 메시지만 들어간다 | `exec/upbit.py` |
+
+기록되는 것 가운데 민감한 것은 다음과 같다. 모두 `data/` 아래이고 저장소에 올라가지 않는다.
+
+- `argus keycheck`는 주문 가능 원화 금액과 보유 코인 종류를 콘솔에 출력한다. `start-live.ps1`은 이 출력을 로그 파일에 쓰지 않는다.
+- 실주문 원장과 연결 시험 원장에는 주문 `identifier`, 거래소 `uuid`, 수량, 금액, 수수료가 남는다.
+- `data/logs/live-real.log`에는 실주문 터미널의 콘솔 출력이 남는다.
+
+## 라. 문서와 코드의 차이
+
+| 문서 | 코드 | 내용 |
+|---|---|---|
+| `src/argus/exec/upbit.py:7`, `src/argus/exec/live.py:1` | `docs/GO_LIVE.md:77` | 모듈 설명은 실제 거래소에서 실행한 적이 없다고 한다. GO_LIVE.md에는 연결 시험 통과가 기록돼 있다 |
+| `docs/GO_LIVE.md:25` | `scripts/set-keys.ps1:11` | "환경 변수로만 넣는다"고 하나 키는 DPAPI 파일에 저장되고 스크립트가 환경 변수로 옮긴다. 같은 문서 35행이 이를 설명한다 |
+| `docs/research/EXCHANGE_UPBIT.md:65`~`67` | `docs/GO_LIVE.md:75` | 수수료 확정값을 조회하지 않았다고 하나 이후 실제 계정에서 확인됐다 |
