@@ -176,3 +176,45 @@ def test_keycheck_reads_fee_and_balance_and_explains_a_refused_key(monkeypatch, 
     monkeypatch.delenv(upbit.ENV_SECRET, raising=False)
     from argus import cli
     assert cli.main(["keycheck"]) == 2 and "환경 변수에 없습니다" in capsys.readouterr().out
+
+
+def test_smoke_sends_one_buy_and_one_sell_and_keeps_every_other_lock(tmp_path, monkeypatch, capsys):
+    from argus import cli
+
+    posts = []
+
+    def ex(method, url, headers, body):
+        if method == "POST":
+            posts.append(json.loads(body))
+            return 201, {}, {"uuid": "u-1", "state": "wait"}
+        if url.endswith("/v1/accounts"):
+            return 200, {}, [{"currency": "KRW", "balance": "20000", "locked": "0"}]
+        if "/v1/orders/chance" in url:
+            return 200, {}, {"bid_fee": "0.0005", "ask_fee": "0.0005", "market": {}}
+        side_buy = len(posts) == 1
+        return 200, {}, {"uuid": "u-1", "state": "done", "paid_fee": "3", "trades": [{"volume": "0.0001", "funds": "5997" if side_buy else "5990"}]}
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(upbit, "_http", ex)
+    monkeypatch.setattr(upbit.UpbitPrivate.from_env.__func__, "__defaults__", (ex,))
+    monkeypatch.setattr("time.sleep", lambda s: None)
+    for k in (upbit.ENV_ACCESS, upbit.ENV_SECRET, gate.ACK_ENV):
+        monkeypatch.delenv(k, raising=False)
+    args = ["--data", str(tmp_path / "data"), "smoke"]
+
+    assert cli.main(args) == 2 and not posts                      # no keys
+    monkeypatch.setenv(upbit.ENV_ACCESS, "a"); monkeypatch.setenv(upbit.ENV_SECRET, "s")
+    assert cli.main(args) == 2 and not posts                      # keys but no acknowledgement text
+    monkeypatch.setenv(gate.ACK_ENV, gate.ACK_TEXT)
+    assert cli.main(args + ["--krw", "50000"]) == 2 and not posts  # above the cap
+    (tmp_path / "data").mkdir(exist_ok=True); (tmp_path / "data" / "KILL").write_text("x")
+    assert cli.main(args) == 2 and not posts                      # kill file
+    (tmp_path / "data" / "KILL").unlink()
+
+    capsys.readouterr()
+    assert cli.main(args) == 0
+    out = capsys.readouterr().out
+    assert [(p["side"], p["ord_type"]) for p in posts] == [("bid", "price"), ("ask", "market")]
+    assert posts[0]["price"] == "5997" and posts[1]["volume"] == "0.0001" and "왕복 완료" in out and "시험 비용 13원" in out
+    assert gate.SMOKE not in gate.APPROVED                        # the test never approves a strategy
+    assert cli.main(["live", "--real", "--strategy", gate.SMOKE]) == 2 and len(posts) == 2

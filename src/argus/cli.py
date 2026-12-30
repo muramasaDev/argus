@@ -189,6 +189,57 @@ def cmd_keycheck(a: argparse.Namespace) -> int:
     return 0 if ok else 2
 
 
+def cmd_smoke(a: argparse.Namespace) -> int:
+    """Connection test with real money: one small market buy, then its market sell. Run by hand only."""
+    import time
+
+    from argus.exec import gate, upbit
+    from argus.exec.live import LiveBroker
+
+    root = Path(".")
+    try:
+        g = gate.SmokeGate(a.market, a.krw, root)
+        api = upbit.UpbitPrivate.from_env()
+    except (ValueError, RuntimeError) as e:
+        print(f"시험 주문을 보내지 않았습니다: {e}")
+        return 2
+    failed = g._failed()
+    if failed:
+        print("시험 주문을 보내지 않았습니다. 충족되지 않은 조건: " + ", ".join(failed))
+        print("scripts\\start-live.ps1 -Smoke 로 실행하면 키와 확인 문구를 순서대로 처리합니다.")
+        return 2
+    try:
+        krw = next((float(x["balance"]) for x in api.accounts() if x["currency"] == "KRW"), 0.0)
+        fee = float(api.chance(a.market)["bid_fee"])
+    except upbit.UpbitError as e:
+        print(f"시험 주문을 보내지 않았습니다. 거래소 조회 실패: {e}")
+        return 2
+    if krw < a.krw:
+        print(f"시험 주문을 보내지 않았습니다. 주문 가능 KRW {krw:,.0f}원이 시험 금액 {a.krw:,.0f}원보다 적습니다.")
+        return 2
+    ledger = Path(a.data) / "live" / f"smoke-{time.strftime('%Y%m%d-%H%M%S')}.jsonl"
+    ledger.parent.mkdir(parents=True, exist_ok=True)
+    b = LiveBroker(api, g, a.krw, fee, ledger)
+    now = lambda: int(time.time() * 1000)
+    print(f"{a.market} 시장가 매수 {a.krw:,.0f}원(수수료 포함)을 보냅니다. 수수료율 {fee * 100:.3f}%")
+    buy = b.buy(a.market, a.krw, [], now(), "connection test")
+    if buy is None:
+        print(f"매수가 체결되지 않았습니다: {getattr(b, 'last_reject', '') or '체결 수량 0'}")
+        print(f"업비트 앱의 주문 내역에서 직접 확인하세요. 원장: {ledger}")
+        return 2
+    print(f"  매수 체결: 수량 {buy['qty']:.8f}, 금액 {buy['value']:,.0f}원, 수수료 {buy['fee']:,.2f}원")
+    sell = b.sell(a.market, [], now(), "connection test")
+    if sell is None:
+        print(f"매도가 확인되지 않았습니다: {getattr(b, 'last_reject', '') or '체결 수량 0'}")
+        print(f"{a.market} {buy['qty']:.8f}개가 계좌에 남아 있을 수 있습니다. 업비트 앱에서 확인하고 직접 매도하세요. 원장: {ledger}")
+        return 2
+    print(f"  매도 체결: 수량 {sell['qty']:.8f}, 금액 {sell['value']:,.0f}원, 수수료 {sell['fee']:,.2f}원")
+    cost = buy["value"] + buy["fee"] - (sell["value"] - sell["fee"])
+    print(f"왕복 완료. 시험 비용 {cost:,.0f}원(수수료 {buy['fee'] + sell['fee']:,.2f}원 포함). 원장: {ledger}")
+    print("업비트 앱의 체결 내역과 위 수량, 금액, 수수료가 일치하는지 직접 대조하세요.")
+    return 0
+
+
 def _live_real(a: argparse.Namespace) -> int:
     """Start a session that sends real orders, only if every gate condition holds. Otherwise print why not."""
     from argus.exec import gate, upbit
@@ -292,6 +343,10 @@ def main(argv: list[str] | None = None) -> int:
     s = sub.add_parser("keycheck", help="read-only check of the API keys, balance and fee rates (sends no order)")
     s.add_argument("--market", default="KRW-BTC")
     s.set_defaults(fn=cmd_keycheck)
+    s = sub.add_parser("smoke", help="REAL money connection test: one small buy and its sell (run by hand)")
+    s.add_argument("--market", default="KRW-BTC")
+    s.add_argument("--krw", type=float, default=6000, help="amount including fee; above 5,000 and at most 10,000")
+    s.set_defaults(fn=cmd_smoke)
     s = sub.add_parser("spreads", help="spread survey of every KRW market (about 5 minutes)")
     s.add_argument("--out", type=Path, default=Path("docs/research/SPREADS.md"))
     s.set_defaults(fn=cmd_spreads)

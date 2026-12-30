@@ -1,11 +1,14 @@
 ﻿# Starts ARGUS in REAL-order mode. Run it yourself; nothing registers or starts it automatically.
 #   powershell -ExecutionPolicy Bypass -File scripts\start-live.ps1 -CheckOnly        # keys, fee, balance; no orders
+#   powershell -ExecutionPolicy Bypass -File scripts\start-live.ps1 -Smoke            # one small real buy and its sell
 #   powershell -ExecutionPolicy Bypass -File scripts\start-live.ps1 -Strategy S-00X   # real orders
 # Keys come from the DPAPI file written by scripts\set-keys.ps1 and exist only in this process.
 # The real terminal listens on 127.0.0.1:8788; the paper terminal stays on 8787.
 param(
     [string]$Strategy,
     [switch]$CheckOnly,
+    [switch]$Smoke,
+    [int]$Krw = 6000,
     [int]$Port = 8788
 )
 $ErrorActionPreference = "Stop"
@@ -22,6 +25,16 @@ Write-Host "== 키 점검 (읽기 전용, 주문 없음) =="
 & uv run argus keycheck
 if ($LASTEXITCODE -ne 0) { Write-Host "키 점검 실패. 실거래를 시작하지 않습니다."; exit 2 }
 if ($CheckOnly) { exit 0 }
+
+if ($Smoke) {
+    Write-Host ""
+    Write-Host "연결 시험: KRW-BTC를 실제 돈 $Krw 원어치 시장가로 사고 곧바로 팝니다. 비용은 수수료와 호가 차이입니다."
+    $typed = Read-Host "보내려면 I-ACCEPT-REAL-ORDERS 를 그대로 입력"
+    if ($typed -cne "I-ACCEPT-REAL-ORDERS") { Write-Host "입력이 다릅니다. 주문을 보내지 않습니다."; exit 2 }
+    $env:ARGUS_LIVE = $typed
+    & uv run argus smoke --krw $Krw
+    exit $LASTEXITCODE
+}
 
 if (-not $Strategy) { Write-Host "-Strategy <전략 ID> 가 필요합니다."; exit 2 }
 Write-Host ""

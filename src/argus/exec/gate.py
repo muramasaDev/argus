@@ -28,6 +28,12 @@ KILL_CHECK = "비상 정지 파일 없음"
 APPROVED: dict[str, bool] = {}
 
 
+# The connection test: one small buy and its immediate sell, started by hand. It is not a strategy and
+# is not in APPROVED, so it cannot be started as a trading session.
+SMOKE, SMOKE_MAX_KRW = "SMOKE-TEST", 10_000
+APPROVAL_CHECK = "전략 승인 (코드)"
+
+
 @dataclass
 class LiveConfig:
     enabled: bool = False
@@ -65,7 +71,7 @@ def start_checks(cfg: LiveConfig, strategy: str, root: Path, env: dict | None = 
     env = os.environ if env is None else env
     kill = Path(root) / "data" / "KILL"
     return [
-        ("전략 승인 (코드)", APPROVED.get(strategy, False), f"{strategy}: argus/exec/gate.py의 APPROVED에 없음" if not APPROVED.get(strategy) else strategy),
+        (APPROVAL_CHECK, APPROVED.get(strategy, False), f"{strategy}: argus/exec/gate.py의 APPROVED에 없음" if not APPROVED.get(strategy) else strategy),
         ("실거래 설정 enabled", cfg.enabled, "config/live.toml의 enabled = true 필요" if not cfg.enabled else "켜짐"),
         ("설정에 전략 등록", strategy in cfg.strategies, f"strategies = {cfg.strategies}"),
         ("설정에 종목 등록", bool(cfg.markets), f"markets = {cfg.markets}"),
@@ -114,3 +120,21 @@ class Gate:
                 return None, f"시간당 주문 한도 {c.max_orders_per_hour}회 도달"
             self._orders.append(now)
         return Permit(market, side, ord_type, volume, price), ""
+
+
+class SmokeGate(Gate):
+    """Gate for the connection test: at most one buy of a capped amount in one market, then its sell.
+
+    It waives only the strategy-approval check. The acknowledgement text, the API keys and the kill
+    file are required exactly as for a session.
+    """
+
+    def __init__(self, market: str, krw: float, root: Path, env: dict | None = None):
+        if not upbit.MIN_ORDER_KRW < krw <= SMOKE_MAX_KRW:
+            raise ValueError(f"시험 금액은 {upbit.MIN_ORDER_KRW:,}원 초과 {SMOKE_MAX_KRW:,}원 이하여야 합니다")
+        cfg = LiveConfig(enabled=True, strategies=[SMOKE], markets=[market], max_order_krw=krw,
+                         max_position_krw=krw, max_daily_loss_krw=krw, max_orders_per_hour=1)
+        super().__init__(cfg, SMOKE, root, env)
+
+    def _failed(self) -> list[str]:
+        return [f for f in super()._failed() if f != APPROVAL_CHECK]
