@@ -106,7 +106,7 @@
 | `logs` | 판단 기록 최근 200건 (`ts`, `kind`, `market`, `text` 및 부가 값) |
 | `blotter` | 청산된 거래 최근 200건 |
 | `equity` | 평가자산 곡선 `[초, 금액]` |
-| `account` | 브로커 요약과 `risk`(위험 한도 상태) |
+| `account` | 브로커 요약, `risk`(위험 한도 상태), `orders`(대기 중인 모의 지정가 주문: `oid`, `market`, `side`, `price`, `qty`, `filled`, `queue`, `placed_ts`, `expires_ts`) |
 | `status` | 아래 표 |
 
 `tick` 메시지는 `t: "tick"`, `status`, `account`, `eq`를 항상 담고, 바뀐 것이 있을 때만 `books`, `trades`, `candles`(종목별 마지막 봉 하나), `tickers`, `logs`를 담는다.

@@ -10,7 +10,7 @@
 <link rel="apple-touch-icon" href="/static/brand/web/app-dark.png">
 <link rel="manifest" href="/static/brand/manifest.webmanifest">
 <meta name="theme-color" content="#000000">
-<link rel="stylesheet" href="/static/style.css?v=27">
+<link rel="stylesheet" href="/static/style.css?v=28">
 </head>
 <body>
 <header class="top">
@@ -122,10 +122,10 @@
     <section class="panel strat" aria-label="전략과 위험 한도">
       <h2><span class="ttl">전략</span> <span class="sub" id="s-name"></span><span class="tag warn" id="s-status"></span></h2>
       <dl class="kv sig">
-        <div><dt>호가 불균형</dt><dd class="num" id="f-imb">–</dd></div>
-        <div><dt>체결 흐름 (10초)</dt><dd class="num" id="f-flow">–</dd></div>
-        <div><dt>왕복 비용</dt><dd class="num" id="f-cost">–</dd></div>
-        <div><dt>목표 / 손절</dt><dd class="num" id="f-tp">–</dd></div>
+        <div><dt id="l-imb">호가 불균형</dt><dd class="num" id="f-imb">–</dd></div>
+        <div><dt id="l-flow">체결 흐름 (10초)</dt><dd class="num" id="f-flow">–</dd></div>
+        <div><dt id="l-cost">왕복 비용</dt><dd class="num" id="f-cost">–</dd></div>
+        <div><dt id="l-tp">목표 / 손절</dt><dd class="num" id="f-tp">–</dd></div>
       </dl>
       <h3>위험 한도</h3>
       <dl class="kv">
@@ -220,8 +220,8 @@
 </footer>
 
 <script src="/static/vendor/lightweight-charts.js"></script>
-<script src="/static/position.js?v=1"></script>
-<script src="/static/app.js?v=15"></script>
+<script src="/static/position.js?v=2"></script>
+<script src="/static/app.js?v=17"></script>
 <script type="module" src="/static/shell.js?v=30"></script>
 </body>
 </html>
