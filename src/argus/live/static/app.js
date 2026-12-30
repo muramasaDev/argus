@@ -364,6 +364,12 @@
     drawPosition();
     const a = S.account;
     if (!a) return;
+    // A held market is marked on its tab, so a position stays visible whichever market or view is open.
+    const held = new Set(a.positions.map((x) => x.market));
+    for (const b of $("tabs").children) {
+      b.classList.toggle("held", held.has(b.dataset.m));
+      b.title = b.dataset.m + (held.has(b.dataset.m) ? " · 보유 중" : "");
+    }
     $("a-equity").textContent = krw(a.equity) + "원";
     setNum($("a-ret"), pct(a.ret), a.ret, pnl);
     $("a-seed").textContent = krw(a.seed);
