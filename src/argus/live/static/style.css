@@ -734,3 +734,33 @@ section.view { display: flex; flex-direction: column; }
 .pairs-list li:hover .pr-act, .pairs-list li[aria-selected="true"] .pr-act, .pr-act:focus-visible { visibility: visible; }
 .pr-act:hover { color: var(--ink); border-color: var(--muted); }
 .pairs-empty { margin: 0; padding: 16px 12px; color: var(--muted); }
+
+/* ---- order book, second pass: sell side red and buy side green as on an exchange ladder; the last price between them;
+   the bid and ask share of the best five levels as one bar under the book; pointing at a level sums the book to it ---- */
+.lv.ask .px { color: var(--down); }
+.lv.bid .px { color: var(--up); }
+.lv i { top: 0; bottom: 0; }
+.lv.ask i { background: rgba(255, 90, 82, .14); }
+.lv.bid i { background: rgba(61, 220, 132, .14); }
+.lv.in { background: var(--raise); }
+.lv { cursor: default; }
+.mid { display: flex; align-items: baseline; gap: 8px; height: 40px; padding: 0 12px; align-items: center; }
+.mid-px { font-size: 16px; font-weight: 600; color: var(--ink); }
+.mid-px.up, .mid-chg.up { color: var(--up); }
+.mid-px.down, .mid-chg.down { color: var(--down); }
+.mid-chg { font-size: 13px; }
+.mid-sp { margin-left: auto; font-size: 13px; color: var(--text); white-space: nowrap; }
+.ratio { flex: none; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 8px; height: 28px; padding: 0 12px; border-top: 1px solid var(--line); font-size: 13px; }
+.ratio .up { color: var(--up); }
+.ratio .down { color: var(--down); }
+.ratio .imb { margin-top: 0; height: 4px; background: var(--down); opacity: .9; }
+.ratio .imb i { opacity: 1; }
+.book { position: relative; }
+.bk-sum { position: absolute; left: calc(100% + 4px); z-index: 25; margin: 0; padding: 8px 12px; min-width: 176px; background: var(--raise); border: 1px solid var(--line); border-radius: 4px; font-size: 13px; pointer-events: none; }
+.bk-sum[hidden] { display: none; }
+.bk-sum div { display: flex; justify-content: space-between; gap: 16px; line-height: 20px; }
+.bk-sum dt { color: var(--muted); }
+.bk-sum dd { margin: 0; color: var(--ink); }
+.ch-tools { align-items: center; gap: 8px; }
+.ch-tools .sgroup button { height: 28px; }
+@media (max-width: 1500px) { .chart h2 #ch-stats { display: none; } }

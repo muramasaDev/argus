@@ -3,6 +3,7 @@
   "use strict";
   const $ = (id) => document.getElementById(id);
   const KST = 9 * 3600;
+  const API = "/api/v1";      // the same prefix views/http.js uses; this script is not a module
   const S = {
     markets: [], sel: null, fee: 0, strategy: null,
     books: {}, tickers: {}, candles: {}, trades: {}, logs: [], blotter: [],
@@ -52,11 +53,64 @@
   const bar = (c) => ({ time: c.time + KST, open: c.open, high: c.high, low: c.low, close: c.close });
   const vbar = (c) => ({ time: c.time + KST, value: c.volume, color: c.close >= c.open ? "rgba(61,220,132,.5)" : "rgba(255,90,82,.5)" });
 
-  function drawChart() {
-    const cs = S.candles[S.sel] || [];
+  // ---------- timeframe of the main chart ----------
+  // One-minute bars come live from the terminal. Longer bars are asked from the exchange for the selected market,
+  // refreshed every 15 seconds, and their last bar follows the live price in between. A period without a trade has no bar.
+  const UNITS = [["1", "1분"], ["5", "5분"], ["15", "15분"], ["60", "1시간"], ["240", "4시간"], ["D", "일"]];
+  const UNIT_S = { 1: 60, 5: 300, 15: 900, 60: 3600, 240: 14400, D: 86400 };
+  const U = { unit: "1", rows: [], key: "", seq: 0 };
+  try { const u = localStorage.getItem("argus.chart.unit"); if (UNIT_S[u]) U.unit = u; } catch { /* private mode */ }
+  const chartRows = () => (U.unit === "1" ? S.candles[S.sel] || [] : U.key === S.sel + "|" + U.unit ? U.rows : []);
+  async function loadUnit(full) {
+    if (U.unit === "1" || !S.sel) return;
+    const key = S.sel + "|" + U.unit, seq = ++U.seq;
+    let rows;
+    try {
+      const r = await fetch(`${API}/market/candles?${new URLSearchParams({ market: S.sel, unit: U.unit, count: full ? 300 : 3 })}`);
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      rows = (await r.json()).candles;
+    } catch { if (full) $("ch-note").textContent = "봉 조회 실패. 15초 뒤 다시 시도합니다"; return; }
+    if (seq !== U.seq || key !== S.sel + "|" + U.unit) return;          // another market or timeframe was chosen meanwhile
+    if (full || U.key !== key) { U.rows = rows; U.key = key; }
+    else for (const k of rows) {
+      const i = U.rows.findIndex((x) => x.time === k.time);
+      if (i >= 0) U.rows[i] = k; else if (k.time > U.rows[U.rows.length - 1].time) U.rows.push(k);
+    }
+    paintChart(full);
+  }
+  setInterval(() => { if (U.unit !== "1" && document.body.dataset.view === "trade") loadUnit(U.key !== S.sel + "|" + U.unit); }, 15000);
+  function paintChart(fit) {
+    const cs = chartRows();
     candle.setData(cs.map(bar));
     volume.setData(cs.map(vbar));
+    $("ch-note").textContent = UNITS.find((x) => x[0] === U.unit)[1] + " 봉, KST";
     drawMarkers();
+    if (fit) chart.timeScale().scrollToRealTime();
+  }
+  function setUnit(u) {
+    U.unit = u;
+    try { localStorage.setItem("argus.chart.unit", u); } catch { /* private mode */ }
+    for (const b of $("ch-units").children) b.setAttribute("aria-pressed", String(b.dataset.u === u));
+    drawChart();
+  }
+  $("ch-units").replaceChildren(...UNITS.map(([u, label]) => {
+    const b = document.createElement("button");
+    b.type = "button"; b.dataset.u = u; b.textContent = label; b.setAttribute("aria-pressed", String(u === U.unit));
+    b.onclick = () => setUnit(u);
+    return b;
+  }));
+  // The live one-minute bar moves the last longer bar until the next refresh brings the exchange's own figure.
+  function followLive(k) {
+    const last = U.rows[U.rows.length - 1];
+    if (U.unit === "1" || U.key !== S.sel + "|" + U.unit || !last || k.time < last.time) return;
+    if (k.time >= last.time + UNIT_S[U.unit]) return;                    // a new bar began: the refresh adds it
+    last.close = k.close; last.high = Math.max(last.high, k.high); last.low = Math.min(last.low, k.low);
+    candle.update(bar(last));
+  }
+
+  function drawChart() {
+    if (U.unit !== "1" && U.key !== S.sel + "|" + U.unit) { candle.setData([]); volume.setData([]); candle.setMarkers([]); loadUnit(true); }
+    else paintChart(false);
     drawLevels();
   }
   // Levels of the open position on the selected market: average entry, take-profit and stop of the running strategy.
@@ -86,12 +140,12 @@
     $("ch-pos").innerHTML = items.map(([k, v, cls]) => `<div><dt>${k}</dt><dd class="num ${cls}">${v}</dd></div>`).join("");
   }
   function drawMarkers() {
-    const first = (S.candles[S.sel] || [])[0];
+    const first = chartRows()[0], step = UNIT_S[U.unit];
     if (!first) return candle.setMarkers([]);
     const ms = S.logs
       .filter((l) => l.market === S.sel && (l.kind === "ENTRY" || l.kind === "EXIT") && l.ts / 1000 >= first.time)
       .map((l) => ({
-        time: Math.floor(l.ts / 60000) * 60 + KST,
+        time: (U.unit === "D" ? Math.floor(l.ts / 86400000) * 86400 : Math.floor((l.ts / 1000 + KST) / step) * step - KST) + KST,
         position: l.kind === "ENTRY" ? "belowBar" : "aboveBar",
         shape: l.kind === "ENTRY" ? "arrowUp" : "arrowDown",
         color: C("--amber"),
@@ -114,6 +168,26 @@
   askRows.forEach((o, i) => { o.r.style.order = N - i; }); // best ask sits next to the spread row
   const bidRows = mkRows($("bids"), "bid");
 
+  // Pointing at a level sums the book from the best price to that level: what a market order of that size would pay.
+  const hover = { side: null, i: -1 };
+  function drawBookSum() {
+    const b = S.books[S.sel], box = $("bk-sum");
+    const lv = b && hover.side ? (hover.side === "ask" ? b.a : b.b).slice(0, hover.i + 1) : [];
+    const rows = hover.side === "ask" ? askRows : bidRows;
+    for (const set of [askRows, bidRows]) set.forEach((o, i) => o.r.classList.toggle("in", set === rows && hover.side != null && i <= hover.i));
+    box.hidden = !lv.length;
+    if (!lv.length) return;
+    const q = lv.reduce((s, l) => s + l[1], 0), v = lv.reduce((s, l) => s + l[0] * l[1], 0);
+    $("bk-avg").textContent = krw(v / q);
+    $("bk-qty").textContent = q.toFixed(4);
+    $("bk-amt").textContent = krw(Math.round(v)) + "원";
+    box.style.top = (rows[hover.i].r.getBoundingClientRect().top - box.offsetParent.getBoundingClientRect().top) + "px";
+  }
+  for (const [set, side] of [[askRows, "ask"], [bidRows, "bid"]]) set.forEach((o, i) => {
+    o.r.addEventListener("mouseenter", () => { hover.side = side; hover.i = i; drawBookSum(); });
+    o.r.addEventListener("mouseleave", () => { if (hover.side === side && hover.i === i) { hover.side = null; drawBookSum(); } });
+  });
+
   function drawBook() {
     const b = S.books[S.sel];
     if (!b) return;
@@ -125,7 +199,6 @@
       if (!l) { o.r.style.visibility = "hidden"; return; }
       o.r.style.visibility = "";
       o.px.textContent = krw(l[0]);
-      o.px.className = "px " + (prev ? cls(l[0] - prev) : "");
       o.sz.textContent = l[1].toFixed(4);
       o.amt.textContent = (l[0] * l[1] / 1e6).toFixed(1);
       o.bar.style.width = Math.min(100, l[1] / max * 100).toFixed(1) + "%";
@@ -135,11 +208,20 @@
     for (let i = 0; i < N; i++) { fill(askRows, b.a, i, i === 0); fill(bidRows, b.b, i, i === 0); }
 
     const ask = b.a[0][0], bid = b.b[0][0];
-    $("mid-spread").textContent = krw(ask - bid) + "원  " + ((ask - bid) / ((ask + bid) / 2) * 100).toFixed(3) + "%";
+    $("mid-spread").textContent = krw(ask - bid) + "  " + ((ask - bid) / ((ask + bid) / 2) * 100).toFixed(3) + "%";
+    const tk = S.tickers[S.sel] || {};
+    const last = tk.price != null ? tk.price : (ask + bid) / 2;
+    $("mid-px").textContent = krw(last);
+    $("mid-px").className = "mid-px num " + (prev ? cls(last - prev) : "");
+    $("mid-chg").textContent = prev ? pct(last / prev - 1) : "";
+    $("mid-chg").className = "mid-chg num " + (prev ? cls(last - prev) : "");
+    drawBookSum();
     const d = (S.strategy && S.strategy.params.depth) || 5;
     const sa = b.a.slice(0, d).reduce((s, l) => s + l[1], 0), sb = b.b.slice(0, d).reduce((s, l) => s + l[1], 0);
     const imb = sa + sb > 0 ? (sb - sa) / (sb + sa) : 0;
-    $("mid-imb").textContent = (sb / (sa + sb) * 100).toFixed(0) + "%";
+    const share = Math.round(sb / (sa + sb) * 100);
+    $("mid-imb").textContent = "매수 " + share + "%";
+    $("mid-imb-s").textContent = (100 - share) + "% 매도";
     $("imb-bar").style.transform = `scaleX(${(sb / (sa + sb)).toFixed(3)})`;
     if (S.strategy && S.strategy.trend) {
       // The daily rule compares yesterday's close with its 20-day mean; the book only decides what the entry costs.
@@ -287,7 +369,6 @@
     }
     $("ready-n").textContent = items.length ? "잠금 " + open : "";
   }
-  const API = "/api/v1";      // the same prefix views/http.js uses; this script is not a module
   const SUBS = { account: "수수료 차감 후", log: "결정과 거절 사유", blotter: "수수료 차감 후", research: "사전 기준 판정", ready: "실주문 잠금", racct: "조회 전용" };
   function showLower(which) {
     for (const k of Object.keys(SUBS)) {
@@ -671,7 +752,7 @@
     if (m.candles) for (const [c, k] of Object.entries(m.candles)) {
       const cs = (S.candles[c] = S.candles[c] || []);
       if (cs.length && cs[cs.length - 1].time === k.time) cs[cs.length - 1] = k; else cs.push(k);
-      if (c === S.sel) { candle.update(bar(k)); volume.update(vbar(k)); }
+      if (c === S.sel) { if (U.unit === "1") { candle.update(bar(k)); volume.update(vbar(k)); } else followLive(k); }
     }
     if (m.logs) {
       S.logs.push(...m.logs);
