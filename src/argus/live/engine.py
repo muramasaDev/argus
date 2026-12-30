@@ -379,6 +379,8 @@ async def _start(app: web.Application) -> None:
                         asyncio.create_task(clock.keep_measuring())]
     if app.get("account"):
         app["tasks"].append(asyncio.create_task(app["account"].keep_refreshing()))
+    if app.get("market_data"):
+        app["tasks"].append(asyncio.create_task(app["market_data"].keep_polling()))
 
 
 async def _stop(app: web.Application) -> None:
@@ -430,6 +432,11 @@ def make_app(engine: Engine, port: int, account=None) -> web.Application:
     app.router.add_get("/api/research", research_handler)
     app.router.add_get("/api/readiness", readiness_handler)
     app.router.add_get("/api/account", account_handler)
+    from argus.live import market_api
+
+    app["market_data"] = market_api.MarketData()
+    for method, path, handler in market_api.routes():
+        app.router.add_route(method, path, handler)
     app.router.add_static("/static", STATIC)
     app.on_startup.append(_start)
     app.on_cleanup.append(_stop)

@@ -10,7 +10,7 @@
 <link rel="apple-touch-icon" href="/static/brand/web/app-dark.png">
 <link rel="manifest" href="/static/brand/manifest.webmanifest">
 <meta name="theme-color" content="#000000">
-<link rel="stylesheet" href="/static/style.css?v=7">
+<link rel="stylesheet" href="/static/style.css?v=9">
 </head>
 <body>
 <header class="top">
@@ -35,7 +35,22 @@
 
 <div class="banner" id="banner" hidden></div>
 
-<main class="grid">
+<div class="shell">
+<nav class="rail" aria-label="화면">
+  <div class="rail-group"><h2>매매</h2>
+    <button data-go="trade" aria-current="page"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3.5h5M2 6.5h5M2 9.5h5M2 12.5h5M9.5 3v10M12.5 5v6"/></svg><span>주문·호가</span></button>
+    <button data-go="multi"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="2" width="5" height="5" rx="1"/><rect x="9" y="2" width="5" height="5" rx="1"/><rect x="2" y="9" width="5" height="5" rx="1"/><rect x="9" y="9" width="5" height="5" rx="1"/></svg><span>멀티 차트</span></button>
+  </div>
+  <div class="rail-group"><h2>시장</h2>
+    <button data-go="market"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="2" width="7" height="12" rx="1"/><rect x="9" y="2" width="5" height="6" rx="1"/><rect x="9" y="8" width="5" height="6" rx="1"/></svg><span>시세 현황</span></button>
+  </div>
+  <div class="rail-group"><h2>운영</h2>
+    <button data-go="system"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8h2.5l1.5-4 2.5 8 1.5-4H14"/></svg><span>연결·점검</span></button>
+  </div>
+  <button id="rail-toggle" class="rail-fold" aria-expanded="true" title="메뉴 접기 / 펴기"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M9.5 4 5.5 8l4 4"/></svg><span>메뉴 접기</span></button>
+</nav>
+<div class="views">
+<main class="grid view" data-view="trade">
   <div class="left">
   <section class="panel book" aria-label="호가">
     <h2><span class="ttl">호가</span> <span class="sub" id="book-code"></span><span class="right sub" id="book-age"></span></h2>
@@ -147,6 +162,11 @@
   </section>
   </div>
 </main>
+<section class="view" data-view="multi" hidden></section>
+<section class="view" data-view="market" hidden></section>
+<section class="view" data-view="system" hidden></section>
+</div>
+</div>
 
 <footer class="cmdbar">
   <section class="help" id="help" hidden aria-label="도움말">
@@ -178,6 +198,7 @@
 </footer>
 
 <script src="/static/vendor/lightweight-charts.js"></script>
-<script src="/static/app.js?v=6"></script>
+<script src="/static/app.js?v=9"></script>
+<script type="module" src="/static/shell.js?v=9"></script>
 </body>
 </html>

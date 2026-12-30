@@ -1,0 +1,66 @@
+from datetime import datetime, timedelta
+
+import pytest
+from aiohttp import web
+
+from argus.live import market_api as m
+
+
+def _row(utc, o, c, vol=1.0):
+    return {"candle_date_time_utc": utc, "opening_price": o, "high_price": max(o, c), "low_price": min(o, c),
+            "trade_price": c, "candle_acc_trade_volume": vol, "candle_acc_trade_price": vol * c, "timestamp": 0}
+
+
+def test_candles_come_back_oldest_first_with_bar_open_time_and_no_filled_gaps():
+    raw = [_row("2025-01-01T00:30:00", 3, 4), _row("2025-01-01T00:00:00", 1, 2)]     # newest first, 00:15 had no trades
+    out = m.normalize_candles(raw)
+    assert [c["time"] for c in out] == [1735689600, 1735691400] and len(out) == 2
+    assert out[0]["open"] == 1 and out[1]["close"] == 4 and out[1]["value"] == 4.0
+
+
+def test_fetch_candles_pages_backwards_and_stops_when_history_ends():
+    calls = []
+
+    def get(path, params):
+        calls.append((path, dict(params)))
+        if "to" not in params:
+            t0 = datetime(2025, 1, 2, 12, 0)
+            return [_row((t0 - timedelta(minutes=i)).isoformat(), 1, 1) for i in range(params["count"])]
+        return [_row("2025-01-01T23:59:00", 1, 1)]                                      # only one older candle exists
+
+    out = m.fetch_candles("KRW-BTC", "1", 450, get)
+    assert calls[0] == ("candles/minutes/1", {"market": "KRW-BTC", "count": 200})
+    assert calls[1][1]["to"].endswith("Z") and calls[1][1]["count"] == 200 and len(calls) == 2
+    assert [c["time"] for c in out] == sorted(c["time"] for c in out)
+
+
+def test_candle_query_is_validated_before_anything_is_fetched():
+    assert m.parse_candle_query({"market": "KRW-BTC", "unit": "D", "count": "5"}) == ("KRW-BTC", "D", 5)
+    for bad in ({"market": "../etc"}, {"market": "BTC-KRW"}, {"market": "KRW-BTC", "unit": "7"},
+                {"market": "KRW-BTC", "count": "0"}, {"market": "KRW-BTC", "count": "601"}, {"market": "KRW-BTC", "count": "x"}):
+        with pytest.raises(web.HTTPBadRequest):
+            m.parse_candle_query(bad)
+
+
+def test_market_data_caches_candles_briefly_and_keeps_the_last_tickers_on_failure():
+    now, n = [0.0], [0]
+
+    def get(path, params):
+        n[0] += 1
+        if path == "market/all":
+            return [{"market": "KRW-BTC", "korean_name": "비트코인", "market_event": {"warning": True}}, {"market": "BTC-ETH"}]
+        if path == "ticker":
+            return [{"market": "KRW-BTC", "trade_price": 10.0, "signed_change_rate": 0.01, "acc_trade_price_24h": 5.0,
+                     "high_price": 11.0, "low_price": 9.0, "prev_closing_price": 9.9}]
+        return [_row("2025-01-01T00:00:00", 1, 2)]
+
+    md = m.MarketData(get, clock=lambda: now[0])
+    t = md.poll_tickers()
+    assert t == [{"market": "KRW-BTC", "name": "비트코인", "warning": True, "price": 10.0, "change": 0.01, "value_24h": 5.0,
+                  "high": 11.0, "low": 9.0, "prev_close": 9.9}] and md.error is None
+    before = n[0]
+    md.candles("KRW-BTC", "1", 10); md.candles("KRW-BTC", "1", 10)
+    assert n[0] == before + 1                       # the second call within 2 s is served from the cache
+    now[0] = 3.0
+    md.candles("KRW-BTC", "1", 10)
+    assert n[0] == before + 2

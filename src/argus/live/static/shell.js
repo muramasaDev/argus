@@ -1,0 +1,72 @@
+// Application shell: left navigation, view switching and the market snapshot shared by the views.
+// The order and quote screen (app.js) keeps running underneath; the other views poll only while visible.
+import * as multichart from "./views/multichart.js";
+import * as market from "./views/market.js";
+import * as system from "./views/system.js";
+
+const VIEWS = { trade: null, multi: multichart, market, system };
+const KEY = "argus.shell.v1";
+let snapshot = { ts: null, error: null, markets: [] };
+let current = "trade";
+const mounted = new Set();
+
+export const markets = () => snapshot.markets;
+export const marketsMeta = () => ({ ts: snapshot.ts, error: snapshot.error });
+export const signClass = (x) => (x > 0 ? "up" : x < 0 ? "down" : "");
+export const fmtPct = (x) => (x == null ? "–" : (x > 0 ? "+" : "") + (x * 100).toFixed(2) + "%");
+export function fmtPrice(px) {
+  if (px == null) return "–";
+  const d = px >= 100 ? 0 : px >= 1 ? 2 : px >= 0.01 ? 4 : 6;
+  return px.toLocaleString("ko-KR", { minimumFractionDigits: d, maximumFractionDigits: d });
+}
+export function fmtValue(krw) {
+  if (krw == null) return "–";
+  if (krw >= 1e12) return (krw / 1e12).toFixed(2) + "조";
+  if (krw >= 1e8) return Math.round(krw / 1e8).toLocaleString("ko-KR") + "억";
+  return Math.round(krw / 1e6).toLocaleString("ko-KR") + "백만";
+}
+
+async function pollMarkets() {
+  try {
+    const r = await fetch("/api/markets");
+    if (r.ok) snapshot = await r.json();
+  } catch { /* keep the last snapshot; its age shows in the views */ }
+}
+
+export function go(name) {
+  if (!(name in VIEWS)) return;
+  const prev = VIEWS[current];
+  if (prev && current !== name) prev.hide();
+  current = name;
+  for (const el of document.querySelectorAll(".view")) el.hidden = el.dataset.view !== name;
+  for (const a of document.querySelectorAll(".rail [data-go]")) a.setAttribute("aria-current", a.dataset.go === name ? "page" : "false");
+  document.body.dataset.view = name;
+  const v = VIEWS[name];
+  if (v) {
+    if (!mounted.has(name)) { v.mount(document.querySelector(`.view[data-view="${name}"]`)); mounted.add(name); }
+    v.show();
+  }
+  save();
+}
+
+function save() {
+  localStorage.setItem(KEY, JSON.stringify({ view: current, narrow: document.body.classList.contains("rail-narrow") }));
+}
+
+function init() {
+  let saved = {};
+  try { saved = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { /* first run */ }
+  document.body.classList.toggle("rail-narrow", !!saved.narrow);
+  for (const a of document.querySelectorAll(".rail [data-go]")) a.onclick = () => go(a.dataset.go);
+  const toggle = document.getElementById("rail-toggle");
+  toggle.onclick = () => {
+    const narrow = document.body.classList.toggle("rail-narrow");
+    toggle.setAttribute("aria-expanded", !narrow);
+    save();
+    window.dispatchEvent(new Event("resize"));
+  };
+  toggle.setAttribute("aria-expanded", !saved.narrow);
+  pollMarkets().then(() => go(saved.view in VIEWS ? saved.view : "trade"));
+  setInterval(pollMarkets, 5000);
+}
+init();

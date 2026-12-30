@@ -1,0 +1,75 @@
+// Candle chart factory shared by the multi-chart and analysis views.
+// Times from the server are bar-open UTC seconds; the axis is shown in KST like the rest of the terminal.
+const LW = window.LightweightCharts;
+const KST = 9 * 3600;
+const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+
+export const UNITS = [["1", "1분"], ["5", "5분"], ["15", "15분"], ["60", "1시간"], ["240", "4시간"], ["D", "일"]];
+
+export function sma(values, n) {
+  const out = new Array(values.length).fill(null);
+  let sum = 0;
+  for (let i = 0; i < values.length; i++) {
+    sum += values[i];
+    if (i >= n) sum -= values[i - n];
+    if (i >= n - 1) out[i] = sum / n;
+  }
+  return out;
+}
+
+export function priceFormat(px) {
+  const precision = px >= 100 ? 0 : px >= 1 ? 2 : px >= 0.01 ? 4 : 6;
+  return { type: "price", precision, minMove: 1 / 10 ** precision };
+}
+
+export function makeChart(el) {
+  const up = css("--up"), down = css("--down"), grid = css("--line-soft");
+  const chart = LW.createChart(el, {
+    autoSize: true,
+    layout: { background: { color: "transparent" }, textColor: css("--muted"), fontFamily: css("--sans"), fontSize: 11 },
+    grid: { vertLines: { color: grid }, horzLines: { color: grid } },
+    rightPriceScale: { borderColor: css("--line") },
+    timeScale: { borderColor: css("--line"), timeVisible: true, secondsVisible: false, rightOffset: 4 },
+    crosshair: { mode: LW.CrosshairMode.Normal },
+    localization: { locale: "ko-KR" },
+  });
+  const candles = chart.addCandlestickSeries({ upColor: up, downColor: down, borderUpColor: up, borderDownColor: down, wickUpColor: up, wickDownColor: down });
+  const volume = chart.addHistogramSeries({ priceFormat: { type: "volume" }, priceScaleId: "vol", lastValueVisible: false, priceLineVisible: false });
+  chart.priceScale("vol").applyOptions({ scaleMargins: { top: 0.82, bottom: 0 } });
+  const overlays = new Map();   // id -> line series
+  let rows = [];
+
+  function setData(next, fit) {
+    rows = next;
+    if (!rows.length) { candles.setData([]); volume.setData([]); return; }
+    candles.applyOptions({ priceFormat: priceFormat(rows[rows.length - 1].close) });
+    candles.setData(rows.map((c) => ({ time: c.time + KST, open: c.open, high: c.high, low: c.low, close: c.close })));
+    volume.setData(rows.map((c) => ({ time: c.time + KST, value: c.volume, color: c.close >= c.open ? "rgba(255,90,82,.42)" : "rgba(88,166,255,.42)" })));
+    for (const [id, o] of overlays) o.series.setData(o.compute(rows));
+    if (fit) chart.timeScale().fitContent();
+  }
+
+  // compute(rows) returns [{time, value}] in chart time; rows without a value are left out, never interpolated.
+  function setOverlay(id, compute, color) {
+    removeOverlay(id);
+    const series = chart.addLineSeries({ color, lineWidth: 1, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false });
+    overlays.set(id, { series, compute });
+    if (rows.length) series.setData(compute(rows));
+  }
+  function removeOverlay(id) {
+    const o = overlays.get(id);
+    if (o) { chart.removeSeries(o.series); overlays.delete(id); }
+  }
+  const maOverlay = (n) => (r) => {
+    const v = sma(r.map((c) => c.close), n);
+    return r.map((c, i) => (v[i] == null ? null : { time: c.time + KST, value: v[i] })).filter(Boolean);
+  };
+
+  return { chart, candles, setData, setOverlay, removeOverlay, maOverlay, toChartTime: (t) => t + KST, destroy: () => chart.remove() };
+}
+
+export async function getCandles(market, unit, count = 300) {
+  const r = await fetch(`/api/candles?market=${encodeURIComponent(market)}&unit=${unit}&count=${count}`);
+  if (!r.ok) throw new Error((await r.text()) || `HTTP ${r.status}`);
+  return (await r.json()).candles;
+}
