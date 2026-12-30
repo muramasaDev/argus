@@ -210,6 +210,7 @@ def test_websocket_rejects_foreign_origins():
 
 def test_research_summary_reads_result_files(tmp_path):
     import json
+    from pathlib import Path
 
     from argus.live import research
 
@@ -295,3 +296,27 @@ def test_market_data_reports_listing_age_and_looks_up_traded_markets_first():
     assert md.listing_age("KRW-ZZZ") == (True, 30)
     md.check_listing_age("KRW-AAA")
     assert md.listing_age("KRW-AAA") == (True, None)
+
+
+def test_position_box_figures_when_holding():
+    """The chart's status box, checked through node because the figures are computed in the browser."""
+    import json
+    from pathlib import Path
+    import shutil
+    import subprocess
+
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("node is not installed")
+    static = Path(__file__).resolve().parents[1] / "src" / "argus" / "live" / "static"
+    script = ("const f = require('./position.js').positionItems;"
+              "const p = {qty: 0.0002, avg_cost: 65032500, value: 13130, ret: 0.0095};"
+              "console.log(JSON.stringify([f(p, 'KRW-BTC', 0.0005, {tp: 0.003, sl: 0.002}, true),"
+              " f({...p, value: 12900, ret: -0.0082}, 'KRW-BTC', 0.0005, null, true), f(null, 'KRW-BTC', 0.0005, null, false)]))")
+    out = subprocess.run([node, "-e", script], cwd=static, capture_output=True, text=True, encoding="utf-8", check=True).stdout
+    gain, loss, flat = json.loads(out)
+    assert gain[0] == ["보유", "0.0002 BTC", ""] and gain[1][1] == "65,032,500"
+    assert gain[2] == ["평가손익", "+124원 (+0.95%)", "gain"]
+    assert gain[3] == ["익절까지", "-0.69%", ""] and gain[4] == ["손절까지", "-1.19%", ""]   # price is already past the target
+    assert loss[2] == ["평가손익", "-106원 (-0.82%)", "loss"] and len(loss) == 3              # no exits without parameters
+    assert flat == [["보유", "없음", ""], ["자동 진입", "꺼짐", ""]]

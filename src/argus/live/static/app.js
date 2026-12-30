@@ -77,21 +77,10 @@
     if (prm && prm.sl) add(entry * (1 - prm.sl), "손절 기준", C("--loss"), 2);
   }
   function drawPosition() {
-    // Status box over the chart: what is held in this market and how far the exits are.
-    const host = $("ch-pos");
+    // Status box over the chart: what is held in this market and how far the exits are. The figures come from position.js.
     const p = S.account && S.account.positions.find((x) => x.market === S.sel);
-    const item = (k, v, cls = "") => `<div><dt>${k}</dt><dd class="num ${cls}">${v}</dd></div>`;
-    if (!p) {
-      host.innerHTML = item("보유", "없음") + item("자동 진입", S.status && S.status.auto ? "켜짐" : "꺼짐");
-      return;
-    }
-    const mark = p.value / p.qty, entry = p.avg_cost / (1 + S.fee), upnl = p.value - p.qty * p.avg_cost;
-    const prm = S.strategy && S.strategy.params;
-    let html = item("보유", qty(p.qty) + " " + S.sel.replace("KRW-", "")) + item("평단", krw(p.avg_cost)) +
-      item("평가손익", `${signed(upnl)}원 (${pct(p.ret)})`, pnl(p.ret));
-    if (prm && prm.tp) html += item("익절까지", pct(entry * (1 + prm.tp) / mark - 1));
-    if (prm && prm.sl) html += item("손절까지", pct(entry * (1 - prm.sl) / mark - 1));
-    host.innerHTML = html;
+    const items = window.ArgusPosition.positionItems(p, S.sel || "", S.fee, S.strategy && S.strategy.params, S.status && S.status.auto);
+    $("ch-pos").innerHTML = items.map(([k, v, cls]) => `<div><dt>${k}</dt><dd class="num ${cls}">${v}</dd></div>`).join("");
   }
   function drawMarkers() {
     const first = (S.candles[S.sel] || [])[0];
