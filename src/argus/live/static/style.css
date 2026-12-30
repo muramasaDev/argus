@@ -489,3 +489,4 @@ section.view { display: flex; flex-direction: column; }
 .dp-msg { position: static; margin: 8px 16px; }
 .dp-side .an-note { border-bottom: 0; border-top: 1px solid var(--line-soft); }
 .dp-walls td { height: 24px; }
+.wt-table td.wt-name.warn { color: var(--amber); }

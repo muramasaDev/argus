@@ -70,7 +70,8 @@ function drawTable() {
     cell(fmtPct(m.change), "num " + signClass(m.change));
     cell(fmtValue(m.value_24h), "num");
     cell(fmtPrice(m.high), "num"); cell(fmtPrice(m.low), "num");
-    cell(m.warning ? "유의" : "", m.warning ? "warn" : "");
+    const tags = [m.warning ? "유의" : "", m.young_days != null ? `상장 ${m.young_days}일` : ""].filter(Boolean).join(" · ");
+    cell(tags, tags ? "warn" : "");
     tr.onclick = () => { multichart.open(m.market); go("multi"); };
     tr.onkeydown = (e) => { if (e.key === "Enter") tr.onclick(); };
     return tr;
