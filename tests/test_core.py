@@ -1,6 +1,8 @@
 """Hand-checked tests for indicators, simulator and statistics. No network, no real data."""
 from datetime import datetime, timedelta, timezone
 
+import math
+
 import numpy as np
 import pytest
 
@@ -459,3 +461,23 @@ def test_ntp_measure_needs_agreeing_servers(monkeypatch):
     assert clock.measure(("a", "b")) is None and clock.offset_ms == 2050.0  # disagreement: keep the last value
     monkeypatch.setattr(clock, "query", lambda s, timeout=2.0: (1.0, 0.01) if s == "a" else None)
     assert clock.measure(("a", "b")) is None
+
+
+def test_exp011_measures_use_new_york_time_and_never_fill_a_missing_bar():
+    from datetime import date, datetime, timedelta, timezone
+
+    from argus.experiments import exp011
+
+    utc = timezone.utc
+    assert exp011.at(date(2024, 1, 31), "14:00") == datetime(2024, 1, 31, 19, 0, tzinfo=utc)   # winter: UTC-5
+    assert exp011.at(date(2024, 6, 12), "08:30") == datetime(2024, 6, 12, 12, 30, tzinfo=utc)  # summer: UTC-4
+    t = datetime(2024, 1, 31, 19, 0, tzinfo=utc)
+    px = {t - timedelta(hours=24): 100.0, t: 110.0, t + timedelta(minutes=30): 99.0, t + timedelta(hours=1): 121.0,
+          t + timedelta(hours=4, minutes=30): 90.0}
+    m = exp011.measures(px, t)
+    assert m["abs1h"] == pytest.approx(math.log(1.1)) and m["pre24"] == pytest.approx(math.log(1.1))
+    assert m["cont"] == pytest.approx(-math.log(90 / 99))   # first move was down, so the rule is short the next 4 hours
+    del px[t + timedelta(hours=1)]
+    assert exp011.measures(px, t) is None
+    b = exp011.boot(np.array([0.01, 0.02, 0.03, 0.04]))
+    assert b["mean"] == pytest.approx(0.025) and b["p"] < 0.05 and exp011.boot(np.array([]))["mean"] is None

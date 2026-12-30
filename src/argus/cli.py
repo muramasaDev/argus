@@ -133,6 +133,16 @@ def cmd_exp010(a: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_exp011(a: argparse.Namespace) -> int:
+    from argus.experiments import exp011
+
+    res = exp011.main(Path(a.data), a.events, a.out)
+    for c in res["cells"]:
+        print(f"{c['market']} {c['event']} {c['hyp']}: {c['verdict']}")
+    print(f"report: {a.out / 'report.md'}")
+    return 0
+
+
 def cmd_ready(a: argparse.Namespace) -> int:
     from argus import readiness
 
@@ -355,6 +365,10 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--out", type=Path, default=Path("docs/experiments/EXP-010"))
     s.add_argument("--fetch", action="store_true", help="download the free files first (no key, 2026 is never fetched)")
     s.set_defaults(fn=cmd_exp010)
+    s = sub.add_parser("exp011", help="event study around scheduled FOMC statements and US CPI releases")
+    s.add_argument("--out", type=Path, default=Path("docs/experiments/EXP-011"))
+    s.add_argument("--events", type=Path, default=Path("config/macro_events.json"))
+    s.set_defaults(fn=cmd_exp011)
     s = sub.add_parser("ready", help="checklist of what still blocks real trading (read-only)")
     s.set_defaults(fn=cmd_ready)
     s = sub.add_parser("keycheck", help="read-only check of the API keys, balance and fee rates (sends no order)")
