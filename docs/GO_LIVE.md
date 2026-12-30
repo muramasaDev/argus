@@ -10,7 +10,7 @@
 | 2 | 모의투자 전진 관측에서 재현된다 | 연구 | 미충족 |
 | 3 | 그 전략을 `src/argus/exec/gate.py`의 `APPROVED`에 추가한다(코드 변경, git 기록) | 소유자 승인 후 | 비어 있음 |
 | 4 | 터미널에 그 전략의 실행 코드가 있다 | 개발 | S-003만 있음(전진 관측 36건 전패) |
-| 5 | `config/live.toml`에 `enabled = true`, 전략, 종목, 한도를 적는다 | 소유자 | 파일 없음 |
+| 5 | `config/live.toml`에 `enabled = true`, 전략, 종목, 한도를 적는다 | 소유자 | 파일 있음, 꺼짐 |
 | 6 | 환경 변수 `ARGUS_LIVE=I-ACCEPT-REAL-ORDERS` | 소유자 | 없음 |
 | 7 | 환경 변수 `ARGUS_UPBIT_ACCESS_KEY`, `ARGUS_UPBIT_SECRET_KEY` | 소유자 | 없음 |
 | 8 | `data/KILL` 파일이 없다 | – | 없음(충족) |
@@ -25,9 +25,21 @@
 - 키는 소스, 설정 파일, 로그에 적지 않는다. 환경 변수로만 넣는다. ARGUS는 키를 출력하지 않는다.
 - 연구·기록용 PC와 같은 계정이라도 실거래용 키는 따로 발급하고, 계좌에는 잃어도 되는 금액만 둔다.
 
+### 키 저장과 점검 (직접 실행)
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\set-keys.ps1               # 키를 가려진 입력으로 받아 암호화 저장
+powershell -ExecutionPolicy Bypass -File scripts\start-live.ps1 -CheckOnly  # 읽기 전용 점검, 주문 없음
+```
+
+- `set-keys.ps1`은 키를 Windows DPAPI로 암호화해 `%LOCALAPPDATA%\argus\upbit-keys.xml`에 둔다. 이 Windows 사용자만 복호화할 수 있고, 저장소 밖이다.
+- `-CheckOnly`는 `uv run argus keycheck`를 실행한다: 서명이 받아들여지는지, 주문 가능 KRW, 실제 수수료율, 최소 주문 금액을 보여 준다. GET 요청만 보낸다.
+- 실거래 시작: `scripts\start-live.ps1 -Strategy <id>`. 확인 문구를 직접 입력해야 하고, 실거래 터미널은 `http://127.0.0.1:8788`에 뜬다(모의 터미널은 8787 그대로).
+- 시작이 거부되면(종료 코드 2) 다시 시도하지 않는다. 그 밖의 비정상 종료는 10초 뒤 다시 시작한다.
+
 ## 3. 한도 (`config/live.toml`)
 
-`config/live.example.toml`을 복사한다. 기본값은 주문 1건 1만 원, 보유 5만 원, 일 손실 1만 원, 시간당 10회다. 한도는 신규 매수에만 적용된다. 보유분을 청산하는 매도는 한도와 비상 정지에 막히지 않는다.
+`config/live.toml`은 꺼진 상태(`enabled = false`)로 만들어 두었다: 종목 KRW-BTC, 주문 1건 6,000원, 보유 12,000원, 일 손실 5,000원. 예시 파일(`config/live.example.toml`)의 기본값은 주문 1건 1만 원, 보유 5만 원, 일 손실 1만 원, 시간당 10회다. 한도는 신규 매수에만 적용된다. 보유분을 청산하는 매도는 한도와 비상 정지에 막히지 않는다.
 
 ## 4. 비상 정지
 

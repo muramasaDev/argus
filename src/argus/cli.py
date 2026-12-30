@@ -175,6 +175,20 @@ def cmd_exp001(a: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_keycheck(a: argparse.Namespace) -> int:
+    """Read-only: does the exchange accept these keys, and what fee does the account pay? Sends no order."""
+    from argus.exec import check, upbit
+
+    try:
+        api = upbit.UpbitPrivate.from_env()
+    except RuntimeError:
+        print(f"API 키가 환경 변수에 없습니다({upbit.ENV_ACCESS}, {upbit.ENV_SECRET}). scripts\\set-keys.ps1로 저장한 뒤 scripts\\start-live.ps1 -CheckOnly 를 실행하세요.")
+        return 2
+    ok, lines = check.run(api, a.market)
+    print("\n".join(lines))
+    return 0 if ok else 2
+
+
 def _live_real(a: argparse.Namespace) -> int:
     """Start a session that sends real orders, only if every gate condition holds. Otherwise print why not."""
     from argus.exec import gate, upbit
@@ -275,6 +289,9 @@ def main(argv: list[str] | None = None) -> int:
     s.set_defaults(fn=cmd_exp009)
     s = sub.add_parser("ready", help="checklist of what still blocks real trading (read-only)")
     s.set_defaults(fn=cmd_ready)
+    s = sub.add_parser("keycheck", help="read-only check of the API keys, balance and fee rates (sends no order)")
+    s.add_argument("--market", default="KRW-BTC")
+    s.set_defaults(fn=cmd_keycheck)
     s = sub.add_parser("spreads", help="spread survey of every KRW market (about 5 minutes)")
     s.add_argument("--out", type=Path, default=Path("docs/research/SPREADS.md"))
     s.set_defaults(fn=cmd_spreads)

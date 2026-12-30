@@ -146,3 +146,33 @@ def test_real_mode_will_not_run_a_different_strategy_than_the_approved_one(tmp_p
     monkeypatch.setattr(upbit.UpbitPrivate, "from_env", lambda *a, **k: pytest.fail("must not build a client"))
     assert cli.main(["live", "--real", "--strategy", "S-004"]) == 2
     assert "실행 코드가 없습니다" in capsys.readouterr().out
+
+
+def test_keycheck_reads_fee_and_balance_and_explains_a_refused_key(monkeypatch, capsys):
+    from argus.exec import check
+
+    sent = []
+
+    def good(method, url, headers, body):
+        sent.append(method)
+        if url.endswith("/v1/accounts"):
+            return 200, {}, [{"currency": "KRW", "balance": "50000.5", "locked": "0"}, {"currency": "BTC", "balance": "0.001", "locked": "0"}]
+        return 200, {}, {"bid_fee": "0.0005", "ask_fee": "0.0005", "maker_bid_fee": "0.0005", "maker_ask_fee": "0.0005",
+                         "market": {"bid": {"min_total": "5000"}, "ask": {"min_total": "5000"}}}
+
+    ok, lines = check.run(upbit.UpbitPrivate("access-abc", "secret-xyz", good), "KRW-BTC")
+    text = "\n".join(lines)
+    assert ok and "50,000원" in text and "0.050%" in text and "5,000원" in text and "BTC" in text
+    assert set(sent) == {"GET"}                      # the check never posts
+    assert "access-abc" not in text and "secret-xyz" not in text
+
+    def refused(method, url, headers, body):
+        return 401, {}, {"error": {"name": "no_authorization_ip", "message": "This is not a verified IP."}}
+
+    ok, lines = check.run(upbit.UpbitPrivate("a", "s", refused), "KRW-BTC")
+    assert not ok and "허용 목록" in "\n".join(lines)
+
+    monkeypatch.delenv(upbit.ENV_ACCESS, raising=False)
+    monkeypatch.delenv(upbit.ENV_SECRET, raising=False)
+    from argus import cli
+    assert cli.main(["keycheck"]) == 2 and "환경 변수에 없습니다" in capsys.readouterr().out
