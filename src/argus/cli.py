@@ -189,6 +189,17 @@ def cmd_exp027(a: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_exp029(a: argparse.Namespace) -> int:
+    from argus.experiments import exp029
+
+    res = exp029.main(Path(a.data), a.out)
+    for v in res["verdicts"]:
+        print(f"{v['market']}: {v['verdict']}")
+    print(f"group: {res['group']['verdict']}")
+    print(f"report: {a.out / 'report.md'}")
+    return 0
+
+
 def cmd_logos(a: argparse.Namespace) -> int:
     from argus.live import logos, market_api
 
@@ -602,6 +613,9 @@ def main(argv: list[str] | None = None) -> int:
     s = sub.add_parser("exp027", help="a combined score of fourteen indicator and pattern votes")
     s.add_argument("--out", type=Path, default=Path("docs/experiments/EXP-027"))
     s.set_defaults(fn=cmd_exp027)
+    s = sub.add_parser("exp029", help="the combined score on the sixteen altcoins of EXP-007")
+    s.add_argument("--out", type=Path, default=Path("docs/experiments/EXP-029"))
+    s.set_defaults(fn=cmd_exp029)
     s = sub.add_parser("logos", help="keep the logo of every KRW market on this machine for the terminal")
     s.set_defaults(fn=cmd_logos)
     s = sub.add_parser("exp028", help="does the quarterly futures basis predict the next one and three months of spot returns")
