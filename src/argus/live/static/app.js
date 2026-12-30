@@ -76,6 +76,23 @@
     if (prm && prm.tp) add(entry * (1 + prm.tp), "익절 기준", C("--gain"), 2);
     if (prm && prm.sl) add(entry * (1 - prm.sl), "손절 기준", C("--loss"), 2);
   }
+  function drawPosition() {
+    // Status box over the chart: what is held in this market and how far the exits are.
+    const host = $("ch-pos");
+    const p = S.account && S.account.positions.find((x) => x.market === S.sel);
+    const item = (k, v, cls = "") => `<div><dt>${k}</dt><dd class="num ${cls}">${v}</dd></div>`;
+    if (!p) {
+      host.innerHTML = item("보유", "없음") + item("자동 진입", S.status && S.status.auto ? "켜짐" : "꺼짐");
+      return;
+    }
+    const mark = p.value / p.qty, entry = p.avg_cost / (1 + S.fee), upnl = p.value - p.qty * p.avg_cost;
+    const prm = S.strategy && S.strategy.params;
+    let html = item("보유", qty(p.qty) + " " + S.sel.replace("KRW-", "")) + item("평단", krw(p.avg_cost)) +
+      item("평가손익", `${signed(upnl)}원 (${pct(p.ret)})`, pnl(p.ret));
+    if (prm && prm.tp) html += item("익절까지", pct(entry * (1 + prm.tp) / mark - 1));
+    if (prm && prm.sl) html += item("손절까지", pct(entry * (1 - prm.sl) / mark - 1));
+    host.innerHTML = html;
+  }
   function drawMarkers() {
     const first = (S.candles[S.sel] || [])[0];
     if (!first) return candle.setMarkers([]);
@@ -315,6 +332,7 @@
   // ---------- account, status ----------
   function drawAccount() {
     drawLevels();
+    drawPosition();
     const a = S.account;
     if (!a) return;
     $("a-equity").textContent = krw(a.equity) + "원";
@@ -410,7 +428,7 @@
     if (!S.markets.includes(m)) return;
     S.sel = m;
     delete S.lastPx[m];
-    drawHeader(); drawBook(); drawTape(); drawChart(); drawFlow(); drawStatus();
+    drawHeader(); drawBook(); drawTape(); drawChart(); drawFlow(); drawStatus(); drawPosition();
     chart.timeScale().scrollToRealTime();
   }
 
