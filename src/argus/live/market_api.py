@@ -17,7 +17,7 @@ UNITS = {"1": "minutes/1", "3": "minutes/3", "5": "minutes/5", "15": "minutes/15
          "60": "minutes/60", "240": "minutes/240", "D": "days", "W": "weeks"}
 MAX_COUNT = 600
 CANDLE_TTL_S = 2.0
-YOUNG_DAYS = 60                  # a market listed this recently is marked in the views (EXP-018)
+YOUNG_DAYS = 180                 # a market listed this recently is marked in the views (EXP-018, EXP-020)
 LISTING_CHECK_PAUSE_S = 1.0      # one daily-candle request a second while the ages are being learned
 LISTING_RECHECK_S = 6 * 3600.0
 TICKER_POLL_S = 5.0

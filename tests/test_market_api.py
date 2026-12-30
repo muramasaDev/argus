@@ -234,7 +234,7 @@ def test_listing_age_marks_young_markets_and_rechecks_only_those():
         if path == "market/all":
             return [{"market": "KRW-NEW", "korean_name": "새"}, {"market": "KRW-OLD", "korean_name": "옛"}, {"market": "BTC-X", "korean_name": "x"}]
         asked.append((path, params["market"], params["count"]))
-        return [{}] * (21 if params["market"] == "KRW-NEW" else 61)
+        return [{}] * (21 if params["market"] == "KRW-NEW" else m.YOUNG_DAYS + 1)
 
     md = m.MarketData(get=get, clock=lambda: now[0])
     md.listing()
@@ -243,7 +243,7 @@ def test_listing_age_marks_young_markets_and_rechecks_only_those():
     assert md.next_listing_check() == "KRW-OLD"
     md.check_listing_age("KRW-OLD")
     assert md.young_days("KRW-OLD") is None and md.next_listing_check() is None
-    assert asked == [("candles/days", "KRW-NEW", 61), ("candles/days", "KRW-OLD", 61)]
+    assert asked == [("candles/days", "KRW-NEW", 181), ("candles/days", "KRW-OLD", 181)]
     now[0] = m.LISTING_RECHECK_S + 1
     assert md.next_listing_check() == "KRW-NEW"                                                # the young one is asked again; the old one never
 
