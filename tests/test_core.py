@@ -704,3 +704,71 @@ def test_exp015_verdict_needs_count_sign_significance_and_an_edge_over_the_contr
     assert verdict({**good, "vs_control": {"mean": -0.001, "p": 0.01}}, dev) == "근거 부족"      # no better than a random entry with the same levels
     assert verdict({**good, "net_2x_slip": -0.0001}, dev) == "근거 부족"
     assert verdict(good, {"trades": 900, "net": net(-0.001)}) == "근거 부족"
+
+
+# ---- EXP-016 ----
+
+def _panel16(days=70, n=30):
+    """n markets with flat price 1000 and traded value falling with the market index (market 0 is the most traded)."""
+    close = np.full((days, n), 1000.0)
+    volume = np.tile(np.linspace(5e6, 2e6, n), (days, 1))          # value = 5e9 .. 2e9 KRW a day
+    return {"open": close.copy(), "close": close, "volume": volume, "markets": [f"KRW-M{j}" for j in range(n)]}
+
+
+def test_exp016_groups_rank_by_prior_value_and_need_history_value_and_size():
+    from argus.experiments import exp016
+
+    p = _panel16()
+    g = exp016.groups(p, 65)
+    assert g["top"].tolist() == list(range(20)) and g["lower"].tolist() == list(range(20, 30))
+    assert exp016.groups(p, 59) == {}                                 # fewer than 60 days of history
+    p["volume"][64, 0] *= 1000                                        # day 64 is inside the window of day 65
+    p["volume"][65, 29] *= 1000                                       # day 65 itself must not count
+    assert exp016.groups(p, 65)["top"][0] == 0 and exp016.groups(p, 65)["lower"][-1] == 29
+    p["volume"][40, 5] = np.nan                                       # a missing day in the window drops the market
+    p["volume"][:, 28] = 500.0                                        # 0.5e6 KRW a day: below the value floor
+    p["close"][:30, 27] = np.nan                                      # first candle on day 30: listed only 35 days
+    g = exp016.groups(p, 65)
+    assert 5 not in g["top"] and "lower" not in g                     # 6 markets left for the lower group: below the minimum of 10
+    assert len(g["top"]) == 20 and not {27, 28} & set(g["top"].tolist())
+
+
+def test_exp016_picks_take_the_extreme_fifth_of_yesterdays_return():
+    from argus.experiments import exp016
+
+    p = _panel16(days=10, n=10)
+    p["close"][8] = 1000 * (1 + np.array([0.05, -0.04, 0.01, -0.09, 0.02, 0.07, -0.01, 0.0, 0.03, -0.02]))
+    members = np.arange(10)
+    assert exp016.picks(p, 9, members, "reversal").tolist() == [3, 1]
+    assert exp016.picks(p, 9, members, "momentum").tolist() == [5, 0]
+    p["close"][7, 3] = np.nan                                         # no signal for market 3: 9 left, a fifth is one name
+    assert exp016.picks(p, 9, members, "reversal").tolist() == [1]
+
+
+def test_exp016_day_return_charges_both_sides_and_skips_missing_opens():
+    from argus.experiments import exp016
+
+    p = _panel16(days=5, n=3)
+    p["open"][2] = [1000.0, 2000.0, 1000.0]
+    p["open"][3] = [1100.0, 1900.0, np.nan]
+    r = exp016.day_returns(p, 2, np.array([0, 1, 2]))
+    assert r["names"] == 2 and r["skipped"] == 1 and r["gross"] == pytest.approx((0.10 - 0.05) / 2)
+    side = 0.0005 + 0.001                                             # 1 KRW tick at these prices is 0.05~0.1%: use each exactly
+    a = 1100 * (1 - (0.0005 + 1 / 1100)) / (1000 * (1 + side)) - 1
+    b = 1900 * (1 - (0.0005 + 1 / 1900)) / (2000 * (1 + (0.0005 + 1 / 2000))) - 1
+    assert r["net"] == pytest.approx((a + b) / 2) and r["net2"] < r["net"] < r["gross"]
+    assert exp016.day_returns(p, 2, np.array([2])) is None
+
+
+def test_exp016_verdict_rules():
+    from argus.experiments.exp016 import verdict
+
+    net = lambda mean, p=0.01: {"mean": mean, "p": 0.01, "p_holm": p}
+    good = {"days": 700, "net": net(0.002), "net_2x_slip": 0.001, "excess": {"mean": 0.001, "p": 0.01}}
+    dev = {"days": 2000, "net": net(0.001)}
+    assert verdict(good, dev) == "모의투자 후보"
+    assert verdict({**good, "days": 299}, dev) == "데이터 부족"
+    assert verdict({**good, "net": net(0.0)}, dev) == "기각"
+    assert verdict({**good, "excess": {"mean": 0.001, "p": 0.3}}, dev) == "근거 부족"      # no better than holding the whole group
+    assert verdict({**good, "net": net(0.002, 0.06)}, dev) == "근거 부족"
+    assert verdict(good, {"days": 2000, "net": net(-0.001)}) == "근거 부족"
