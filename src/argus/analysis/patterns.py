@@ -34,8 +34,11 @@ import numpy as np
 
 from argus.analysis.indicators import BadInput, check_params
 
+# The verdict of EXP-015 is stated here, as its registration promised (docs/research/EXPERIMENTS.md section 25).
 NOTE_KO = ("여기서 표시되는 패턴과 수준은 모니터링을 위한 기계적 탐지 결과입니다. "
-           "업비트 시장에서 이 패턴들의 예측력은 검증되지 않았으며, 목표가와 손절가는 관례적 표기일 뿐 예측이 아닙니다.")
+           "업비트 원화 시장 15분·1시간 봉으로 시험한 결과(EXP-015), 상승형 하모닉·이중 바닥·역헤드앤숄더를 따라 산 거래는 "
+           "비용 차감 후 건당 평균 −0.5 ~ −0.9%였고 무작위 진입과 유의한 차이가 없어 기각했습니다. "
+           "목표가와 손절가는 관례적 표기일 뿐 예측이 아닙니다.")
 CONVENTION_KO = "관례적 수준이며 예측이 아님"
 
 KINDS = ("pivots", "fractals", "harmonic", "classical", "candlestick", "levels")
