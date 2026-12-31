@@ -61,6 +61,7 @@ uv run argus exp030           # 선물 종목 간 모멘텀 매수·매도 (상�
 uv run argus exp032           # 공포·탐욕 지수의 극단 상태 뒤의 수익률 (예측 연구)
 uv run argus exp033           # 복권 선호: 최대 일수익률 상위 매수·하위 매도
 uv run argus exp034           # 어림수 가격을 넘은 뒤의 움직임 (예측 연구)
+uv run argus exp035 --count   # 청산 급증 전진 시험: 지금까지의 사건 수 (가격은 읽지 않음)
 uv run argus live             # 모의투자 터미널, http://127.0.0.1:8787
 ```
 
