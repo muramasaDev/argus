@@ -32,6 +32,7 @@ uv run argus exp006           # 이동평균 길이 민감도
 uv run argus exp007 --fetch   # 같은 규칙을 다른 KRW 종목 16개에
 uv run argus hurdle           # 보유 기간별 비용 장벽
 uv run argus liqrates         # 배율별 강제 청산 기저율 (디스크의 파일만)
+uv run argus presurge         # 급등 직전 1분 단위 흐름 측정 (사례별 1분 봉을 받는다, 2026년 제외)
 uv run argus spreads          # 전 종목 스프레드 조사 (약 5분)
 uv run argus ready            # 실거래까지 남은 조건 점검 (읽기 전용)
 # 기록기 상시 실행(PC 작업 스케줄러, 서버 systemd): docs/RECORDER.md
