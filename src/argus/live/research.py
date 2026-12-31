@@ -89,6 +89,9 @@ def _rows_cells(exp_id: str, res: dict) -> list[dict]:
         elif exp_id == "EXP-032":
             row = {"market": c["market"].replace("KRW-", ""), "rule": f"공포·탐욕 지수 {'극단 공포' if c['state'] == 'fear' else '극단 탐욕'}인 날, {c['horizon_days']}일 뒤",
                    "kind": "나머지 날과의 수익률 차이", "val": v.get("diff"), "trades": v.get("flagged")}
+        elif exp_id == "EXP-034":
+            row = {"market": c["market"].replace("KRW-", ""), "rule": f"어림수 가격을 넘은 뒤 {c['horizon_bars'] * 15 // 60}시간 (15분 봉)",
+                   "kind": "가짜 수준과의 수익률 차이", "val": v.get("diff"), "trades": v.get("round")}
         elif exp_id == "EXP-020":
             row = {"market": "KRW 신규 상장", "rule": WINDOW[c["window"]], "kind": "기존 종목 대비 수익률", "val": v.get("mean"), "trades": v.get("events")}
         elif exp_id == "EXP-018":
@@ -106,7 +109,7 @@ def _rows(exp_id: str, res: dict) -> list[dict]:
         return _rows_exp010(res)
     if exp_id == "EXP-014":
         return _rows_exp014(res)
-    if exp_id in ("EXP-011", "EXP-012", "EXP-013", "EXP-015", "EXP-016", "EXP-017", "EXP-018", "EXP-019", "EXP-020", "EXP-032"):
+    if exp_id in ("EXP-011", "EXP-012", "EXP-013", "EXP-015", "EXP-016", "EXP-017", "EXP-018", "EXP-019", "EXP-020", "EXP-032", "EXP-034"):
         return _rows_cells(exp_id, res)
     if exp_id == "EXP-025":      # no mean before the registered count: the row shows progress only
         return [{"market": "선물 신규 상장 (2027년~)", "rule": "둘째 날 공매도 + BTC 매수, 30일 보유, 손절 1.5배 (전진 기록)", "kind": "건당 평균 순수익",
@@ -193,6 +196,7 @@ TITLES = {
     "EXP-030": "선물 종목 간 모멘텀 매수·매도",
     "EXP-032": "공포·탐욕 지수 극단 뒤의 수익률 (예측 연구)",
     "EXP-033": "복권 선호: 최대 일수익률 매수·매도",
+    "EXP-034": "어림수 가격을 넘은 뒤의 움직임 (예측 연구)",
 }
 
 
