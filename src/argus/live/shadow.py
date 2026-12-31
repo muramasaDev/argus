@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import threading
 import time
 from collections import deque
 from datetime import UTC, datetime
@@ -69,6 +70,7 @@ class ShadowBook:
         self.broker: PaperBroker | None = None
         self.strategy: ComboHold | None = None
         self.days: list[dict] = []
+        self._lock = threading.Lock()      # a pass runs in a worker thread while the screen reads the book
         if (self.root / "universe.json").exists():
             self._open(json.loads((self.root / "universe.json").read_text(encoding="utf-8")))
         if (self.root / "days.jsonl").exists():
@@ -158,8 +160,9 @@ class ShadowBook:
         universe = {"selected_at": now_ms, "markets": chosen, "start_ask": {m: books[m][0][0][0] for m in chosen}, "skipped": skipped}
         self.root.mkdir(parents=True, exist_ok=True)
         (self.root / "universe.json").write_text(json.dumps(universe, ensure_ascii=False, indent=1), encoding="utf-8")
-        self._open(universe)
-        self.strategy.signal.update(probe.signal)
+        with self._lock:
+            self._open(universe)
+            self.strategy.signal.update(probe.signal)
         self._say(now_ms, "INFO", "", "종목 선정: " + ", ".join(m.removeprefix("KRW-") for m in chosen))
         return True
 
@@ -174,6 +177,8 @@ class ShadowBook:
         if now_ms < _ms(self.cfg["start"]):
             self.note = "2027-01-01 00:00 UTC 시작 대기"
             return
+        if now_ms % 86_400_000 < 120_000:
+            return                      # the first two minutes of a UTC day: yesterday's last bar may not be final yet
         if self.universe is None and not self.select(now_ms):
             return
         s, b, markets = self.strategy, self.broker, self.universe["markets"]
@@ -183,6 +188,12 @@ class ShadowBook:
             except Exception as e:
                 self._say(now_ms, "WARN", m, f"일봉을 받지 못함 ({type(e).__name__})")
         self.books = self._quotes(markets)
+        with self._lock:
+            self._decide(now_ms)
+            self.verdict(now_ms)
+
+    def _decide(self, now_ms: int) -> None:
+        s, b, markets = self.strategy, self.broker, self.universe["markets"]
         decided = False
         for m in markets:
             sig, book = s.fresh(m, now_ms), self.books.get(m)
@@ -258,6 +269,10 @@ class ShadowBook:
         return out
 
     def status(self, now_ms: int) -> dict:
+        with self._lock:
+            return self._status(now_ms)
+
+    def _status(self, now_ms: int) -> dict:
         head = {"id": self.cfg["id"], "rule": ComboHold.name, "rule_status": RULE_STATUS, "start": self.cfg["start"], "decide_on": self.cfg["decide_on"],
                 "note": self.note, "started": self.universe is not None}
         if self.universe is None:
@@ -278,4 +293,4 @@ async def handler(request):
     book = request.app.get("shadow")
     if book is None:
         raise web.HTTPNotFound(text="관찰 장부는 모의 계좌 실행에서만 켜집니다")
-    return web.json_response(book.status(int(time.time() * 1000)), dumps=lambda o: json.dumps(o, ensure_ascii=False))
+    return web.json_response(await asyncio.to_thread(book.status, int(time.time() * 1000)), dumps=lambda o: json.dumps(o, ensure_ascii=False))
