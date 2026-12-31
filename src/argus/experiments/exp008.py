@@ -7,6 +7,10 @@ docs/research/EXPERIMENTS.md section 18 before any result was seen.
 from __future__ import annotations
 
 import json
+import marshal
+import tempfile
+import zlib
+from array import array
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -35,18 +39,60 @@ CONFIG = {
 }
 
 
-def load_events(root: Path) -> dict[str, list[tuple]]:
-    """Per market, events sorted by exchange time: (ts, 0, bids, asks) for a book, (ts, 1, price, volume, taker_buys) for a trade."""
-    ev: dict[str, dict] = {}
-    for m in streamread.iter_messages(root, "orderbook"):
-        u = m.get("orderbook_units")
-        if u:
-            ev.setdefault(m["code"], {})[(m["timestamp"], 0, 0)] = (
-                m["timestamp"], 0, [(x["bid_price"], x["bid_size"]) for x in u], [(x["ask_price"], x["ask_size"]) for x in u])
-    for m in streamread.iter_messages(root, "trade"):
-        ev.setdefault(m["code"], {})[(m["trade_timestamp"], 1, m["sequential_id"])] = (
-            m["trade_timestamp"], 1, m["trade_price"], m["trade_volume"], m["ask_bid"] == "BID")
-    return {code: [d[k] for k in sorted(d)] for code, d in ev.items()}
+HOUR_MS = 3_600_000
+SPILL_AT = 50_000        # events held in memory before they go to the temporary files
+
+
+def spill(root: Path, tmp: Path) -> dict[str, list[Path]]:
+    """One pass over the recording, split into one temporary file per market and exchange hour. Returns each market's files in hour order.
+
+    The recording grows by the day and does not fit in memory as Python objects. An event is stored with its sort key
+    (exchange time, kind, sequence); a later message with the same key replaces the earlier one when the hour is read back.
+    """
+    held: dict[tuple[str, int], list] = {}
+    paths: dict[tuple[str, int], Path] = {}
+    n = 0
+
+    def flush() -> None:
+        for at, rows in held.items():
+            f = paths.setdefault(at, Path(tmp) / f"{len(paths)}.bin")
+            z = zlib.compress(marshal.dumps(rows), 1)
+            with f.open("ab") as fh:
+                fh.write(len(z).to_bytes(8, "little") + z)
+        held.clear()
+
+    def messages():
+        for m in streamread.iter_messages(root, "orderbook"):
+            u = m.get("orderbook_units")
+            if u:
+                ts = m["timestamp"]
+                yield m["code"], (ts, 0, 0), (ts, 0, [(x["bid_price"], x["bid_size"]) for x in u], [(x["ask_price"], x["ask_size"]) for x in u])
+        for m in streamread.iter_messages(root, "trade"):
+            ts = m["trade_timestamp"]
+            yield m["code"], (ts, 1, m["sequential_id"]), (ts, 1, m["trade_price"], m["trade_volume"], m["ask_bid"] == "BID")
+
+    for code, key, event in messages():
+        held.setdefault((code, key[0] // HOUR_MS), []).append((key, event))
+        n += 1
+        if n % SPILL_AT == 0:
+            flush()
+    flush()
+    out: dict[str, list[Path]] = {}
+    for code, hour in sorted(paths):
+        out.setdefault(code, []).append(paths[code, hour])
+    return out
+
+
+def read_events(files: list[Path], seen: array):
+    """One market's events in order of exchange time, an hour in memory at a time. Appends each event's time to `seen`."""
+    for f in files:
+        d: dict[tuple, tuple] = {}
+        with f.open("rb") as fh:
+            while size := fh.read(8):
+                d.update(marshal.loads(zlib.decompress(fh.read(int.from_bytes(size, "little")))))
+        for k in sorted(d):
+            seen.append(k[0])
+            yield d[k]
 
 
 def _size_at(levels: list[tuple], price: float) -> float | None:
@@ -56,7 +102,7 @@ def _size_at(levels: list[tuple], price: float) -> float | None:
     return None
 
 
-def replay(events: list[tuple], cfg: dict = CONFIG, accept=None, strict: bool = False) -> dict:
+def replay(events, cfg: dict = CONFIG, accept=None, strict: bool = False) -> dict:
     """Run the fixed passive round-trip rule over one market's events.
 
     `accept(ts)` may veto an attempt (EXP-012); without it every attempt is placed, as registered for EXP-008.
@@ -180,11 +226,13 @@ def summarise(r: dict, cfg: dict = CONFIG) -> dict:
 def run(root: Path) -> dict:
     cfg = CONFIG
     res = {"config": cfg, "markets": {}, "generated_at": datetime.now(UTC).isoformat(timespec="seconds")}
-    for code, events in sorted(load_events(root).items()):
-        s = summarise(replay(events))
-        s["first_ts"], s["last_ts"], s["events"] = events[0][0], events[-1][0], len(events)
-        s["recorded_days"] = len({e[0] // 86_400_000 for e in events[:: max(1, len(events) // 20000)]})
-        res["markets"][code] = s
+    with tempfile.TemporaryDirectory(prefix="argus-exp008-") as tmp:
+        for code, files in spill(root, Path(tmp)).items():
+            seen = array("q")
+            s = summarise(replay(read_events(files, seen)))
+            s["first_ts"], s["last_ts"], s["events"] = seen[0], seen[-1], len(seen)
+            s["recorded_days"] = len({t // 86_400_000 for t in seen[:: max(1, len(seen) // 20000)]})
+            res["markets"][code] = s
     cells = [m["net"] for m in res["markets"].values() if m["net"]["p"] is not None]
     for c, adj in zip(cells, stats.holm([c["p"] for c in cells])):
         c["p_holm"] = adj
