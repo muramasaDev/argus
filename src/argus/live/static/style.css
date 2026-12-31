@@ -210,11 +210,11 @@ kbd {
 .kv dd { margin: 0; white-space: nowrap; }
 .kv.sig { grid-template-columns: 1fr; }
 
-.tbl { width: 100%; border-collapse: collapse; font-size: 13px; }
+.tbl { width: 100%; border-collapse: collapse; font-size: 14px; }
 /* each table scrolls inside its own panel, so one rule pins all three heads */
 .tbl th, .mk-table thead th, .wt-table thead th { position: sticky; top: 0; z-index: 1; }
 .tbl th {
-  background: var(--panel); color: var(--faint); font-weight: 400; font-size: 12px;
+  background: var(--panel); color: var(--faint); font-weight: 400; font-size: 13px;
   text-align: right; padding: 4px 8px; border-bottom: 1px solid var(--line-soft); white-space: nowrap;
 }
 .tbl td { text-align: right; padding: 0 8px; height: var(--row); white-space: nowrap; border-bottom: 1px solid var(--line-soft); }
@@ -237,7 +237,7 @@ kbd {
 /* ---- tape: shares the book's column, so prices line up under the ladder ---- */
 .tape-head, .tp { grid-template-columns: 0.9fr 1.3fr 1fr 0.8fr; }
 .tape-body { overflow: hidden; flex: 1; min-height: 0; }
-.tp { display: grid; height: 20px; align-items: center; padding: 0 12px; font: 13px var(--sans); }
+.tp { display: grid; height: 24px; align-items: center; padding: 0 12px; font: 13px var(--sans); }
 .tp span { text-align: right; }
 .tp span:first-child { text-align: left; color: var(--faint); }
 .tp.new { animation: flash 600ms ease-out; }
@@ -420,6 +420,7 @@ section.view { display: flex; flex-direction: column; }
 .mk-table tbody tr { cursor: pointer; }
 .mk-table tbody tr:focus-visible { outline: 1px solid var(--ink); outline-offset: -1px; }
 .mk-table td.rank { color: var(--faint); text-align: left; width: 44px; }
+.mk-table td.mk-name { width: 100%; max-width: 0; min-width: 120px; overflow: hidden; text-overflow: ellipsis; }   /* a long name is cut, not the table */
 
 /* connections and readiness */
 .sys-body { flex: 1; min-height: 0; display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 1px; background: var(--line); }
@@ -441,6 +442,8 @@ section.view { display: flex; flex-direction: column; }
 .rv-ca-book button { height: 28px; padding: 0 12px; }
 .rv-he-lev[hidden] { display: none; }
 .rv-exps tbody tr { cursor: pointer; }
+/* the long text column takes what is left and cuts there; the full text is in its title */
+.rv-exps td:nth-child(2), .rv-trades td:last-child { width: 100%; max-width: 0; min-width: 72px; overflow: hidden; text-overflow: ellipsis; }
 .rv-exps td:last-child { white-space: normal; line-height: 18px; padding-top: 4px; padding-bottom: 4px; }   /* the tally wraps instead of being cut */
 .rv-exps tbody tr[aria-selected="true"] { background: var(--raise); }
 .rv-exps tbody tr[aria-selected="true"] td { color: var(--ink); }
@@ -456,6 +459,13 @@ section.view { display: flex; flex-direction: column; }
 
 /* chart analysis */
 .an-active { display: flex; gap: 4px; min-width: 0; overflow: hidden; }
+.an-active:empty { display: none; }
+/* A bar's button groups keep their full labels; under 1500px the chosen indicators take a row of their own instead of being cut. */
+.view-bar .sgroup, .view-bar > select, .view-bar > label { flex: none; }
+@media (max-width: 1500px) {
+  .view[data-view="analysis"] .view-bar { height: auto; min-height: 44px; flex-wrap: wrap; row-gap: 8px; padding-top: 8px; padding-bottom: 8px; }
+  .view[data-view="analysis"] .an-active { order: 9; flex: 0 0 100%; flex-wrap: wrap; }
+}
 .an-pane { margin-left: auto; }
 .an-body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 1px; background: var(--line); }
 .an-chart-panel { position: relative; min-width: 0; }
@@ -574,6 +584,7 @@ section.view { display: flex; flex-direction: column; }
 .tk-label { color: var(--muted); width: 64px; }
 .tk-input { width: 128px; height: 28px; padding: 0 8px; text-align: right; background: var(--bg); color: var(--ink); border: 1px solid var(--field); border-radius: 4px; font: 500 14px var(--mono); }
 .tk-input:focus-visible { outline: 1px solid var(--ink); outline-offset: 0; }
+.tk-input::placeholder { color: var(--faint); }      /* 5.29:1; the browser's own grey was 4.0:1 */
 .tk-unit { color: var(--muted); }
 .tk-est { padding: 0; }
 .tk-msg { color: var(--muted); }
@@ -887,6 +898,8 @@ section.view { display: flex; flex-direction: column; }
 .an-pane { margin-left: 0; }
 /* pattern watch: a full-width table is read, not scanned in a corner */
 .wt-table { font-size: 14px; }
+/* The lower panel of the order screen is 530px wide under 1500px: its tables keep the compact size there. */
+@media (max-width: 1500px) { .lower .tbl { font-size: 13px; } .lower .tbl th { font-size: 12px; } }
 .wt-table td { height: 28px; }
 .wt-table td.wt-pat { color: var(--text); }
 .wt-young { margin-left: 8px; }

@@ -228,6 +228,9 @@
     const p = S.account && S.account.positions.find((x) => x.market === S.sel);
     const resting = ((S.account && S.account.orders) || []).filter((o) => o.market === S.sel);
     const items = window.ArgusPosition.positionItems(p, S.sel || "", S.fee, S.strategy && S.strategy.params, S.status && S.status.auto, resting);
+    // A holding in another market is named here too, so the chart of one market never reads as "nothing is held".
+    const others = ((S.account && S.account.positions) || []).filter((x) => x.market !== S.sel && x.qty > 0);
+    if (others.length) items.push(["다른 종목", others.map((x) => `${x.market.replace("KRW-", "")} ${pct(x.ret)}`).join(", "), others.length === 1 ? pnl(others[0].ret) : ""]);
     $("ch-pos").innerHTML = items.map(([k, v, cls]) => `<div><dt>${k}</dt><dd class="num ${cls}">${v}</dd></div>`).join("");
   }
   function drawMarkers() {
@@ -528,12 +531,15 @@
     send.textContent = buy ? "모의 매수" : "모의 매도";
     send.classList.toggle("sell", !buy);
     send.disabled = buy ? amount < 5000 : !pos;
-    send.title = !send.disabled ? "" : buy ? "금액 5,000원 이상" : "보유 수량 없음";
+    const why = !send.disabled ? "" : buy ? "금액 5,000원 이상" : "보유 수량 없음";
+    send.title = why;
+    const o = $("tk-msg");      // the reason the button is off is written out; a result message stays until the next input
+    if (!o.textContent || o.dataset.why) { o.textContent = why; o.className = "tk-msg"; o.dataset.why = why ? "1" : ""; }
   }
-  const ticketSay = (text, kind) => { const o = $("tk-msg"); o.textContent = text; o.className = "tk-msg " + (kind || ""); };
+  const ticketSay = (text, kind) => { const o = $("tk-msg"); o.textContent = text; o.className = "tk-msg " + (kind || ""); o.dataset.why = ""; };
   $("tk-buy").onclick = () => { T.side = "buy"; ticketSay(""); drawTicket(); };
   $("tk-sell").onclick = () => { T.side = "sell"; ticketSay(""); drawTicket(); };
-  $("tk-krw").addEventListener("input", (e) => { const v = num(e.target.value); e.target.value = v ? krw(Math.floor(v)) : ""; drawTicket(); });
+  $("tk-krw").addEventListener("input", (e) => { const v = num(e.target.value); e.target.value = v ? krw(Math.floor(v)) : ""; ticketSay(""); drawTicket(); });
   $("tk-buy-row").addEventListener("click", (e) => {
     const f = e.target.dataset && e.target.dataset.f;
     if (!f || !S.account) return;
@@ -1013,7 +1019,8 @@
     }
   });
   addEventListener("keydown", (e) => {
-    if (e.ctrlKey || e.metaKey || e.altKey || /INPUT|TEXTAREA/.test(e.target.tagName)) return;
+    // Typing in a field or a dropdown is not a command: type-ahead in a market list must not reach the halt or auto-entry keys.
+    if (e.ctrlKey || e.metaKey || e.altKey || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || e.target.isContentEditable) return;
     const k = e.key.toLowerCase();
     if (k >= "1" && k <= "9") select(S.markets[+k - 1]);
     else if (k === "k") $("btn-kill").click();

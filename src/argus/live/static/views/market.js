@@ -88,7 +88,7 @@ function drawTable() {
     };
     icon(STAR, watch.isFav(m.market), watch.isFav(m.market) ? "관심 종목에서 빼기" : "관심 종목에 넣기", () => watch.toggleFav(m.market));
     icon(BELL, waiting.has(m.market), "가격 알림", () => { alertFor = m.market; drawAlerts(true); });
-    const name = tr.insertCell(); name.className = "l";
+    const name = tr.insertCell(); name.className = "l mk-name"; name.title = m.name;
     name.innerHTML = `<b>${m.market.slice(4)}</b> <span class="muted"></span>`; name.lastChild.textContent = m.name; name.prepend(logo(m.market));
     cell(fmtPrice(m.price), "num " + signClass(m.change));
     cell(fmtPct(m.change), "num " + signClass(m.change));

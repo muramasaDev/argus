@@ -20,7 +20,7 @@ function drawExps() {
     tr.setAttribute("aria-selected", e.id === picked);
     const counts = Object.entries(e.counts).map(([k, v]) => `${k} ${v}`).join(", ") || "보고서 본문 참조";
     tr.innerHTML = `<td class="l"><b>${e.id}</b></td><td class="l"></td><td class="l muted"></td>`;
-    tr.children[1].textContent = e.title || "";
+    tr.children[1].textContent = e.title || ""; tr.children[1].title = e.title || "";
     tr.children[2].textContent = counts;
     tr.onclick = () => { picked = e.id; drawExps(); drawRows(); };
     tr.onkeydown = (ev) => { if (ev.key === "Enter") tr.onclick(); };
@@ -74,6 +74,7 @@ async function drawPaper() {
       [won(t.pnl), "num " + pnlClass(t.pnl)], [fmtPct(t.ret), "num " + pnlClass(t.ret)], [hold((t.exit_ts - t.entry_ts) / 1000), "num"], [t.exit_reason || "", "l muted"]]) {
       const td = tr.insertCell(); td.textContent = text; td.className = cls;
     }
+    tr.lastChild.title = t.exit_reason || "";
     return tr;
   }));
 }

@@ -35,7 +35,7 @@ function estimate() {
   const size = q.step > 0 ? steps * q.step : (margin * state.lev) / price;
   const out = { price, size, value: size * price, fee: size * price * q.fee, liq: price * (1 - sign * (1 / state.lev - q.mmr)) };
   if (state.lev > q.max_leverage) out.why = `레버리지 한도 ${q.max_leverage}배`;
-  else if (!margin) out.why = "";
+  else if (!margin) { out.why = ""; out.hint = "증거금 입력"; }
   else if (size < q.min_qty || out.value < q.min_notional) out.why = "최소 주문 수량 미만";
   else if (free != null && margin * (1 + state.lev * q.fee) > free + 1e-9) out.why = "가용 증거금 부족";
   else out.ok = true;
@@ -74,7 +74,7 @@ function drawForm() {
   b.textContent = long ? "모의 롱" : "모의 숏";
   b.classList.toggle("short", !long);
   b.disabled = !e.ok || !(state.acct && state.acct.enabled);
-  if (e.why != null && Date.now() - state.sentAt > 4000) say(e.why, e.why ? "err" : "");
+  if (e.why != null && Date.now() - state.sentAt > 4000) say(e.why || e.hint || "", e.why ? "err" : "");
 }
 
 function drawAccount() {
