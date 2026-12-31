@@ -22,6 +22,14 @@ LISTING_CHECK_PAUSE_S = 1.0      # one daily-candle request a second while the a
 LISTING_RECHECK_S = 6 * 3600.0
 TICKER_POLL_S = 5.0
 LISTING_TTL_S = 3600.0
+SURGE_PAUSE_S = 1.0              # one daily-candle request a second while the volume marks are being built, once a UTC day
+SURGE_SETTLE_S = 60.0            # after 00:00 UTC, so that yesterday's candle is closed
+
+
+def utc_now():
+    from datetime import datetime, timezone
+
+    return datetime.now(timezone.utc)
 
 
 def _get(path: str, params: dict) -> list:
@@ -67,8 +75,8 @@ def fetch_candles(market: str, unit: str, count: int, get=_get) -> list[dict]:
 class MarketData:
     """Caches the listing, the all-market ticker and recent candle requests."""
 
-    def __init__(self, get=_get, clock=time.monotonic):
-        self._get, self._clock = get, clock
+    def __init__(self, get=_get, clock=time.monotonic, now=utc_now):
+        self._get, self._clock, self._now = get, clock, now
         self._names: dict[str, dict] = {}
         self._names_at = -1e18
         self.tickers: list[dict] = []
@@ -81,6 +89,7 @@ class MarketData:
         self.priority: list[str] = []                # markets whose listing age is looked up first
         self._day_candles: dict[str, int] = {}       # market -> daily candles seen, asked for at most YOUNG_DAYS + 1
         self._day_candles_at: dict[str, float] = {}
+        self.surge: dict | None = None               # EXP-051's sort on the latest daily candles; None until the first pass ends
 
     def listing(self) -> dict[str, dict]:
         if self._clock() - self._names_at > LISTING_TTL_S:
@@ -100,7 +109,7 @@ class MarketData:
         self.tickers = [{"market": r["market"], "name": names[r["market"]]["name"], "warning": names[r["market"]]["warning"],
                          "price": r["trade_price"], "change": r["signed_change_rate"], "value_24h": r["acc_trade_price_24h"],
                          "high": r["high_price"], "low": r["low_price"], "prev_close": r["prev_closing_price"],
-                         "young_days": self.young_days(r["market"])} for r in rows]
+                         "young_days": self.young_days(r["market"]), **self.volume_mark(r["market"])} for r in rows]
         self.tickers_at, self.error = time.time() * 1000, None
         return self.tickers
 
@@ -141,6 +150,44 @@ class MarketData:
                 # leave it unchecked for now, but do not ask again at once
                 self._day_candles[m], self._day_candles_at[m] = 0, self._clock()
             await asyncio.sleep(LISTING_CHECK_PAUSE_S)
+
+    # ---- unusual volume: EXP-051 found that the fifth with the largest jump in volume was weak the next day ----
+
+    def volume_mark(self, market: str) -> dict:
+        """{"vol_surge", "vol_z"}: in today's top fifth or not, and yesterday's volume in the market's own deviations. None when unknown."""
+        t = self.surge
+        if not t or t["day"] != self._now().strftime("%Y-%m-%d") or market not in t["z"]:
+            return {"vol_surge": None, "vol_z": None}
+        return {"vol_surge": market in t["top"], "vol_z": t["z"][market]}
+
+    def build_surge(self, pause=time.sleep) -> dict | None:
+        """One pass over the listing for the current UTC day. None, and nothing replaced, if the day turns before the pass ends."""
+        from argus.live import surge
+
+        today, rows = self._now().strftime("%Y-%m-%d"), {}
+        for m in sorted(self.listing()):
+            try:
+                rows[m] = self._get(f"candles/{UNITS['D']}", {"market": m, "count": surge.DAYS})
+            except Exception:
+                pass                      # one market without candles is left without a mark
+            pause(SURGE_PAUSE_S)
+            if self._now().strftime("%Y-%m-%d") != today:
+                return None
+        self.surge = surge.table(rows, today)
+        return self.surge
+
+    async def keep_checking_surge(self) -> None:
+        while True:
+            now = self._now()
+            fresh = self.surge is not None and self.surge["day"] == now.strftime("%Y-%m-%d")
+            if fresh or now.hour * 3600 + now.minute * 60 + now.second < SURGE_SETTLE_S:
+                await asyncio.sleep(30)
+                continue
+            try:
+                await asyncio.to_thread(self.build_surge)
+            except Exception:
+                pass                      # the marks stay empty; the next round tries again
+            await asyncio.sleep(60)
 
     async def keep_polling(self) -> None:
         while True:

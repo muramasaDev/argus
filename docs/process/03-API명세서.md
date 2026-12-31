@@ -87,7 +87,7 @@
 |---|---|---|
 | `ts` | 숫자(ms) 또는 null | 마지막으로 성공한 조회 시각 |
 | `error` | 문자열 또는 null | 마지막 조회가 실패했으면 예외 이름과 메시지(200자까지). 직전 목록은 그대로 둔다 |
-| `markets` | 배열 | 원소: `market`, `name`(한글 이름), `warning`(유의 종목 여부), `price`, `change`, `value_24h`, `high`, `low`, `prev_close` |
+| `markets` | 배열 | 원소: `market`, `name`(한글 이름), `warning`(유의 종목 여부), `price`, `change`, `value_24h`, `high`, `low`, `prev_close`, `young_days`(첫 일봉이 180일 이내면 지난 날 수, 아니면 null), `vol_surge`(전일 거래량이 자기 직전 30일 대비 그날 상위 5분의 1이면 true, 대상이 아니거나 아직 계산 전이면 null), `vol_z`(그 값. 직전 30일의 평균과 표본 표준편차로 맞춘 전일 거래량) |
 
 `/api/v1/market/candles` 요청과 응답:
 
@@ -299,3 +299,5 @@ WebSocket은 30초마다 ping을 보내고 20초 안에 응답이 없으면 끊�
 | `src/argus/exec/upbit.py:7`, `src/argus/exec/live.py:1` | `docs/GO_LIVE.md:77` | 모듈 설명은 실제 거래소에서 실행한 적이 없다고 한다. GO_LIVE.md에는 연결 시험 통과가 기록돼 있다 |
 | `docs/GO_LIVE.md:25` | `scripts/set-keys.ps1:11` | "환경 변수로만 넣는다"고 하나 키는 DPAPI 파일에 저장되고 스크립트가 환경 변수로 옮긴다. 같은 문서 35행이 이를 설명한다 |
 | `docs/research/EXCHANGE_UPBIT.md:65`~`67` | `docs/GO_LIVE.md:75` | 수수료 확정값을 조회하지 않았다고 하나 이후 실제 계정에서 확인됐다 |
+
+`vol_surge`와 `vol_z`는 EXP-051의 대상 종목 규칙과 신호를 그대로 쓴다(`live/surge.py`가 실험의 함수를 부른다). UTC 날짜가 바뀌고 1분 뒤부터 종목마다 일봉 63개를 1초에 한 번씩 받아 계산하고, 그날 한 번만 한다. 받은 일봉은 메모리에만 두고 파일로 남기지 않는다. 표시일 뿐이고 어떤 진입 규칙에도 쓰이지 않는다.

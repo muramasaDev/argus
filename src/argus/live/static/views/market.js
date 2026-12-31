@@ -7,6 +7,7 @@ import { logo } from "./http.js";
 let root, sort = { key: "value_24h", dir: -1 }, timer = null, filter = "", favOnly = false, alertFor = null;
 const STAR = '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M8 1.8l1.9 3.9 4.3.6-3.1 3 .7 4.3L8 11.6l-3.8 2 .7-4.3-3.1-3 4.3-.6z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>';
 const BELL = '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M4 11V7.5a4 4 0 018 0V11l1.2 1.5H2.8zM6.6 14h2.8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/></svg>';
+const SURGE_NOTE = "전일 거래량이 이 종목의 직전 30일보다 크게 늘었습니다. 2024~2025년에 이런 종목은 다음 날 다른 종목보다 평균 0.28% 낮았습니다 (EXP-051). 과거 빈도이고 예측이 아닙니다";
 const TOP = 48, TILE_AREA = 7000;     // most tiles drawn, and the average area a tile needs to stay a target one can hit
 
 // Squarified treemap (Bruls, Huizing, van Wijk 2000): rectangles with area proportional to weight and aspect ratios near 1.
@@ -75,7 +76,7 @@ function drawTable() {
   tb.replaceChildren(...rows.map((m, i) => {
     const tr = document.createElement("tr");
     tr.tabIndex = 0;
-    const cell = (text, cls) => { const td = tr.insertCell(); td.textContent = text; if (cls) td.className = cls; };
+    const cell = (text, cls) => { const td = tr.insertCell(); td.textContent = text; if (cls) td.className = cls; return td; };
     cell(i + 1, "num rank");
     const act = tr.insertCell(); act.className = "mk-act";
     const icon = (svg, on, label, fn) => {
@@ -94,8 +95,9 @@ function drawTable() {
     cell(fmtPct(m.change), "num " + signClass(m.change));
     cell(fmtValue(m.value_24h), "num");
     cell(fmtPrice(m.high), "num"); cell(fmtPrice(m.low), "num");
-    const tags = [m.warning ? "유의" : "", m.young_days != null ? `상장 ${m.young_days}일` : ""].filter(Boolean).join(", ");
-    cell(tags, tags ? "warn" : "");
+    const tags = [m.warning ? "유의" : "", m.young_days != null ? `상장 ${m.young_days}일` : "", m.vol_surge ? "거래량 급증" : ""].filter(Boolean).join(", ");
+    const tagCell = cell(tags, tags ? "warn" : "");
+    if (m.vol_surge) tagCell.title = SURGE_NOTE;      // EXP-051: a past frequency, not a forecast
     tr.onclick = () => { go("trade"); dispatchEvent(new CustomEvent("argus:open", { detail: m.market })); };
     tr.onkeydown = (e) => { if (e.key === "Enter") tr.onclick(); };
     tr.title = "주문 화면에서 열기";

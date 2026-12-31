@@ -671,6 +671,7 @@ async def _start(app: web.Application) -> None:
     if app.get("market_data"):
         app["tasks"].append(asyncio.create_task(app["market_data"].keep_polling()))
         app["tasks"].append(asyncio.create_task(app["market_data"].keep_checking_listings()))
+        app["tasks"].append(asyncio.create_task(app["market_data"].keep_checking_surge()))
     if app.get("derivs"):
         app["tasks"].append(asyncio.create_task(app["derivs"].keep_streaming()))
     if app.get("shadow"):

@@ -57,7 +57,7 @@ def test_market_data_caches_candles_briefly_and_keeps_the_last_tickers_on_failur
     md = m.MarketData(get, clock=lambda: now[0])
     t = md.poll_tickers()
     assert t == [{"market": "KRW-BTC", "name": "비트코인", "warning": True, "price": 10.0, "change": 0.01, "value_24h": 5.0,
-                  "high": 11.0, "low": 9.0, "prev_close": 9.9, "young_days": None}] and md.error is None
+                  "high": 11.0, "low": 9.0, "prev_close": 9.9, "young_days": None, "vol_surge": None, "vol_z": None}] and md.error is None
     before = n[0]
     md.candles("KRW-BTC", "1", 10); md.candles("KRW-BTC", "1", 10)
     assert n[0] == before + 1                       # the second call within 2 s is served from the cache
@@ -293,3 +293,74 @@ def test_estimated_liquidation_map_places_levels_and_drops_swept_ones():
     assert sum(m["long_usd"]) + sum(m["short_usd"]) == pytest.approx(2500.0 + 4 * 1375.0)      # the hour that lost open interest adds nothing
     assert derivs.parse_bars({"list": [["7200000", "3", "4", "2", "3.5", "0", "0"], ["3600000", "1", "2", "0.5", "1.5", "0", "0"]]}) == \
         [[3600, 1.0, 2.0, 0.5, 1.5], [7200, 3.0, 4.0, 2.0, 3.5]]
+
+
+def _daily(today, days=63, volume=5e6, price=1000.0, spike=None):
+    """Exchange daily rows, newest first, ending at `today`; `spike` multiplies yesterday's volume."""
+    from datetime import date, timedelta
+
+    last = date.fromisoformat(today)
+    rows = []
+    for k in range(days):
+        v = volume + (k % 2) * 1e4                                      # a sawtooth, so every market has a deviation
+        if k == 1 and spike:
+            v = volume * spike
+        rows.append({"candle_date_time_utc": (last - timedelta(days=k)).isoformat() + "T00:00:00", "opening_price": price,
+                     "trade_price": price, "candle_acc_trade_volume": v})
+    return rows
+
+
+def test_surge_table_marks_the_top_fifth_by_yesterdays_volume_and_leaves_out_what_the_experiment_leaves_out():
+    from argus.experiments import exp051
+    from argus.live import surge
+
+    today = "2030-03-10"
+    candles = {f"KRW-M{j:02d}": _daily(today, spike=3 if j < 6 else None) for j in range(30)}
+    candles["KRW-NEW"] = _daily(today, days=40)                         # listed 39 days ago
+    candles["KRW-THIN"] = _daily(today, volume=5e5)                     # 5e8 KRW a day
+    candles["KRW-GAP"] = [r for k, r in enumerate(_daily(today)) if k != 10]
+    t = surge.table(candles, today)
+    assert t["day"] == today and t["names"] == 30 and t["top"] == [f"KRW-M{j:02d}" for j in range(6)]
+    assert not {"KRW-NEW", "KRW-THIN", "KRW-GAP"} & set(t["z"]) and t["z"]["KRW-M00"] > 100 > t["z"]["KRW-M29"]
+    p = surge.panel(candles, today)                                     # the same numbers as the experiment's own functions
+    members, sig = exp051.signal(p, surge.DAYS - 1, exp051.universe(p, surge.DAYS - 1))
+    assert len(members) == 30 and t["z"]["KRW-M07"] == round(float(sig[7]), 2)
+    candles["KRW-M00"][0]["candle_acc_trade_volume"] = 9e12             # today's unfinished candle is not read
+    assert surge.table(candles, today)["z"] == t["z"]
+    few = {k: v for k, v in list(candles.items())[:19]}
+    assert surge.table(few, today)["top"] == [] and surge.table(few, today)["names"] == 19
+
+
+def test_market_data_builds_the_volume_marks_once_a_day_and_drops_them_when_the_day_turns():
+    from datetime import datetime, timezone
+
+    day = [datetime(2030, 3, 10, 0, 5, tzinfo=timezone.utc)]
+    asked = []
+
+    def get(path, params):
+        if path == "market/all":
+            return [{"market": f"KRW-M{j:02d}", "korean_name": "가"} for j in range(30)]
+        if path == "ticker":
+            return [{"market": mk, "trade_price": 1.0, "signed_change_rate": 0.0, "acc_trade_price_24h": 1.0, "high_price": 1.0,
+                     "low_price": 1.0, "prev_closing_price": 1.0} for mk in params["markets"].split(",")]
+        asked.append((path, params["market"], params["count"]))
+        if params["market"] == "KRW-M29":
+            raise OSError("no answer")
+        return _daily("2030-03-10", spike=3 if params["market"] < "KRW-M06" else None)
+
+    md = m.MarketData(get, clock=lambda: 0.0, now=lambda: day[0])
+    assert md.volume_mark("KRW-M00") == {"vol_surge": None, "vol_z": None}          # nothing built yet
+    t = md.build_surge(pause=lambda s: None)
+    assert len(asked) == 30 and asked[0] == ("candles/days", "KRW-M00", 63)
+    # floor(29 / 5) = 5 of the six equal spikes: a tie keeps market order, as in the experiment; the market that failed has no mark
+    assert t["names"] == 29 and t["top"] == [f"KRW-M{j:02d}" for j in range(1, 6)]
+    rows = {r["market"]: r for r in md.poll_tickers()}
+    assert rows["KRW-M01"]["vol_surge"] is True and rows["KRW-M10"]["vol_surge"] is False and rows["KRW-M29"]["vol_surge"] is None
+    assert rows["KRW-M00"]["vol_surge"] is False and rows["KRW-M00"]["vol_z"] == rows["KRW-M01"]["vol_z"] > rows["KRW-M10"]["vol_z"]
+    day[0] = datetime(2030, 3, 11, 0, 0, 30, tzinfo=timezone.utc)                    # the next day: yesterday's marks are not shown
+    assert md.volume_mark("KRW-M01") == {"vol_surge": None, "vol_z": None}
+
+    turns = iter([datetime(2030, 3, 10, 23, 59, 59, tzinfo=timezone.utc)] * 2 + [datetime(2030, 3, 11, 0, 0, 1, tzinfo=timezone.utc)] * 99)
+    md2 = m.MarketData(get, clock=lambda: 0.0, now=lambda: next(turns))
+    assert md2.build_surge(pause=lambda s: None) is None and md2.surge is None       # the day turned during the pass
+
