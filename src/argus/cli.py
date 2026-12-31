@@ -228,6 +228,16 @@ def cmd_exp033(a: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_exp034(a: argparse.Namespace) -> int:
+    from argus.experiments import exp034
+
+    res = exp034.main(Path(a.data), a.out)
+    for c in res["cells"]:
+        print(f"{c['market']} {c['horizon_bars']} bars: {c['verdict']}")
+    print(f"report: {a.out / 'report.md'}")
+    return 0
+
+
 def cmd_logos(a: argparse.Namespace) -> int:
     from argus.live import logos, market_api
 
@@ -655,6 +665,9 @@ def main(argv: list[str] | None = None) -> int:
     s = sub.add_parser("exp033", help="maximum daily return, long the highest and short the lowest, on Binance USDT perpetuals")
     s.add_argument("--out", type=Path, default=Path("docs/experiments/EXP-033"))
     s.set_defaults(fn=cmd_exp033)
+    s = sub.add_parser("exp034", help="15-minute closes through round prices against placebo levels (prediction study)")
+    s.add_argument("--out", type=Path, default=Path("docs/experiments/EXP-034"))
+    s.set_defaults(fn=cmd_exp034)
     s = sub.add_parser("logos", help="keep the logo of every KRW market on this machine for the terminal")
     s.set_defaults(fn=cmd_logos)
     s = sub.add_parser("exp028", help="does the quarterly futures basis predict the next one and three months of spot returns")
