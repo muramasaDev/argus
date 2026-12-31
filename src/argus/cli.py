@@ -462,6 +462,15 @@ def cmd_exp017(a: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_presurge(a: argparse.Namespace) -> int:
+    from argus.experiments import presurge
+
+    res = presurge.main(Path(a.data), a.out, download=not a.no_download)
+    print(f"found {res['found']}, kept {res['kept']}, with a control {res['with_control']}, windows fetched now {res['fetched_now']}")
+    print(f"report: {a.out / 'report.md'}")
+    return 0
+
+
 def cmd_exp054(a: argparse.Namespace) -> int:
     from argus.experiments import exp054
 
@@ -912,6 +921,10 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--out", type=Path, default=Path("docs/experiments/EXP-017"))
     s.add_argument("--fetch", action="store_true", help="download the monthly funding files first (2020-01 to 2025-12)")
     s.set_defaults(fn=cmd_exp017)
+    s = sub.add_parser("presurge", help="the minutes before a 5% quarter-hour bar against the same market a week earlier (a measurement)")
+    s.add_argument("--out", type=Path, default=Path("docs/research/presurge"))
+    s.add_argument("--no-download", action="store_true", help="use only the minute windows already on disk")
+    s.set_defaults(fn=cmd_presurge)
     s = sub.add_parser("exp054", help="short the top fifth by the Upbit volume signal for a day, long the rest, with fees and funding")
     s.add_argument("--out", type=Path, default=Path("docs/experiments/EXP-054"))
     s.set_defaults(fn=cmd_exp054)
