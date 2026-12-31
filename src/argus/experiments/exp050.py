@@ -63,13 +63,14 @@ def simulate(p: dict, cfg: dict = CONFIG, leverage: float = 1.0, cost: float | N
     A leg is equity / (pairs x (1 + 1/leverage)). At Monday's open every short is set to that size and its liquidation
     price becomes that open x (1 + 1/leverage - mmr). On a day whose high reaches it the short loses its whole margin,
     the spot leg is sold at the lower of the same proportional rise and that day's spot close (`spot_at="low"`: the
-    day's low), the pair gets no funding that day and stays out until the next Monday.
+    day's low; `spot_at="same"`: the proportional rise itself, a check made after the run), the pair gets no funding
+    that day and stays out until the next Monday.
     With leverage 1 and `liquidate=False` this is exp041.simulate.
     """
     cost = cfg["cost"] if cost is None else cost
     mmr = cfg["mmr"] if mmr is None else mmr
     days, o, c, f, n = p["days"], p["open"], p["close"], p["funding"], p["n"]
-    hi, alt = p.get("high"), p.get("low" if spot_at == "low" else "close")
+    hi, alt = p.get("high"), None if spot_at == "same" else p.get("low" if spot_at == "low" else "close")
     m = len(days)
     mid = p.get("funding_midnight") if cfg.get("midnight_to_holder") else None
     out = {k: np.zeros(m) for k in ("net", "price", "funding", "cost", "bench", "liq")}

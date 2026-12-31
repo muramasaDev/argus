@@ -121,6 +121,7 @@ def test_the_spot_leg_is_sold_at_the_lower_of_the_same_rise_and_the_close_or_at_
     assert run["price"][d] * start == pytest.approx((0.05 - 0.175) * size)
     low = exp050.simulate(p, CFG, 5, spot_at="low")
     assert low["price"][d] * start == pytest.approx((-0.10 - 0.175) * size)
+    assert exp050.simulate(p, CFG, 5, spot_at="same")["price"][d] * start == pytest.approx(0.0, abs=1e-12)      # whatever the close: the same rise
     p["close"][d, 59] = np.nan                            # no spot close that day: the proportional price stands
     assert exp050.simulate(p, CFG, 5)["price"][d] * start == pytest.approx(0.0, abs=1e-12)
 
