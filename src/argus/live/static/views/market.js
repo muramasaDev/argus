@@ -132,13 +132,13 @@ function drawSummary() {
   const up = list.filter((m) => m.change > 0).length, down = list.filter((m) => m.change < 0).length;
   const total = list.reduce((s, m) => s + m.value_24h, 0);
   const el = root.querySelector(".mk-sum");
-  el.innerHTML = `<div><dt>상장 종목</dt><dd class="num">${list.length}</dd></div>
+  el.innerHTML = `<div title="원화 시장 상장 종목 수"><dt>종목</dt><dd class="num">${list.length}</dd></div>
     <div><dt>상승</dt><dd class="num up">${up}</dd></div><div><dt>하락</dt><dd class="num down">${down}</dd></div>
     <div><dt>보합</dt><dd class="num">${list.length - up - down}</dd></div>
-    <div><dt>24시간 거래대금</dt><dd class="num">${fmtValue(total)}</dd></div>`;
+    <div title="24시간 거래대금 합계"><dt>거래대금</dt><dd class="num">${fmtValue(total)}</dd></div>`;
   const age = root.querySelector(".mk-age");
   if (meta.error) { age.textContent = "시세 조회 실패: " + meta.error; age.className = "view-note mk-age warn"; }
-  else if (meta.ts) { age.textContent = `${Math.max(0, Math.round((Date.now() - meta.ts) / 1000))}초 전 시세`; age.className = "view-note mk-age"; }
+  else if (meta.ts) { age.textContent = `${Math.max(0, Math.round((Date.now() - meta.ts) / 1000))}초 전`; age.title = "전 종목 시세를 마지막으로 받은 때"; age.className = "view-note mk-age"; }
 }
 
 function draw() { drawSummary(); drawMap(); drawTable(); drawAlerts(); }
@@ -158,11 +158,11 @@ export function mount(el) {
         <div class="mk-map"></div>
       </section>
       <section class="panel mk-list" aria-label="전 종목 시세">
-        <div class="ph"><h2 class="ttl">전 종목 시세</h2><button type="button" class="chip mk-fav" aria-pressed="false">관심 종목</button><input class="mk-filter" type="search" placeholder="종목 검색" aria-label="종목 검색"></div>
+        <div class="ph"><h2 class="ttl" title="전 종목 시세">전 종목</h2><button type="button" class="chip mk-fav" aria-pressed="false" title="관심 종목만 보기">관심</button><input class="mk-filter" type="search" placeholder="종목 검색" aria-label="종목 검색"></div>
         <div class="mk-alerts" hidden>
           <form autocomplete="off"><b class="mk-al-mkt"></b><span class="muted mk-al-now"></span>
             <input class="tk-input num" inputmode="decimal" placeholder="알림 가격" aria-label="알림 가격">
-            <button type="submit" class="chip">알림 추가</button><button type="button" class="chip mk-al-cancel">취소</button>
+            <button type="submit" class="chip fill">알림 추가</button><button type="button" class="chip mk-al-cancel">취소</button>
             <span class="mk-al-msg" role="status"></span></form>
           <div class="mk-al-list"></div>
         </div>

@@ -45,7 +45,8 @@ async function draw() {
   const open = items.filter((it) => !it.ok);
   const blocking = open.filter((it) => it.blocking).length;
   root.querySelector(".sys-ready-n").textContent = items.length
-    ? `실주문을 막는 항목 ${blocking}건, 주의 ${open.length - blocking}건, 전체 ${items.length}건` : "";
+    ? `차단 ${blocking}, 주의 ${open.length - blocking}, 전체 ${items.length}` : "";
+  root.querySelector(".sys-ready-n").title = "차단: 실주문을 막는 미충족 항목";
 }
 
 export function mount(el) {
@@ -59,7 +60,7 @@ export function mount(el) {
       </section>
       <section class="panel" aria-label="실주문 전 점검">
         <div class="ph"><h2 class="ttl">실주문 전 점검</h2><span class="sub sys-ready-n"></span></div>
-        <div class="sys-scroll"><table class="tbl sys-ready"><thead><tr><th class="l">구분</th><th class="l">판정</th><th class="l">항목</th><th class="l">근거</th><th class="l">충족하려면</th></tr></thead><tbody></tbody></table></div>
+        <div class="sys-scroll"><table class="tbl sys-ready"><thead><tr><th class="l">구분</th><th class="l">판정</th><th class="l">항목</th><th class="l">근거</th><th class="l" title="충족하려면 해야 할 일">조치</th></tr></thead><tbody></tbody></table></div>
       </section>
     </div>`;
 }

@@ -89,7 +89,7 @@ function drawList() {
     tr.onkeydown = (e) => { if (e.key === "Enter") tr.onclick(); };
     return tr;
   }));
-  root.querySelector(".an-count").textContent = `${list.length}건, 최근 ${COUNT - 1}개 확정 봉`;
+  root.querySelector(".an-count").textContent = `${list.length}건 / ${COUNT - 1}봉`;
   root.querySelector(".an-empty").hidden = list.length > 0;
 }
 
@@ -148,7 +148,7 @@ async function drawPatterns(my) {
   const keep = found[picked];
   found = state.kinds.length ? d.patterns : [];
   picked = keep ? found.findIndex((p) => p.name === keep.name && p.confirmed_time === keep.confirmed_time) : -1;
-  const note = root.querySelector(".an-note"); note.textContent = "과거 실측, 비용 차감 후 손실 (EXP-015 기각)"; note.title = d.note_ko;
+  const note = root.querySelector(".an-note"); note.textContent = "과거 손실 (EXP-015)"; note.title = d.note_ko;
   drawList(); drawPicked();
 }
 
@@ -236,7 +236,7 @@ export async function mount(el) {
         <p class="mc-msg warn an-msg" hidden></p>
       </section>
       <section class="panel an-side" aria-label="패턴 탐지">
-        <div class="ph"><h2 class="ttl">패턴 탐지</h2><span class="sub an-count"></span></div>
+        <div class="ph"><h2 class="ttl" title="패턴 탐지">패턴</h2><span class="sub an-count"></span></div>
         <div class="an-filters">
           <div class="sgroup an-kinds" role="group" aria-label="패턴 종류">${KINDS.map(([k, l]) => `<button data-k="${k}">${l}</button>`).join("")}</div>
           <div class="an-sens-row"><span title="직전 고점·저점에서 이만큼 되돌려야 전환점으로 셉니다. 낮출수록 작은 패턴까지 잡습니다">전환 폭</span><div class="sgroup an-sens" role="group" aria-label="전환 폭">${SENS.map(([t, l]) => `<button data-t="${t}">${l}</button>`).join("")}</div></div>

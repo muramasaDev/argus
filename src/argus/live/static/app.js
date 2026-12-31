@@ -25,7 +25,7 @@
   const css = getComputedStyle(document.documentElement);
   const C = (v) => css.getPropertyValue(v).trim();
   const chartOpts = {
-    layout: { background: { color: "transparent" }, textColor: C("--muted"), fontFamily: C("--sans"), fontSize: 12 },
+    layout: { background: { color: "transparent" }, textColor: C("--muted"), fontFamily: C("--mono"), fontSize: 13 },
     grid: { vertLines: { color: C("--line-soft") }, horzLines: { color: C("--line-soft") } },
     rightPriceScale: { borderColor: C("--line") },
     timeScale: { borderColor: C("--line"), timeVisible: true, secondsVisible: false },
@@ -433,6 +433,7 @@
     const r = document.createElement("div");
     r.className = "tp" + (fresh ? " new" : "");
     r.innerHTML = `<span>${clock(t.ts, "Asia/Seoul")}</span><span class="${t.b ? "up" : "down"}">${krw(t.p)}</span><span>${t.v.toFixed(4)}</span><span>${(t.p * t.v / 1e4).toFixed(0)}</span>`;
+    r.title = `수량 ${t.v.toFixed(4)}`;      // the column a narrow panel leaves out
     return r;
   }
   function drawTape(fresh) {

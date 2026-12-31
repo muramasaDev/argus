@@ -52,6 +52,9 @@ function draw() {
     for (const [text, cls] of cells) { const td = tr.insertCell(); td.textContent = text; td.className = cls; }
     const nm = document.createElement("span"); nm.className = "wt-nm"; nm.textContent = r.name_market;      // hidden on a narrow screen, the symbol stays
     tr.cells[1].append(nm); tr.cells[0].title = r.name_market;
+    tr.cells[5].title = tr.cells[6].textContent;      // the columns a narrow screen leaves out: elapsed bars and the two distances
+    if (r.target != null) tr.cells[8].title = `현재가에서 ${gap(r.target, now)}`;
+    if (r.stop != null) tr.cells[10].title = `현재가에서 ${gap(r.stop, now)}`;
     if (r.past) {      // EXP-015: what followed the same pattern in the later segment
       const span = `${r.past.from.slice(0, 4)}~${Number(r.past.before.slice(0, 4)) - 1}년 거래 ${r.past.trades.toLocaleString("ko-KR")}건`;
       tr.cells[12].title = `${span}. 손절 먼저 ${(r.past.stop_share * 100).toFixed(1)}%, 기한 종료 ${(r.past.time_share * 100).toFixed(1)}%`;
@@ -71,11 +74,11 @@ function draw() {
   empty.hidden = rows.length > 0 || !data;
   if (data) {
     const failed = data.failed.length ? `, 조회 실패 ${data.failed.length}종목` : "";
-    root.querySelector(".wt-count").textContent = `${rows.length}건, ${data.scanned}종목 조회${failed}`;
+    root.querySelector(".wt-count").textContent = `${rows.length}건 / ${data.scanned}종목${failed}`;
     const age = root.querySelector(".wt-age");
     age.textContent = `${new Date(data.ts + KST * 1000).toISOString().slice(11, 16)} 기준`;
     age.title = `종목마다 최근 확정 봉 ${data.bars}개를 조회했습니다. 최근 ${data.recent}봉 안에 확정되었거나 선을 넘은 패턴만 보입니다`;
-    const note = root.querySelector(".wt-note"); note.textContent = "과거 실측, 비용 차감 후 손실 (EXP-015 기각)"; note.title = data.note_ko;
+    const note = root.querySelector(".wt-note"); note.textContent = "과거 손실 (EXP-015)"; note.title = data.note_ko;
   }
 }
 
@@ -103,7 +106,7 @@ export function mount(el) {
       <h1>패턴</h1>
       ${group("wt-units", "봉 주기", UNITS, "u")}
       <span class="wt-lbl">전환 폭</span>${group("wt-sens", "전환 폭", SENS, "t")}
-      <span class="wt-lbl">거래대금 상위</span>${group("wt-tops", "조회 종목 수", TOPS.map((n) => [n, n]), "n")}
+      <span class="wt-lbl" title="거래대금 상위 몇 종목을 조회할지">상위</span>${group("wt-tops", "조회 종목 수", TOPS.map((n) => [n, n]), "n")}
       ${group("wt-dirs", "방향", [["all", "전체"], ["bullish", "상승형"], ["bearish", "하락형"]], "d")}
       <span class="view-note wt-age"></span>
     </header>
@@ -112,7 +115,7 @@ export function mount(el) {
       <p class="an-note wt-note"></p>
       <p class="ra-err wt-msg" hidden></p>
       <div class="mk-scroll"><table class="tbl wt-table">
-        <thead><tr><th class="l">종목</th><th class="l"></th><th class="l">패턴</th><th class="l">방향</th><th class="l">상태</th><th class="l">발생 (KST)</th><th>경과</th>
+        <thead><tr><th class="l">종목</th><th class="l"></th><th class="l">패턴</th><th class="l">방향</th><th class="l">상태</th><th class="l" title="패턴이 확정된 시각, KST">발생</th><th>경과</th>
           <th>현재가</th><th title="패턴 교과서의 관례적 목표가. 검증된 값이 아닙니다">목표가</th><th title="현재가에서 목표가까지">거리</th><th title="패턴 교과서의 관례적 손절가. 검증된 값이 아닙니다">손절가</th><th title="현재가에서 손절가까지">거리</th>
           <th title="같은 패턴이 과거에 손절가보다 목표가에 먼저 닿은 비율 (EXP-015). 15분 봉·전환 폭 1%, 60분 봉·전환 폭 2%의 상승형만 잰 값입니다">과거 도달</th><th title="같은 패턴의 과거 거래당 평균 손익, 수수료와 미끄러짐을 뺀 값 (EXP-015)">과거 손익</th></tr></thead>
         <tbody></tbody></table>

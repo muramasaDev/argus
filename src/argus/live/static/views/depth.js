@@ -7,7 +7,7 @@ import { INK, tint } from "./chartkit.js";
 const KEY = "argus.depth.v1";
 const KST = 9 * 3600;
 const WINDOWS = [[300, "5분"], [900, "15분"], [1800, "30분"]];
-const AXIS_W = 84, AXIS_H = 20, KEEP = 1800, MAX_GAP_S = 3;
+const AXIS_W = 100, AXIS_H = 24, KEEP = 1800, MAX_GAP_S = 3;
 const css = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 const clock = (t) => new Date((t + KST) * 1000).toISOString().slice(11, 19);
 
@@ -112,7 +112,7 @@ function draw() {
   // axes
   ctx.fillStyle = css("--bg"); ctx.fillRect(W, 0, AXIS_W, box.height); ctx.fillRect(0, H, box.width, AXIS_H);
   ctx.strokeStyle = css("--line"); ctx.beginPath(); ctx.moveTo(W + 0.5, 0); ctx.lineTo(W + 0.5, H); ctx.moveTo(0, H + 0.5); ctx.lineTo(W, H + 0.5); ctx.stroke();
-  ctx.fillStyle = css("--muted"); ctx.font = `11px ${css("--sans")}`; ctx.textBaseline = "middle"; ctx.textAlign = "left";
+  ctx.fillStyle = css("--muted"); ctx.font = `13px ${css("--mono")}`; ctx.textBaseline = "middle"; ctx.textAlign = "left";
   for (let i = 0; i <= 6; i++) { const p = lo + ((hi - lo) * i) / 6; ctx.fillText(fmtPrice(p), W + 8, Math.min(H - 6, Math.max(6, y(p)))); }
   ctx.textAlign = "center";
   for (let i = 1; i < 5; i++) { const t = end - state.window + (state.window * i) / 5; ctx.fillText(clock(Math.round(t)), x(t), H + AXIS_H / 2); }
@@ -196,9 +196,9 @@ export function mount(el) {
           <p class="empty dp-empty" hidden>아직 쌓인 호가 이력이 없습니다. 터미널이 시세를 받기 시작하면 1초에 한 장씩 쌓입니다.</p></div>
       </section>
       <section class="panel dp-side" aria-label="큰 호가">
-        <div class="ph"><h2 class="ttl">큰 호가</h2><span class="sub">지금 호가창에서 금액이 큰 순</span></div>
-        <div class="mk-scroll"><table class="tbl dp-walls"><thead><tr><th class="l">구분</th><th>가격</th><th>잔량 금액</th><th>중간가 대비</th></tr></thead><tbody></tbody></table></div>
-        <p class="an-note" title="이력은 터미널 메모리에만 있고 최대 30분입니다. 터미널을 다시 켜면 처음부터 쌓입니다. 큰 호가는 체결 전에 취소될 수 있어 지지나 저항의 근거가 되지 않습니다.">최근 30분 이력, 큰 호가는 지지·저항의 근거 아님</p>
+        <div class="ph"><h2 class="ttl">큰 호가</h2><span class="sub" title="지금 호가창에서 금액이 큰 순">금액순</span></div>
+        <div class="mk-scroll"><table class="tbl dp-walls"><thead><tr><th class="l">구분</th><th>가격</th><th title="잔량 금액">금액</th><th title="중간가 대비 거리">거리</th></tr></thead><tbody></tbody></table></div>
+        <p class="an-note" title="이력은 터미널 메모리에만 있고 최대 30분입니다. 터미널을 다시 켜면 처음부터 쌓입니다. 큰 호가는 체결 전에 취소될 수 있어 지지나 저항의 근거가 되지 않습니다.">30분 이력. 지지·저항 근거 아님</p>
       </section>
     </div>`;
   canvas = el.querySelector("canvas");

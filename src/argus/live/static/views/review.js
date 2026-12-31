@@ -22,6 +22,7 @@ function drawExps() {
     tr.innerHTML = `<td class="l"><b>${e.id}</b></td><td class="l"></td><td class="l muted"></td>`;
     tr.children[1].textContent = e.title || ""; tr.children[1].title = e.title || "";
     tr.children[2].textContent = counts;
+    tr.children[0].title = `판정 분포: ${counts}`;      // the column a narrow screen leaves out
     tr.onclick = () => { picked = e.id; drawExps(); drawRows(); };
     tr.onkeydown = (ev) => { if (ev.key === "Enter") tr.onclick(); };
     return tr;
@@ -30,10 +31,10 @@ function drawExps() {
   const pass = rows.filter((r) => r.verdict === "모의투자 후보").length;      // a supported pattern is not a tradable strategy
   const support = rows.filter((r) => r.verdict === "패턴 지지").length;
   root.querySelector(".rv-sum").innerHTML =
-    `<div><dt>등록 실험</dt><dd class="num">${exps.length}</dd></div><div><dt>판정</dt><dd class="num">${rows.length}건</dd></div>
+    `<div title="등록한 실험 수"><dt>실험</dt><dd class="num">${exps.length}</dd></div><div><dt>판정</dt><dd class="num">${rows.length}건</dd></div>
      <div><dt>기각</dt><dd class="num">${rows.filter((r) => r.verdict === "기각").length}</dd></div>
-     <div><dt>패턴 지지 (예측 연구)</dt><dd class="num">${support}</dd></div>
-     <div><dt>모의투자 후보</dt><dd class="num">${pass}</dd></div>`;
+     <div title="패턴 지지: 예측 연구에서 지지된 판정. 매매 규칙으로 통과한 것은 아닙니다"><dt>패턴 지지</dt><dd class="num">${support}</dd></div>
+     <div title="모의투자 후보로 통과한 판정"><dt>후보</dt><dd class="num">${pass}</dd></div>`;
 }
 
 function drawRows() {
@@ -173,7 +174,7 @@ async function drawCarry() {
     stat("펀딩비 수입", usd(d.funding_income, true), pnlClass(d.funding_income), `보유 ${d.held}종목`) +
     stat("수수료", usd(d.fees), "", d.innovation === false ? `체결 금액의 ${(d.fee * 100).toFixed(3)}%` : `일반 ${(d.fee * 100).toFixed(3)}%, 혁신 구역 ${(d.fee_innovation * 100).toFixed(2)}%`) +
     stat("체결 건수", `${d.fills}건`, "", d.equal_weight ? `크기 맞춤 ${d.resized}건, 건너뜀 ${d.skips}건` : `건너뜀 ${d.skips}건`) +
-    stat("평균 편도 비용", bp == null ? "--" : `${bp.toFixed(1)}bp`, bp == null ? "" : bp > assumed ? "loss" : "gain", `가정 ${assumed.toFixed(0)}bp`) +
+    stat("편도 비용", bp == null ? "--" : `${bp.toFixed(1)}bp`, bp == null ? "" : bp > assumed ? "loss" : "gain", `가정 ${assumed.toFixed(0)}bp`) +
     stat("판정", v ? v.verdict : "대기", "", f ? `${f.week} 편입 ${f.eligible}종목, 한쪽 ${f.k}종목` : `기록 ${d.days}일`);
   body.replaceChildren(...d.positions.map((p) => {
     const tr = document.createElement("tr");
@@ -215,7 +216,7 @@ async function drawHedge() {
     stat("펀딩비 수입", usd(b.funding_income, true), pnlClass(b.funding_income), `보유 ${b.held}쌍`) +
     stat("강제 청산", `${b.liquidations}회`, b.liquidations ? "loss" : "", `잃은 증거금 ${usd(b.lost)}`) +
     stat("최대 낙폭", `${(b.max_drawdown * 100).toFixed(1)}%`, "", `수수료 ${usd(b.fees)}`) +
-    stat("평균 편도 비용", bp == null ? "--" : `${bp.toFixed(1)}bp`, bp == null ? "" : bp > assumed ? "loss" : "gain", `가정 ${assumed.toFixed(0)}bp, 체결 ${b.fills}건`) +
+    stat("편도 비용", bp == null ? "--" : `${bp.toFixed(1)}bp`, bp == null ? "" : bp > assumed ? "loss" : "gain", `가정 ${assumed.toFixed(0)}bp, 체결 ${b.fills}건`) +
     stat("판정", v ? v.verdict : "대기", "", f ? `${f.week} 편입 ${f.eligible}쌍, 보유 ${f.pairs}쌍` : `기록 ${d.days}일`);
   body.replaceChildren(...b.positions.map((p) => {
     const tr = document.createElement("tr");
@@ -247,7 +248,7 @@ export function mount(el) {
   root = el;
   el.innerHTML = `
     <header class="view-bar"><h1>검증</h1><dl class="mk-sum rv-sum"></dl>
-      <span class="view-note" title="판정 기준은 결과를 보기 전에 등록한 값입니다. 2026년 최종 구간은 실행하지 않았습니다">사전 등록 기준, 2026년 미실행</span></header>
+      <span class="view-note" title="판정 기준은 결과를 보기 전에 등록한 값입니다. 2026년 최종 구간은 실행하지 않았습니다">사전 등록, 2026 미실행</span></header>
     <div class="rv-body">
       <section class="panel" aria-label="실험 목록">
         <div class="ph"><h2 class="ttl">실험</h2></div>
@@ -255,16 +256,16 @@ export function mount(el) {
       </section>
       <section class="panel" aria-label="실험 판정">
         <div class="ph"><h2 class="ttl rv-rows-ttl">판정</h2><span class="sub" title="효과의 뜻은 '종류' 열에 있습니다. 연 단위는 로그수익률, 나머지는 한 건 또는 하루의 평균입니다">연율: 로그수익률</span></div>
-        <div class="mk-scroll"><table class="tbl rv-rows"><thead><tr><th class="l">종목</th><th class="l">규칙</th><th class="l">종류</th><th>검증 구간 효과</th><th>표본 수</th><th class="l">판정</th></tr></thead><tbody></tbody></table>
+        <div class="mk-scroll"><table class="tbl rv-rows"><thead><tr><th class="l">종목</th><th class="l">규칙</th><th class="l">종류</th><th title="검증 구간 효과">효과</th><th title="표본 수">표본</th><th class="l">판정</th></tr></thead><tbody></tbody></table>
           <p class="rv-rows-empty" hidden></p></div>
       </section>
       <section class="panel rv-paper" aria-label="모의 거래 성과">
         <div class="ph seg" role="tablist">
-          <button class="segb rv-tab" role="tab" aria-controls="rv-pane-main" data-tab="main" aria-selected="true">모의 거래 성과</button>
-          <button class="segb rv-tab" role="tab" aria-controls="rv-pane-shadow" data-tab="shadow" aria-selected="false">알트 관찰 장부</button>
-          <button class="segb rv-tab" role="tab" aria-controls="rv-pane-futures" data-tab="futures" aria-selected="false">선물 모의 장부</button>
-          <button class="segb rv-tab" role="tab" aria-controls="rv-pane-carry" data-tab="carry" aria-selected="false">캐리 관찰 장부</button>
-          <button class="segb rv-tab" role="tab" aria-controls="rv-pane-hedge" data-tab="hedge" aria-selected="false">헤지 장부</button>
+          <button class="segb rv-tab" role="tab" aria-controls="rv-pane-main" data-tab="main" aria-selected="true" title="모의 거래 성과">모의 거래</button>
+          <button class="segb rv-tab" role="tab" aria-controls="rv-pane-shadow" data-tab="shadow" aria-selected="false" title="알트 관찰 장부">알트</button>
+          <button class="segb rv-tab" role="tab" aria-controls="rv-pane-futures" data-tab="futures" aria-selected="false" title="선물 모의 장부">선물</button>
+          <button class="segb rv-tab" role="tab" aria-controls="rv-pane-carry" data-tab="carry" aria-selected="false" title="캐리 관찰 장부">캐리</button>
+          <button class="segb rv-tab" role="tab" aria-controls="rv-pane-hedge" data-tab="hedge" aria-selected="false" title="헤지 장부">헤지</button>
           <span class="sub rv-period"></span></div>
         <div class="rv-pane" role="tabpanel" id="rv-pane-shadow" data-pane="shadow" hidden>
           <dl class="rv-stats rv-sh-stats"></dl>
@@ -286,12 +287,12 @@ export function mount(el) {
         <div class="rv-pane" role="tabpanel" id="rv-pane-hedge" data-pane="hedge" hidden>
           <div class="sgroup rv-ca-book rv-he-lev" role="group" aria-label="레버리지" hidden></div>
           <dl class="rv-stats rv-he-stats"></dl>
-          <div class="mk-scroll"><table class="tbl rv-he"><thead><tr><th class="l">종목</th><th class="l" title="무기한 매도 쪽의 증거금 방식과 레버리지">증거금</th><th title="들어갈 때 직전 7일 동안 정산된 펀딩비율의 합">7일 펀딩비</th><th>현물 평가액</th><th>매도 평균단가</th><th>마크 가격</th><th title="마크 가격이 여기에 닿으면 매도 다리의 증거금을 모두 잃습니다">청산가</th><th title="마크 가격에서 청산가까지">청산 거리</th><th>증거금</th><th>받은 펀딩비</th><th title="현물과 무기한을 합친 평가손익. 받은 펀딩비는 따로 적습니다">평가손익</th></tr></thead><tbody></tbody></table>
+          <div class="mk-scroll"><table class="tbl rv-he"><thead><tr><th class="l">종목</th><th class="l" title="무기한 매도 쪽의 증거금 방식과 레버리지">증거금</th><th title="들어갈 때 직전 7일 동안 정산된 펀딩비율의 합">7일 펀딩비</th><th title="현물 평가액">현물</th><th title="무기한 매도 평균단가">매도가</th><th>마크 가격</th><th title="마크 가격이 여기에 닿으면 매도 다리의 증거금을 모두 잃습니다">청산가</th><th title="마크 가격에서 청산가까지">청산 거리</th><th>증거금</th><th title="받은 펀딩비">펀딩비</th><th title="현물과 무기한을 합친 평가손익. 받은 펀딩비는 따로 적습니다">평가손익</th></tr></thead><tbody></tbody></table>
             <p class="rv-rows-empty rv-he-note" hidden></p></div>
         </div>
         <div class="rv-pane" role="tabpanel" id="rv-pane-main" data-pane="main">
         <dl class="rv-stats rv-main-stats"></dl>
-        <div class="mk-scroll"><table class="tbl rv-trades"><thead><tr><th class="l">청산 시각</th><th class="l">종목</th><th>진입가</th><th>청산가</th><th>손익</th><th>수익률</th><th>보유</th><th class="l">청산 사유</th></tr></thead><tbody></tbody></table></div>
+        <div class="mk-scroll"><table class="tbl rv-trades"><thead><tr><th class="l">청산 시각</th><th class="l">종목</th><th>진입가</th><th>청산가</th><th>손익</th><th>수익률</th><th>보유</th><th class="l" title="청산 사유">사유</th></tr></thead><tbody></tbody></table></div>
         </div>
       </section>
     </div>`;
