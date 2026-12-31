@@ -209,6 +209,25 @@ def cmd_exp030(a: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_exp032(a: argparse.Namespace) -> int:
+    from argus.experiments import exp032
+
+    res = exp032.main(Path(a.data), a.out, fetch=not a.no_fetch)
+    for c in res["cells"]:
+        print(f"{c['market']} {c['state']} {c['horizon_days']}d: {c['verdict']}")
+    print(f"report: {a.out / 'report.md'}")
+    return 0
+
+
+def cmd_exp033(a: argparse.Namespace) -> int:
+    from argus.experiments import exp033
+
+    res = exp033.main(Path(a.data), a.out)
+    print(f"verdict: {res['verdict']}")
+    print(f"report: {a.out / 'report.md'}")
+    return 0
+
+
 def cmd_logos(a: argparse.Namespace) -> int:
     from argus.live import logos, market_api
 
@@ -629,6 +648,13 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--no-fetch", action="store_true", help="use only the Binance files already on disk")
     s.add_argument("--out", type=Path, default=Path("docs/experiments/EXP-030"))
     s.set_defaults(fn=cmd_exp030)
+    s = sub.add_parser("exp032", help="returns after the extreme states of the Crypto Fear and Greed Index (prediction study)")
+    s.add_argument("--no-fetch", action="store_true", help="use only the index file already on disk")
+    s.add_argument("--out", type=Path, default=Path("docs/experiments/EXP-032"))
+    s.set_defaults(fn=cmd_exp032)
+    s = sub.add_parser("exp033", help="maximum daily return, long the highest and short the lowest, on Binance USDT perpetuals")
+    s.add_argument("--out", type=Path, default=Path("docs/experiments/EXP-033"))
+    s.set_defaults(fn=cmd_exp033)
     s = sub.add_parser("logos", help="keep the logo of every KRW market on this machine for the terminal")
     s.set_defaults(fn=cmd_logos)
     s = sub.add_parser("exp028", help="does the quarterly futures basis predict the next one and three months of spot returns")

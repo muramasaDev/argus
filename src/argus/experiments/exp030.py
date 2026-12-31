@@ -144,6 +144,9 @@ def form(p: dict, t: int, cfg: dict = CONFIG) -> tuple[np.ndarray, np.ndarray] |
     return order[-k:], order[:k]
 
 
+FORMERS = {"momentum": form}    # ranking rule by the "signal" of a config; EXP-033 adds its own
+
+
 def simulate(p: dict, cfg: dict = CONFIG, cost: float | None = None) -> dict:
     """Daily returns of the seven overlapping tranches, as a fraction of total capital.
 
@@ -163,7 +166,7 @@ def simulate(p: dict, cfg: dict = CONFIG, cost: float | None = None) -> dict:
             nxt = c[t + 1, el] / c[t, el] - 1
             if (~np.isnan(nxt)).any():
                 out["bench"][t + 1] = float(np.nanmean(nxt))
-        legs = form(p, t, cfg)
+        legs = FORMERS[cfg.get("signal", "momentum")](p, t, cfg)
         if legs is None:
             continue
         k = len(legs[0])
