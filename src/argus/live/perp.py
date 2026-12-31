@@ -72,6 +72,7 @@ class PerpAccount:
         self.events: deque = deque(maxlen=100)
         self.last: dict | None = None              # how the last typed order ended
         self.note = ""
+        self.halted = lambda: False                # the terminal's emergency stop: no new exposure while it is on
         self._insts: tuple[float, dict[str, dict]] = (0.0, {})
         self._mmr: dict[str, float] = {}
         self._bars_at: dict[str, int] = {}         # symbol -> when its mark bars were last read
@@ -195,6 +196,8 @@ class PerpAccount:
             return False, "증거금과 배율을 입력하세요"
         if sign is None or not math.isfinite(margin) or not math.isfinite(leverage) or margin <= 0:
             return False, "증거금과 배율을 입력하세요"
+        if self.halted():
+            return False, "비상 정지 중에는 포지션을 열 수 없습니다"
         c = self._contract(symbol)
         if c is None:
             return False, "거래 중인 USDT 무기한 계약이 아닙니다"
@@ -349,7 +352,7 @@ class PerpAccount:
             return {"seed": self.cfg["seed"], "equity": self.cash + used + open_pnl, "available": self.cash, "margin": used, "open_pnl": open_pnl,
                     "realized": self.realized, "fees": self.fees, "funding": self.funding, "liquidations": self.liquidations,
                     "positions": rows, "max_positions": self.cfg["max_positions"], "leverages": self.cfg["leverages"],
-                    "events": list(self.events)[-50:], "last": self.last, "note": self.note, "ts": now_ms}
+                    "events": list(self.events)[-50:], "last": self.last, "note": self.note, "halted": bool(self.halted()), "ts": now_ms}
 
 
 def _json(data):

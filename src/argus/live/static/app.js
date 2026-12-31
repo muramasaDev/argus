@@ -931,10 +931,10 @@
   };
   // ---------- command line ----------
   // Every control is also a typed command, so the keyboard alone runs the terminal.
-  const LOWER = { account: "account", "계좌": "account", decisions: "log", "기록": "log", trades: "blotter", "거래": "blotter", research: "research", "검증": "research", ready: "ready", "준비": "ready" };
+  const LOWER = { account: "account", "계좌": "account", decisions: "log", "기록": "log", trades: "blotter", "거래": "blotter", research: "research", "검증": "research", ready: "ready", "준비": "ready", perp: "perp", "선물": "perp" };
   const VIEW_WORDS = { trade: "trade", "주문": "trade", multi: "multi", "멀티": "multi", depth: "depth", "히트맵": "depth", analysis: "analysis", "분석": "analysis",
     watch: "watch", "감시": "watch", market: "market", "시세": "market", derivs: "derivs", "파생": "derivs", review: "review", system: "system", "점검": "system" };
-  const WORDS = ["auto on", "auto off", "kill", "kill off", "flat", "order", "trades", "research", "ready", "log", "help",
+  const WORDS = ["auto on", "auto off", "kill", "kill off", "flat", "order", "trades", "research", "ready", "perp", "long", "short", "close", "log", "help",
     "trade", "multi", "depth", "analysis", "watch", "market", "derivs", "review", "system"];
   const toggleConsole = (on) => { const c = $("console"); c.hidden = on === undefined ? !c.hidden : !on; return !c.hidden; };
   const say = (text, kind) => { const o = $("cmd-out"); o.textContent = text; o.className = "out " + (kind || ""); };
@@ -969,6 +969,17 @@
     if (t === "log" || t === "로그") return say(toggleConsole() ? "로그를 열었습니다. log를 다시 입력하거나 L로 닫습니다." : "로그를 닫았습니다.", "done");
     if (VIEW_WORDS[t]) { dispatchEvent(new CustomEvent("argus:go", { detail: VIEW_WORDS[t] })); return say("화면 이동: " + t, "done"); }
     if (t === "order" || t === "주문창") { $("tk-krw").focus(); return say("주문 창으로 이동했습니다.", "done"); }
+    // Paper orders for perpetuals: "long 500 5" posts 500 USDT of margin at 5x on the contract of the market shown; "close btc" closes one.
+    const po = t.match(/^(long|short|롱|숏) ([0-9.]+) ([0-9]+)x?$/), pc = t.match(/^close ([a-z0-9]+)$/);
+    if (po || pc) {
+      if (!ws || ws.readyState !== 1) return say("터미널과 연결이 끊겨 주문을 보내지 못했습니다.", "err");
+      if (po && !S.sel) return say("종목을 먼저 고르세요.", "err");
+      const symbol = (po ? S.sel.replace(/^KRW-/, "") : pc[1].toUpperCase().replace(/USDT$/, "")) + "USDT";
+      send(po ? { cmd: "perp_order", symbol, side: po[1] === "long" || po[1] === "롱" ? "long" : "short", margin: Number(po[2]), leverage: Number(po[3]) } : { cmd: "perp_close", symbol, share: 1 });
+      showLower("perp");
+      return say(`${symbol} 선물 모의 ${po ? "주문" : "청산"}을 보냈습니다. 결과는 선물 탭에 나옵니다.`, "done");
+    }
+    if (t === "long" || t === "short" || t === "close") return say(t === "close" ? "예: close btc" : `예: ${t} 500 5 (증거금 500 USDT, 5배)`, "err");
     if (LOWER[t]) { showLower(LOWER[t]); return say("아래 표: " + $("tab-" + LOWER[t]).textContent.trim(), "done"); }
     const m = findMarket(t);
     if (m) { select(m); return say(m, "done"); }

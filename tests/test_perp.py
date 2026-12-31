@@ -296,6 +296,16 @@ def test_exchange_outage_is_reported_and_nothing_is_written(acct, ex):
     assert acct.status(0)["last"]["ok"] is True and not acct.pos and len(acct.path.read_text(encoding="utf-8").splitlines()) == 2
 
 
+def test_emergency_stop_refuses_new_exposure_and_still_closes(acct, ex):
+    acct.order("BTCUSDT", "long", 1000, 10, T0)
+    acct.halted = lambda: True
+    for args in (("ETHUSDT", "short", 100, 5), ("BTCUSDT", "long", 100, 10)):          # a new position, and more of an open one
+        done, text = acct.order(*args, T0 + 1000)
+        assert not done and "비상 정지" in text
+    assert acct.status(0)["halted"] is True and len(acct.pos) == 1
+    assert acct.close("BTCUSDT", 1, T0 + 2 * M)[0] and not acct.pos
+
+
 def test_idle_account_asks_the_exchange_nothing(acct, ex):
     acct.step(T0)
     assert ex.calls == []
@@ -310,3 +320,17 @@ def test_handlers_answer_status_and_refuse_a_malformed_symbol(acct):
     assert quote["listed"] and quote["max_leverage"] == 50
     with pytest.raises(web.HTTPBadRequest):
         asyncio.run(perp.handler_quote(SimpleNamespace(app={"perp": acct}, query={"symbol": "eth/usdt"})))
+
+
+def test_terminal_emergency_stop_reaches_the_account(tmp_path):
+    from argus.live.engine import Engine, make_app
+    from argus.live.paper import PaperBroker
+
+    engine = Engine(["KRW-X"], PaperBroker(1e7, 0.0005), None)
+    app = make_app(engine, 8787, carry_dir=tmp_path / "carry")
+    assert app["perp"].root == tmp_path / "perp" and app["perp"].halted() is False
+    engine.command({"cmd": "kill", "on": True})
+    assert app["perp"].halted() is True and "비상 정지" in app["perp"].order("BTCUSDT", "long", 100, 5, T0)[1]
+    engine.command({"cmd": "kill", "on": False})
+    assert app["perp"].halted() is False
+    assert make_app(Engine(["KRW-X"], PaperBroker(1e7, 0.0005), None), 8787)["perp"] is None      # no ledger folder, no account

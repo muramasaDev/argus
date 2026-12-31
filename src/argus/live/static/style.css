@@ -900,3 +900,6 @@ section.view { display: flex; flex-direction: column; }
   .lower .seg .segb { padding: 0 6px; }      /* seven tabs in that width */
 }
 #lower-sub { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pp-last { margin: 0; padding: 4px 12px 8px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.pp-last.err { color: var(--amber); }
+.pp-last[hidden] { display: none; }

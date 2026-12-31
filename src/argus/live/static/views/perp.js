@@ -25,6 +25,7 @@ function say(text, kind) { const m = $("pp-msg"); m.textContent = text; m.classN
 // What the order would be if it were filled at the best price. The terminal walks the book, so a large order fills worse.
 function estimate() {
   const q = state.quote, margin = num($("pp-margin").value), free = state.acct ? state.acct.available : null;
+  if (state.acct && state.acct.halted) return { why: "비상 정지 중" };
   if (!q || !q.listed) return { why: q ? "바이비트 무기한 계약 없음" : "" };
   const price = state.side === "long" ? q.ask : q.bid, sign = state.side === "long" ? 1 : -1;
   if (!price) return { why: "호가 없음" };
@@ -78,6 +79,14 @@ function drawAccount() {
   // Realized is shown after fees, as an exchange shows it: equity less the seed is this, the open result and the funding.
   for (const [id, v] of [["pp-open", a.open_pnl], ["pp-real", a.realized - a.fees], ["pp-fund", a.funding]]) { $(id).textContent = signed(v); $(id).className = "num " + pnl(v); }
   $("pp-real").title = `가격 손익 ${signed(a.realized)}, 수수료 -${usd(a.fees)}`;
+  // How the last order ended, wherever it was typed: the form, or the command line.
+  const last = $("pp-last");
+  last.hidden = !a.last;
+  if (a.last) {
+    const d = new Date(a.last.ts), two = (n) => String(n).padStart(2, "0");
+    last.textContent = `${two(d.getHours())}:${two(d.getMinutes())}:${two(d.getSeconds())} ${a.last.ok ? "" : "거절: "}${a.last.text}`;
+    last.className = "pp-last" + (a.last.ok ? "" : " err");
+  }
   $("pp-empty").hidden = a.positions.length > 0;
   $("pp-empty").textContent = a.note || "보유 포지션 없음";
   document.querySelector(".pp-table").hidden = !a.positions.length;
