@@ -101,7 +101,7 @@ def test_a_flat_score_closes_and_a_flip_reverses_with_the_loss_capped_at_the_mar
     lost = futures.Book(tmp_path / "cap.jsonl", 10, 1000.0)                   # a close far beyond the liquidation price still returns nothing
     lost.write({"kind": "open", "symbol": "X", "ts": 0, "side": 1, "qty": 10.0, "entry": 100.0, "margin": 100.0, "mmr": 0.005, "liq": 90.5, "fee": 0.0})
     led._close(lost, "X", [(50.0, 1e9)], [(50.0, 1e9)], now, "t")
-    assert lost.cash == pytest.approx(900.0 - 10 * 50 * 0.00055) and lost.closed[0]["pnl"] == pytest.approx(-100.0 - 0.275)
+    assert lost.cash == pytest.approx(900.0) and lost.closed[0]["pnl"] == pytest.approx(-100.0)      # nothing came back, so no fee could be taken
 
 
 def test_a_wide_spread_blocks_the_open(tmp_path):
@@ -160,6 +160,8 @@ def test_funding_is_paid_by_longs_once_and_only_after_the_open(tmp_path):
     short = ten.pos["BBBUSDT"]
     assert short["funding"] == pytest.approx(-short["qty"] * 50.0 * 0.0002) and short["funding"] < 0   # a short receives it; no bar, so the entry price
     assert ten.funding == pytest.approx(2.04 + short["funding"])
+    assert ten.pos["AAAUSDT"]["margin"] == pytest.approx(ten.pos["AAAUSDT"]["posted"] - 2.04)       # settled against the position, not the free cash
+    assert short["margin"] == pytest.approx(short["posted"] - short["funding"]) and short["margin"] > short["posted"]
     again = futures.FuturesLedger(tmp_path, ex, CFG)
     assert again.books[10].cash == pytest.approx(ten.cash) and again.books[10].pos["AAAUSDT"]["funded_to"] == START + 8 * H
 

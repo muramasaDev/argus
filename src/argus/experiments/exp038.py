@@ -100,7 +100,11 @@ def liquidation_price(side: float, entry: float, leverage: float, mmr: float) ->
 
 
 def book(g: dict, lo: int, hi: int, leverage: float, cfg: dict = CONFIG) -> dict:
-    """One isolated-margin book over days [lo, hi], opened and closed at the open, liquidated inside the day."""
+    """One isolated-margin book over days [lo, hi], opened and closed at the open, liquidated inside the day.
+
+    Funding and the closing fee are settled against the position's own margin, so neither the free cash nor the book
+    can go below zero. The first run charged both to the free cash and showed a book below zero; see section 51.
+    """
     fee, seed = cfg["fee"], cfg["seed"]
     cash, pos = seed, {}
     fees = fund = 0.0
@@ -111,8 +115,9 @@ def book(g: dict, lo: int, hi: int, leverage: float, cfg: dict = CONFIG) -> dict
         for j in list(pos):
             p = pos[j]
             if not np.isnan(o[j]) and g["side"][t, j] != p["side"]:
-                paid = p["qty"] * o[j] * fee
-                cash += max(0.0, p["margin"] + p["side"] * p["qty"] * (o[j] - p["entry"])) - paid
+                back = max(0.0, p["margin"] + p["side"] * p["qty"] * (o[j] - p["entry"]))
+                paid = min(p["qty"] * o[j] * fee, back)          # the closing fee comes out of what the position returns
+                cash += back - paid
                 fees += paid
                 del pos[j]
         for j in range(len(g["symbols"])):
@@ -138,7 +143,7 @@ def book(g: dict, lo: int, hi: int, leverage: float, cfg: dict = CONFIG) -> dict
                 del pos[j]
                 continue
             paid = p["side"] * p["qty"] * o[j] * g["funding"][t, j]
-            cash -= paid
+            p["margin"] -= paid                                   # isolated margin: funding settles against the position, not the free cash
             fund += paid
             p["last"] = c[j]
         curve.append(cash + sum(max(0.0, p["margin"] + p["side"] * p["qty"] * (p["last"] - p["entry"])) for p in pos.values()))
@@ -220,6 +225,8 @@ def render(res: dict) -> str:
             L.append(f"| {SEGMENT_KO[name]} | {b['leverage']}배 | {b['final']:,.0f} | {b['multiple']:.2f} | {b['low']:,.0f} | {_pc(-b['max_drawdown'], 1)} | "
                      f"{b['liquidations']}회 | {b['opens']}회 | {b['fees']:,.0f} | {b['funding']:+,.0f} |")
     L += ["", "펀딩비는 낸 금액이 양수다. 강제 청산은 일봉 저가·고가가 청산가에 닿은 날로 셌다.", "",
+          "정정(2026-12-31): 첫 실행은 펀딩비와 닫는 수수료를 장부의 남은 현금에서 뺐고, 그래서 개발 구간 10배 장부가 0 아래(-1,150)로 내려갔다. 격리 증거금에서는 있을 수 없는 값이다. "
+          "둘을 그 포지션의 증거금에서 정산하도록 고쳐 이 표만 다시 계산했다. 1배 포트폴리오 표와 판정은 이 장부 코드를 거치지 않아 바뀌지 않았다. 정정 전 표는 커밋 f239d53에 있다.", "",
           "## 자료", "", "| 종목 | 일봉 수 | 점수가 처음 나온 날 |", "|---|---|---|"]
     for s in cfg["symbols"]:
         L.append(f"| {s} | {res['data']['bars'][s]:,} | {res['data']['first_score_day'][s]} |")

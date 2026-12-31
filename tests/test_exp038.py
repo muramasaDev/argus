@@ -78,6 +78,9 @@ def test_a_close_beyond_the_margin_returns_nothing_and_funding_is_charged_on_the
     held = _grid([[1, -1]], [[100, 50]], [[100, 50]], funding=0.0001)
     b = exp038.book(held, 0, 0, 10, {**CFG, "fee": 0.0})
     assert b["funding"] == pytest.approx(0.0) and b["final"] == pytest.approx(10_000)  # the long pays what the short receives
+    drained = _grid([[1, 1]] * 3, [[100, 50]] * 3, [[100, 50]] * 3, funding=0.2)      # absurd funding: every position is eaten whole
+    d = exp038.book(drained, 0, 2, 10, {**CFG, "slots": 2})
+    assert d["low"] >= 0 and d["final"] >= 0                                          # the book cannot go below zero
 
 
 def test_verdict_follows_the_registered_table():

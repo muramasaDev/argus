@@ -118,6 +118,10 @@ def _rows(exp_id: str, res: dict) -> list[dict]:
         o = res["segments"]["oos"]
         return [{"market": "바이낸스 USDT 무기한", "rule": "14일 수익률 상위 매수·하위 매도, 7일 보유", "kind": "연율 (비용·펀딩비 후)",
                  "val": o["net"]["ann"], "trades": o["active_days"], "verdict": res["verdict"]}]
+    if exp_id == "EXP-038":      # the tested series only; the leverage books are in the report
+        v = res["segments"]["val"]["both"]
+        return [{"market": "바이낸스 USDT 무기한 5종목", "rule": "결합 점수 매수·매도 (일봉, 1배)", "kind": "연율 (비용·펀딩비 후)",
+                 "val": v["ann"], "trades": v.get("days"), "verdict": res["verdict"]}]
     if exp_id == "EXP-033":      # the same engine as EXP-030 with another ranking
         o = res["segments"]["oos"]
         return [{"market": "바이낸스 USDT 무기한", "rule": "30일 최대 일수익률 상위 매수·하위 매도, 7일 보유", "kind": "연율 (비용·펀딩비 후)",
@@ -198,6 +202,7 @@ TITLES = {
     "EXP-033": "복권 선호: 최대 일수익률 매수·매도",
     "EXP-034": "어림수 가격을 넘은 뒤의 움직임 (예측 연구)",
     "EXP-035": "큰 청산 뒤의 수익률 (전진 기록)",
+    "EXP-038": "결합 점수 매수·매도와 배율별 강제 청산 (선물 5종목)",
 }
 
 

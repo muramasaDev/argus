@@ -137,11 +137,12 @@ class Book:
         if k == "open":
             self.cash -= ev["margin"] + ev["fee"]
             self.fees += ev["fee"]
-            self.pos[s] = {x: ev[x] for x in ("side", "qty", "entry", "margin", "liq", "mmr")} | {"opened_at": ev["ts"], "funded_to": ev["ts"], "funding": 0.0, "fee": ev["fee"]}
+            self.pos[s] = {x: ev[x] for x in ("side", "qty", "entry", "margin", "liq", "mmr")} | {"opened_at": ev["ts"], "funded_to": ev["ts"], "funding": 0.0, "fee": ev["fee"], "posted": ev["margin"]}
         elif k == "funding":
-            self.cash -= ev["paid"]
+            p = self.pos[s]                 # isolated margin: funding settles against the position, never the free cash
+            p["margin"] -= ev["paid"]
             self.funding += ev["paid"]
-            self.pos[s]["funded_to"], self.pos[s]["funding"] = ev["settled_at"], self.pos[s]["funding"] + ev["paid"]
+            p["funded_to"], p["funding"] = ev["settled_at"], p["funding"] + ev["paid"]
         elif k in ("close", "liquidation"):
             p = self.pos.pop(s)
             fee = ev.get("fee", 0.0)
@@ -151,7 +152,7 @@ class Book:
                 self.liquidations += 1
                 self.blocked[s] = _day(ev["ts"])
             self.closed.append({"symbol": s, "side": p["side"], "opened_at": p["opened_at"], "closed_at": ev["ts"], "kind": k,
-                                "pnl": ev["payout"] - p["margin"] - fee - p["fee"] - p["funding"]})
+                                "pnl": ev["payout"] - p["posted"] - fee - p["fee"]})      # funding is already inside the payout
 
     def equity(self, marks: dict[str, float]) -> float:
         """Cash plus what each position would pay back at its mark. A position never returns less than nothing."""
@@ -305,7 +306,8 @@ class FuturesLedger:
         if price is None:
             return
         payout = max(0.0, p["margin"] + p["side"] * p["qty"] * (price - p["entry"]))
-        book.write({"kind": "close", "symbol": s, "ts": now_ms, "price": price, "payout": payout, "fee": p["qty"] * price * self.cfg["fee"], "reason": reason})
+        fee = min(p["qty"] * price * self.cfg["fee"], payout)       # the closing fee comes out of what the position returns
+        book.write({"kind": "close", "symbol": s, "ts": now_ms, "price": price, "payout": payout, "fee": fee, "reason": reason})
         self._say(now_ms, "EXIT", s, f"x{book.leverage} {'매수' if p['side'] > 0 else '매도'} 포지션 청산, {reason}")
 
     def _open(self, book: Book, s: str, side: int, asks: list, bids: list, marks: dict, now_ms: int, reason: str) -> None:
