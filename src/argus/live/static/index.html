@@ -11,13 +11,15 @@
 <link rel="apple-touch-icon" href="/static/brand/web/app-dark.png">
 <link rel="manifest" href="/static/brand/manifest.webmanifest">
 <meta name="theme-color" content="#000000">
-<link rel="stylesheet" href="/static/style.css?v=79">
+<link rel="stylesheet" href="/static/style.css?v=80">
 </head>
 <body>
 <header class="top">
   <div class="brand"><img src="/static/brand/svg/argus-compact-dark.svg" width="101" height="24" alt="ARGUS"></div>
   <div class="mode" id="mode" title="실제 주문은 전송되지 않습니다. 체결은 실시간 호가에 대한 가상 체결입니다.">모의투자</div>
+  <button type="button" class="tabs-nav" id="tabs-prev" aria-label="앞쪽 종목" title="앞쪽 종목" hidden><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M9.5 4 5.5 8l4 4"/></svg></button>
   <nav class="tabs" id="tabs" aria-label="종목"></nav>
+  <button type="button" class="tabs-nav" id="tabs-next" aria-label="뒤쪽 종목" title="뒤쪽 종목" hidden><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M6.5 4l4 4-4 4"/></svg></button>
   <div class="spacer"></div>
   <dl class="pnl" aria-label="모의 계좌 손익">
     <div><dt>평가자산</dt><dd class="num" id="p-equity">--</dd></div>
@@ -296,7 +298,7 @@
 
 <script src="/static/vendor/lightweight-charts.js"></script>
 <script src="/static/position.js?v=4"></script>
-<script src="/static/app.js?v=53"></script>
+<script src="/static/app.js?v=56"></script>
 <!-- No version query here: the views import this module by its plain address, and a second address would load it twice. The server sends no-cache for every static file. -->
 <script type="module" src="/static/shell.js"></script>
 </body>

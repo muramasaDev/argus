@@ -71,6 +71,18 @@ function tick() {
   cells.forEach((c) => { c.fillMarkets(); c.quote(); c.reload(false); });
 }
 
+// Arrow keys walk the items of an open menu; opening it with the down arrow puts the focus on the first one.
+function menuKeys(menu, btn, show) {
+  const items = () => [...menu.querySelectorAll("button:not(:disabled)")].filter((b) => b.getClientRects().length);      // shown ones only
+  btn.addEventListener("keydown", (e) => { if (e.key === "ArrowDown") { e.preventDefault(); show(true); items()[0]?.focus(); } });
+  menu.addEventListener("keydown", (e) => {
+    const list = items(), i = list.indexOf(document.activeElement);
+    const to = e.key === "ArrowDown" ? i + 1 : e.key === "ArrowUp" ? i - 1 : e.key === "Home" ? 0 : e.key === "End" ? list.length - 1 : null;
+    if (to == null || !list.length) return;
+    e.preventDefault(); list[(to + list.length) % list.length].focus();
+  });
+}
+
 export function init() {
   if (started) return;
   started = true;
@@ -80,6 +92,7 @@ export function init() {
   btn.onclick = (e) => { e.stopPropagation(); show(menu.hidden); };
   addEventListener("click", (e) => { if (!menu.hidden && !menu.contains(e.target)) show(false); });
   addEventListener("keydown", (e) => { if (e.key === "Escape" && !menu.hidden) { show(false); btn.focus(); } });
+  menuKeys(menu, btn, show);
   menu.onclick = (e) => {
     const act = e.target.closest("[data-act]")?.dataset.act;
     if (!act) return;

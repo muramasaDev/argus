@@ -614,7 +614,14 @@ section.view { display: flex; flex-direction: column; }
 #tk-send:hover { color: var(--black); }
 #tk-send:disabled { background: none; box-shadow: inset 0 0 0 1px var(--line-soft); color: var(--faint); cursor: not-allowed; }
 .tk-row:last-child { flex-direction: column; align-items: stretch; }
-.tabs { mask-image: linear-gradient(to right, var(--black) calc(100% - 24px), transparent); }
+/* the tab strip fades only on a side that hides tabs, and a button on that side brings them in */
+.tabs.more-r { mask-image: linear-gradient(to right, var(--black) calc(100% - 24px), transparent); }
+.tabs.more-l { mask-image: linear-gradient(to left, var(--black) calc(100% - 24px), transparent); }
+.tabs.more-l.more-r { mask-image: linear-gradient(to right, transparent, var(--black) 24px, var(--black) calc(100% - 24px), transparent); }
+.tabs-nav { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 100%; margin: 0 -8px; padding: 0; background: none; border: 0; color: var(--muted); cursor: pointer; }
+.tabs-nav:hover { color: var(--ink); background: var(--raise); }
+.tabs-nav:focus-visible { outline: 1px solid var(--ink); outline-offset: -2px; }
+.tabs-nav[hidden] { display: none; }
 @media (max-width: 1500px) {
   .lg { grid-template-columns: 64px 36px minmax(0, 1fr); }
   .lg .x { grid-column: 1 / -1; }

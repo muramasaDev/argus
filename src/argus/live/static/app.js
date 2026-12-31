@@ -149,6 +149,7 @@
   function drawIndMenu() {
     const full = IND.on.length >= IND_MAX;
     $("ch-ind").setAttribute("aria-pressed", String(IND.on.length > 0));
+    const at = [...$("ch-ind-menu").children].indexOf(document.activeElement);      // the menu is rebuilt: keep the keyboard where it was
     $("ch-ind-menu").replaceChildren(...IND.list.map((c) => {
       const n = IND.on.indexOf(c.id), b = document.createElement("button"), sw = document.createElement("i");
       b.type = "button"; b.setAttribute("role", "menuitemcheckbox"); b.setAttribute("aria-checked", String(n >= 0));
@@ -162,6 +163,7 @@
       };
       return b;
     }));
+    if (at >= 0) $("ch-ind-menu").children[at]?.focus();
     $("ch-legend").replaceChildren(...IND.on.map((id, n) => {
       const c = IND.list.find((x) => x.id === id), el = document.createElement("span");
       if (!c) return el;
@@ -170,6 +172,17 @@
       return el;
     }));
   }
+  // Arrow keys walk the items of an open menu; opening it with the down arrow puts the focus on the first one.
+  function menuKeys(menu, btn, show) {
+    const items = () => [...menu.querySelectorAll("button:not(:disabled)")].filter((b) => b.getClientRects().length);      // shown ones only
+    btn.addEventListener("keydown", (e) => { if (e.key === "ArrowDown") { e.preventDefault(); show(true); items()[0]?.focus(); } });
+    menu.addEventListener("keydown", (e) => {
+      const list = items(), i = list.indexOf(document.activeElement);
+      const to = e.key === "ArrowDown" ? i + 1 : e.key === "ArrowUp" ? i - 1 : e.key === "Home" ? 0 : e.key === "End" ? list.length - 1 : null;
+      if (to == null || !list.length) return;
+      e.preventDefault(); list[(to + list.length) % list.length].focus();
+    });
+  }
   {
     const menu = $("ch-ind-menu"), btn = $("ch-ind");
     const show = (on) => { menu.hidden = !on; btn.setAttribute("aria-expanded", String(on)); };
@@ -177,6 +190,7 @@
     menu.onclick = (e) => e.stopPropagation();
     document.addEventListener("click", () => show(false));
     document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !menu.hidden) { show(false); btn.focus(); } });
+    menuKeys(menu, btn, show);
     fetch(`${API}/analysis/catalog`).then((r) => r.json()).then((d) => {
       IND.list = d.indicators.filter((c) => c.kind === "series" && c.outputs.some((o) => o.pane === "price" && !o.hidden));
       IND.on = IND.on.filter((id) => IND.list.some((c) => c.id === id));
@@ -752,6 +766,27 @@
     }
   }
 
+  // The tab strip scrolls when the markets do not fit. A button appears on each side that hides tabs.
+  function tabsNav() {
+    const t = $("tabs"), left = t.scrollLeft > 1, right = t.scrollLeft + t.clientWidth < t.scrollWidth - 1;
+    t.classList.toggle("more-l", left); t.classList.toggle("more-r", right);
+    $("tabs-prev").hidden = !left; $("tabs-next").hidden = !right;
+  }
+  function tabIntoView() {
+    const el = $("tabs").querySelector('[aria-selected="true"]'), t = $("tabs");
+    if (el) {
+      const a = el.getBoundingClientRect(), b = t.getBoundingClientRect();
+      if (a.left < b.left) t.scrollLeft -= b.left - a.left + 24;
+      else if (a.right > b.right) t.scrollLeft += a.right - b.right + 24;
+    }
+    tabsNav();
+  }
+  $("tabs-prev").onclick = () => { $("tabs").scrollLeft -= $("tabs").clientWidth * 0.8; tabsNav(); };
+  $("tabs-next").onclick = () => { $("tabs").scrollLeft += $("tabs").clientWidth * 0.8; tabsNav(); };
+  $("tabs").addEventListener("scroll", tabsNav, { passive: true });
+  $("tabs").addEventListener("wheel", (e) => { if (!e.deltaX && e.deltaY) { $("tabs").scrollLeft += e.deltaY; e.preventDefault(); } }, { passive: false });
+  addEventListener("resize", tabsNav);
+
   function select(m) {
     if (!S.markets.includes(m)) return;
     S.sel = m;
@@ -759,6 +794,7 @@
     drawHeader(); drawBook(); drawTape(); drawChart(); drawFlow(); drawStatus(); drawPosition(); drawTicket();
     drawInd(); drawContext();
     chart.timeScale().scrollToRealTime();
+    tabIntoView();
   }
 
   // ---------- socket ----------
@@ -794,6 +830,7 @@
       b.onclick = () => select(code);
       return b;
     }));
+    requestAnimationFrame(tabIntoView);
     const p = m.strategy.params;
     $("s-name").textContent = m.strategy.name;
     $("s-status").textContent = m.strategy.status;
