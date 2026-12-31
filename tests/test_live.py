@@ -246,6 +246,18 @@ def test_research_summary_parses_the_committed_results():
     assert by_id["EXP-016"]["counts"] == {"기각": 4} and all(r["val"] < 0 for r in by_id["EXP-016"]["rows"])
 
 
+def test_research_summary_shows_the_liquidation_record_as_a_count_without_a_return(tmp_path):
+    from argus.live import research
+
+    (tmp_path / "liq").mkdir()
+    (tmp_path / "liq" / "2027-01-01.jsonl").write_text(
+        '{"type": "connected", "recv_ms": 1798761600000}\n{"ts": 1798761700000, "symbol": "BTCUSDT", "side": "long", "qty": 1, "price": 5, "usd": 5, "recv_ms": 1798765200000}\n', encoding="utf-8")
+    (x,) = research.summary(tmp_path / "none", tmp_path / "liq")
+    assert x["id"] == "EXP-035" and [r["trades"] for r in x["rows"]] == [0, 0]
+    assert all(r["val"] is None and r["verdict"] == "데이터 부족" for r in x["rows"]) and not x["run_due"]
+    assert research.summary(tmp_path / "none") == []
+
+
 def test_restart_keeps_the_daily_loss_and_hourly_entry_counts(tmp_path):
     from datetime import datetime, timezone
 

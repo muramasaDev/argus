@@ -683,7 +683,11 @@ async def _stop(app: web.Application) -> None:
 async def research_handler(request: web.Request) -> web.Response:
     from argus.live import research
 
-    return web.json_response(research.summary(Path("docs/experiments")), dumps=lambda o: json.dumps(o, ensure_ascii=False))
+    cache = request.app.setdefault("research_cache", {})
+    if time.monotonic() - cache.get("at", -1e9) > 600:                     # the liquidation record is counted at most every ten minutes
+        cache["body"] = await asyncio.to_thread(research.summary, Path("docs/experiments"), request.app.get("liquidation_dir"))
+        cache["at"] = time.monotonic()
+    return web.json_response(cache["body"], dumps=lambda o: json.dumps(o, ensure_ascii=False))
 
 
 async def trades_handler(request: web.Request) -> web.Response:
@@ -751,6 +755,7 @@ def make_app(engine: Engine, port: int, account=None, liquidation_dir: Path | No
     from argus.live import derivs
 
     app["derivs"] = derivs.Derivs(record_dir=liquidation_dir)
+    app["liquidation_dir"] = liquidation_dir
     api.register(app, [
         ("GET", f"{api.PREFIX}/research/experiments", research_handler),
         ("GET", f"{api.PREFIX}/system/readiness", readiness_handler),

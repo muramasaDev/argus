@@ -28,7 +28,7 @@
 |---|---|---|---|---|
 | `/` | GET | 없음 | `static/index.html` | – |
 | `/static/*` | GET | 없음 | 정적 파일(스크립트, 스타일, 글꼴, 차트 라이브러리, 로고) | – |
-| `/api/v1/research/experiments` | GET | 없음 | 실험 요약 배열 | `docs/experiments` 아래 결과 파일을 읽는다. 현재 작업 디렉터리 기준 상대 경로다 |
+| `/api/v1/research/experiments` | GET | 없음 | 실험 요약 배열 | `docs/experiments` 아래 결과 파일을 읽는다. 현재 작업 디렉터리 기준 상대 경로다. 결과 파일이 아직 없는 EXP-035는 청산 기록에서 센 사건 수만 넣는다(가격은 읽지 않음). 10분 동안 같은 응답을 쓴다 |
 | `/api/v1/system/readiness` | GET | 없음 | 점검 항목 배열. 항목마다 `group`, `name`, `ok`, `detail`, `blocking`(실주문을 막는지), `next`(충족하려면 누가 무엇을 하는지, 충족이면 빈 문자열) | 시계는 새로 재지 않고 터미널이 갖고 있는 보정값을 쓴다 |
 | `/api/v1/accounts/upbit` | GET | 없음 | 실계좌 잔고 스냅샷 | 키 없이 시작했으면 `{"linked": false}` |
 | `/api/v1/accounts/bybit` | GET | 없음 | 바이비트 실계좌 지갑 스냅샷 | 키 없이 시작했으면 `{"linked": false}`. 조회 전용 키만 쓴다 |

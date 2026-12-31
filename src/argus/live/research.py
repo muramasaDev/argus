@@ -197,10 +197,23 @@ TITLES = {
     "EXP-032": "공포·탐욕 지수 극단 뒤의 수익률 (예측 연구)",
     "EXP-033": "복권 선호: 최대 일수익률 매수·매도",
     "EXP-034": "어림수 가격을 넘은 뒤의 움직임 (예측 연구)",
+    "EXP-035": "큰 청산 뒤의 수익률 (전진 기록)",
 }
 
 
-def summary(root: Path) -> list[dict]:
+def liquidation_progress(directory: Path, now_ms: int | None = None) -> dict:
+    """EXP-035 before its single run: how many events the terminal's own record holds so far. No price and no return is read."""
+    from argus.experiments import exp035
+
+    c = exp035.count(directory, now_ms=now_ms)
+    rows = [{"market": "바이비트 5종목 (2027년~)", "rule": f"{name} 청산 급증 뒤 1·4·24시간 (15분 봉)", "kind": "사건 수 (수익률은 실행 때 계산)",
+             "val": None, "trades": c["events"][side], "verdict": "데이터 부족"} for side, name in (("long", "매수 포지션"), ("short", "매도 포지션"))]
+    return {"id": "EXP-035", "title": TITLES["EXP-035"], "generated_at": None, "final_run": False, "counts": {"데이터 부족": 2}, "rows": rows,
+            "covered_share": c["covered_share"], "run_due": c["run_due"]}
+
+
+def summary(root: Path, liquidation_dir: Path | None = None) -> list[dict]:
+    """Verdict rows of every experiment with a result file, and the progress of the liquidation record while EXP-035 has none."""
     out = []
     for f in sorted(root.glob("EXP-*/results.json")):
         try:
@@ -214,4 +227,9 @@ def summary(root: Path) -> list[dict]:
             counts[r["verdict"]] = counts.get(r["verdict"], 0) + 1
         out.append({"id": exp_id, "title": TITLES.get(exp_id, ""), "generated_at": res.get("generated_at"),
                     "final_run": "final" in res.get("segments_run", []), "counts": counts, "rows": rows})
+    if liquidation_dir is not None and all(x["id"] != "EXP-035" for x in out):
+        try:
+            out.append(liquidation_progress(liquidation_dir))
+        except (OSError, ValueError, KeyError):
+            pass  # an unreadable record leaves the progress row out; the experiment's own run reads it again and fails loudly
     return out
