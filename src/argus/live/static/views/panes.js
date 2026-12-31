@@ -4,7 +4,7 @@ import { pane } from "./multichart.js";
 
 const KEY = "argus.panes.v1";
 const MAX = 8;
-let state = { dir: "row", panes: [] };
+let state = { dir: "row", panes: [], wide: false };
 let cells = [], started = false;
 const $ = (id) => document.getElementById(id);
 const save = () => localStorage.setItem(KEY, JSON.stringify(state));
@@ -16,6 +16,11 @@ function layout() {
   split.dataset.dir = state.dir;
   split.dataset.n = n;
   const cols = state.dir === "row" ? (n <= 2 ? 1 : n <= 6 ? 2 : 3) : (n <= 4 ? n : Math.ceil(n / 2));
+  const grid = document.querySelector('.grid[data-view="trade"]'), was = grid.classList.contains("wide");
+  grid.classList.toggle("wide", state.wide);
+  $("ch-wide").setAttribute("aria-pressed", String(state.wide));
+  $("ch-wide").setAttribute("aria-label", state.wide ? "차트 넓게 보기 끄기" : "차트 넓게 보기");
+  if (was !== state.wide) dispatchEvent(new Event("resize"));      // the charts measure their boxes again
   box.style.gridTemplateColumns = `repeat(${cols || 1}, minmax(0, 1fr))`;
   $("ch-clear").hidden = n === 0;
 }
@@ -63,7 +68,9 @@ export function show(market) {
 // Every monitored market that is not on screen yet, in the direction last used.
 export function all() {
   const used = new Set([selected(), ...state.panes.map((p) => p.market)]);
-  open(state.dir, monitored().filter((m) => !used.has(m)));
+  const rest = monitored().filter((m) => !used.has(m));
+  if (state.panes.length + rest.length >= 3) state.wide = true;      // that many charts do not fit between the book and the ticket
+  open(state.dir, rest);
 }
 
 function tick() {
@@ -86,7 +93,7 @@ function menuKeys(menu, btn, show) {
 export function init() {
   if (started) return;
   started = true;
-  try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && Array.isArray(s.panes)) state = { dir: s.dir === "col" ? "col" : "row", panes: s.panes.slice(0, MAX) }; } catch { /* first run */ }
+  try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && Array.isArray(s.panes)) state = { dir: s.dir === "col" ? "col" : "row", panes: s.panes.slice(0, MAX), wide: !!s.wide }; } catch { /* first run */ }
   const menu = $("ch-menu"), btn = $("ch-add");
   const show = (on) => { menu.hidden = !on; btn.setAttribute("aria-expanded", String(on)); };
   btn.onclick = (e) => { e.stopPropagation(); show(menu.hidden); };
@@ -99,9 +106,10 @@ export function init() {
     if (act === "right") open("row", [next()]);
     else if (act === "below") open("col", [next()]);
     else if (act === "all") all();
-    else if (act === "clear") { [...cells].forEach(close); }
+    else if (act === "clear") { state.wide = false; [...cells].forEach(close); save(); layout(); }
     show(false);
   };
+  $("ch-wide").onclick = () => { state.wide = !state.wide; save(); layout(); };
   for (const cfg of state.panes) add(cfg);
   layout();
   setInterval(tick, 5000);

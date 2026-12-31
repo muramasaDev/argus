@@ -2,6 +2,7 @@
 // Detection is for monitoring. Its predictive value on this market has not been tested, and the screen says so.
 import { getJson } from "./http.js";
 import { UNITS, INK, makeChart, getCandles } from "./chartkit.js";
+import * as drawing from "./drawing.js";
 import { markets, fmtPrice, fmtPct, signClass } from "../shell.js";
 
 const KEY = "argus.analysis.v1";
@@ -12,7 +13,7 @@ const KINDS = [["harmonic", "하모닉"], ["classical", "고전 패턴"], ["cand
 const SENS = [[0.005, "0.5%"], [0.01, "1%"], [0.02, "2%"], [0.03, "3%"]];
 const COUNT = 500;
 
-let root, kit, sub, state, catalog = [], found = [], picked = -1, timer = null, seq = 0;
+let root, kit, sub, state, catalog = [], found = [], picked = -1, timer = null, seq = 0, draw = null, drawnFor = "";
 let overlays = [], subSeries = [], patternMarks = [];
 
 function load() {
@@ -152,6 +153,8 @@ async function refresh(fit) {
     if (my !== seq) return;
     kit.setData(rows, fit);
     msg.hidden = true;
+    const slot = `${state.market}|${state.unit}`;      // drawings belong to a market and a timeframe
+    if (draw && drawnFor !== slot) { drawnFor = slot; draw.use(state.market, state.unit); }
   } catch (e) { msg.hidden = false; msg.textContent = "봉 조회 실패: " + e.message; return; }
   await Promise.all([drawIndicators(my), drawPane(my), drawPatterns(my)]);
 }
@@ -211,6 +214,16 @@ export async function mount(el) {
     </header>
     <div class="an-body">
       <section class="panel an-chart-panel" aria-label="차트">
+        <div class="an-tools">
+          <span class="wt-lbl" id="an-draw-ttl">작도</span>
+          <div class="sgroup an-draw" role="group" aria-labelledby="an-draw-ttl">
+            <button type="button" data-tool="level" aria-pressed="false" title="수평선: 차트에서 가격을 한 번 누릅니다">수평선</button>
+            <button type="button" data-tool="trend" aria-pressed="false" title="추세선: 두 지점을 차례로 누릅니다">추세선</button>
+            <button type="button" data-tool="fib" aria-pressed="false" title="피보나치 되돌림: 시작점과 끝점을 차례로 누릅니다">피보나치</button>
+            <button type="button" data-clear title="이 종목·주기의 작도를 모두 지웁니다">지우기</button>
+          </div>
+          <span class="an-hint" role="status"></span>
+        </div>
         <div class="an-chart"></div>
         <div class="an-sub"><span class="an-sub-name"></span><div class="an-sub-chart"></div></div>
         <p class="mc-msg warn an-msg" hidden></p>
@@ -228,6 +241,12 @@ export async function mount(el) {
       </section>
     </div>`;
   kit = makeChart(el.querySelector(".an-chart"));
+  draw = drawing.attach(kit, ({ tool, step }) => {
+    el.querySelectorAll(".an-draw [data-tool]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.tool === tool)));
+    el.querySelector(".an-hint").textContent = !tool ? "" : tool === "level" ? "가격을 누르세요" : step === 2 ? "끝점을 누르세요" : "시작점을 누르세요";
+  });
+  el.querySelectorAll(".an-draw [data-tool]").forEach((b) => (b.onclick = () => draw.start(b.dataset.tool)));
+  el.querySelector(".an-draw [data-clear]").onclick = () => draw.clear();
   const base = makeChart(el.querySelector(".an-sub-chart"));
   base.chart.removeSeries(base.candles);
   sub = base.chart;
