@@ -436,6 +436,7 @@ section.view { display: flex; flex-direction: column; }
 .rv-pane[hidden] { display: none; }
 .rv-ca-book { align-self: flex-start; margin: 8px 12px; }
 .rv-ca-book button { height: 28px; padding: 0 12px; }
+.rv-he-lev[hidden] { display: none; }
 .rv-exps tbody tr { cursor: pointer; }
 .rv-exps td:last-child { white-space: normal; line-height: 18px; padding-top: 4px; padding-bottom: 4px; }   /* the tally wraps instead of being cut */
 .rv-exps tbody tr[aria-selected="true"] { background: var(--raise); }

@@ -185,10 +185,55 @@ async function drawCarry() {
   }));
 }
 
+// The hedge paper books (EXP-049): a coin bought and its perpetual sold, held while the funding stays positive.
+// Four books differ only in the leverage of the short leg. No order is sent.
+let hedgeLev = 1;
+async function drawHedge() {
+  let d;
+  try { d = await getJson("/paper/hedge"); } catch { d = null; }
+  const note = root.querySelector(".rv-he-note"), stats = root.querySelector(".rv-he-stats"), body = root.querySelector(".rv-he tbody"), levs = root.querySelector(".rv-he-lev");
+  root.querySelector(".rv-period").textContent = d && d.decide_on ? `${d.id}, 비용 가정 점검, 판정 ${d.decide_on}` : "";
+  body.closest("table").hidden = levs.hidden = !d || !d.started;
+  if (!d || !d.started) {
+    stats.innerHTML = ""; body.replaceChildren();
+    note.hidden = false;
+    note.textContent = d && d.start ? `2027-01-04 09:00 KST부터 기록합니다. 주문은 나가지 않습니다. 매주 월요일 7일 펀딩비 상위 10분의 1을 현물 매수 + 무기한 매도로 들고, 펀딩비가 양수인 동안 둡니다. 배율 ${d.leverages.join(", ")}배 장부를 따로 적습니다. ${d.note && !d.note.includes("시작 대기") ? d.note : ""}` : (d && d.note) || "모의 계좌 실행에서만 기록합니다";
+    return;
+  }
+  if (!d.books.some((b) => b.leverage === hedgeLev)) hedgeLev = d.books[0].leverage;
+  levs.replaceChildren(...d.books.map((b) => {
+    const el = document.createElement("button");
+    el.type = "button"; el.textContent = `${b.leverage}배`; el.setAttribute("aria-pressed", b.leverage === hedgeLev);
+    el.onclick = () => { hedgeLev = b.leverage; drawHedge(); };
+    return el;
+  }));
+  const b = d.books.find((x) => x.leverage === hedgeLev), f = b.last_form, v = d.verdict, bp = b.cost == null ? null : b.cost * 1e4, assumed = d.assumed_cost * 1e4;
+  note.hidden = !d.note && b.positions.length > 0;
+  note.textContent = d.note || (b.positions.length ? "" : f ? `보유 쌍 없음 (편입 ${f.eligible}쌍)` : "첫 형성 대기 (월요일 09:05 KST 이후)");
+  stats.innerHTML = stat("평가자산", usd(b.equity), pnlClass(b.return), `투자원금 대비 ${fmtPct(b.return)}`) +
+    stat("펀딩비 수입", usd(b.funding_income, true), pnlClass(b.funding_income), `보유 ${b.held}쌍`) +
+    stat("강제 청산", `${b.liquidations}회`, b.liquidations ? "loss" : "", `잃은 증거금 ${usd(b.lost)}`) +
+    stat("최대 낙폭", `${(b.max_drawdown * 100).toFixed(1)}%`, "", `수수료 ${usd(b.fees)}`) +
+    stat("평균 편도 비용", bp == null ? "--" : `${bp.toFixed(1)}bp`, bp == null ? "" : bp > assumed ? "loss" : "gain", `가정 ${assumed.toFixed(0)}bp, 체결 ${b.fills}건`) +
+    stat("판정", v ? v.verdict : "대기", "", f ? `${f.week} 편입 ${f.eligible}쌍, 보유 ${f.pairs}쌍` : `기록 ${d.days}일`);
+  body.replaceChildren(...b.positions.map((p) => {
+    const tr = document.createElement("tr");
+    const gap = p.hedged && p.mark ? (p.liq / p.mark - 1) * 100 : null;
+    for (const [text, cls] of [[p.symbol.replace("USDT", ""), "l"], [p.hedged ? `격리 ${b.leverage}배` : "현물만", "l " + (p.hedged ? "muted" : "loss")],
+      [p.signal == null ? "--" : (p.signal > 0 ? "+" : "") + (p.signal * 100).toFixed(3) + "%", "num"], [usd(p.value), "num"],
+      [p.hedged ? px(p.perp_entry) : "--", "num"], [px(p.mark), "num"], [p.hedged ? px(p.liq) : "--", "num"],
+      [gap == null ? "--" : `+${gap.toFixed(1)}%`, "num " + (gap != null && gap < 5 ? "loss" : "")], [p.hedged ? usd(p.margin) : "--", "num"],
+      [usd(-p.funding, true), "num " + pnlClass(-p.funding)], [usd(p.pnl, true), "num " + pnlClass(p.pnl)]]) {
+      const td = tr.insertCell(); td.textContent = text; td.className = cls;
+    }
+    return tr;
+  }));
+}
+
 function drawTab() {
   for (const b of root.querySelectorAll(".rv-tab")) b.setAttribute("aria-selected", b.dataset.tab === tab);
   for (const p of root.querySelectorAll(".rv-pane")) p.hidden = p.dataset.pane !== tab;
-  if (tab === "shadow") drawShadow(); else if (tab === "futures") drawFutures(); else if (tab === "carry") drawCarry(); else root.querySelector(".rv-period").textContent = period;
+  if (tab === "shadow") drawShadow(); else if (tab === "futures") drawFutures(); else if (tab === "carry") drawCarry(); else if (tab === "hedge") drawHedge(); else root.querySelector(".rv-period").textContent = period;
 }
 
 async function load() {
@@ -218,6 +263,7 @@ export function mount(el) {
           <button class="segb rv-tab" role="tab" aria-controls="rv-pane-shadow" data-tab="shadow" aria-selected="false">알트 관찰 장부</button>
           <button class="segb rv-tab" role="tab" aria-controls="rv-pane-futures" data-tab="futures" aria-selected="false">선물 모의 장부</button>
           <button class="segb rv-tab" role="tab" aria-controls="rv-pane-carry" data-tab="carry" aria-selected="false">캐리 관찰 장부</button>
+          <button class="segb rv-tab" role="tab" aria-controls="rv-pane-hedge" data-tab="hedge" aria-selected="false">헤지 장부</button>
           <span class="sub rv-period"></span></div>
         <div class="rv-pane" role="tabpanel" id="rv-pane-shadow" data-pane="shadow" hidden>
           <dl class="rv-stats rv-sh-stats"></dl>
@@ -236,6 +282,12 @@ export function mount(el) {
           <div class="mk-scroll"><table class="tbl rv-ca"><thead><tr><th class="l">종목</th><th class="l">방향</th><th title="형성 시점 직전 7일 동안 정산된 펀딩비율의 합">7일 펀딩비</th><th>평균단가</th><th>마크 가격</th><th>평가손익</th><th title="보유 중 받은 펀딩비. 낸 금액은 음수">펀딩비</th></tr></thead><tbody></tbody></table>
             <p class="rv-rows-empty rv-ca-note" hidden></p></div>
         </div>
+        <div class="rv-pane" role="tabpanel" id="rv-pane-hedge" data-pane="hedge" hidden>
+          <div class="sgroup rv-ca-book rv-he-lev" role="group" aria-label="배율" hidden></div>
+          <dl class="rv-stats rv-he-stats"></dl>
+          <div class="mk-scroll"><table class="tbl rv-he"><thead><tr><th class="l">종목</th><th class="l" title="무기한 매도 다리의 증거금 방식과 배율">증거금</th><th title="들어갈 때 직전 7일 동안 정산된 펀딩비율의 합">7일 펀딩비</th><th>현물 평가액</th><th>매도 평균단가</th><th>마크 가격</th><th title="마크 가격이 여기에 닿으면 매도 다리의 증거금을 모두 잃습니다">청산가</th><th title="마크 가격에서 청산가까지">청산 거리</th><th>증거금</th><th>받은 펀딩비</th><th title="현물과 무기한을 합친 평가손익. 받은 펀딩비는 따로 적습니다">평가손익</th></tr></thead><tbody></tbody></table>
+            <p class="rv-rows-empty rv-he-note" hidden></p></div>
+        </div>
         <div class="rv-pane" role="tabpanel" id="rv-pane-main" data-pane="main">
         <dl class="rv-stats rv-main-stats"></dl>
         <div class="mk-scroll"><table class="tbl rv-trades"><thead><tr><th class="l">청산 시각</th><th class="l">종목</th><th>진입가</th><th>청산가</th><th>손익</th><th>수익률</th><th>보유</th><th class="l">청산 사유</th></tr></thead><tbody></tbody></table></div>
@@ -249,5 +301,5 @@ export function mount(el) {
     drawCarry();
   };
 }
-export function show() { load(); drawTab(); timer = setInterval(() => { drawPaper(); if (tab === "shadow") drawShadow(); if (tab === "futures") drawFutures(); if (tab === "carry") drawCarry(); }, 5000); }
+export function show() { load(); drawTab(); timer = setInterval(() => { drawPaper(); if (tab === "shadow") drawShadow(); if (tab === "futures") drawFutures(); if (tab === "carry") drawCarry(); if (tab === "hedge") drawHedge(); }, 5000); }
 export function hide() { clearInterval(timer); }

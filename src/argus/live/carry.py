@@ -72,7 +72,8 @@ def instruments(get) -> list[dict]:
             params["cursor"] = cursor
         r = get("instruments-info", params)
         out += [{"symbol": i["symbol"], "status": i.get("status"), "type": i.get("contractType"), "quote": i.get("quoteCoin"),
-                 "launch": int(i.get("launchTime") or 0), "kind": i.get("symbolType") or ""} for i in r["list"]]
+                 "launch": int(i.get("launchTime") or 0), "kind": i.get("symbolType") or "",
+                 "max_leverage": _f((i.get("leverageFilter") or {}).get("maxLeverage"))} for i in r["list"]]
         cursor = r.get("nextPageCursor") or ""
         if not cursor or not r["list"]:
             return out

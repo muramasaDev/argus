@@ -42,6 +42,7 @@ DOC: dict[str, tuple[str, str]] = {
     "/paper/carry": ("paper", "펀딩비 캐리 관찰 장부 (EXP-040, 주문 없음)"),
     "/paper/carry/equal": ("paper", "동일가중 캐리 관찰 장부 (EXP-043, 주문 없음)"),
     "/paper/carry/core": ("paper", "혁신 구역을 뺀 동일가중 캐리 관찰 장부 (EXP-047, 주문 없음)"),
+    "/paper/hedge": ("paper", "현물 매수 + 무기한 매도 관찰 장부 (EXP-049, 배율 1·3·5·10배, 주문 없음)"),
     "/accounts/upbit": ("accounts", "업비트 실계좌 잔고, 조회 전용"),
     "/accounts/bybit": ("accounts", "바이비트 실계좌 잔고, 조회 전용"),
     "/research/experiments": ("research", "실험 판정 요약"),
