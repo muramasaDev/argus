@@ -2,7 +2,7 @@
 import { getJson } from "./http.js";
 import { fmtPrice, fmtPct, pnlClass } from "../shell.js";
 
-let root, timer = null, exps = [], picked = null;
+let root, timer = null, exps = [], picked = null, tab = "main", period = "";
 const won = (x) => (x == null ? "--" : Math.round(x).toLocaleString("ko-KR") + "원");
 const VERDICT_CLASS = { "기각": "muted", "근거 부족": "muted", "데이터 부족": "muted", "판정 없음": "muted", "지속성 지지": "muted" };
 const kst = (ms) => new Date(ms + 9 * 3600e3).toISOString().slice(5, 16).replace("T", " ");
@@ -58,14 +58,15 @@ async function drawPaper() {
   let d;
   try { d = await getJson("/paper/trades"); } catch { return; }
   const s = d.stats;
-  root.querySelector(".rv-stats").innerHTML =
+  root.querySelector(".rv-main-stats").innerHTML =
     stat("실현 손익", won(s.total_pnl), pnlClass(s.total_pnl), s.total_ret == null ? "" : `시드 대비 ${fmtPct(s.total_ret)}`) +
     stat("최대 낙폭", won(-s.max_drawdown), s.max_drawdown > 0 ? "loss" : "", fmtPct(-s.max_drawdown_pct)) +
     stat("승률", s.win_rate == null ? "--" : (s.win_rate * 100).toFixed(1) + "%", "", `${s.wins}승 ${s.losses}패 / ${s.trades}건`) +
     stat("손익비", s.profit_factor == null ? "--" : s.profit_factor.toFixed(2), "", "총이익 ÷ 총손실") +
     stat("건당 수익률", s.avg_ret == null ? "--" : fmtPct(s.avg_ret), pnlClass(s.avg_ret), "수수료 차감 후 평균") +
     stat("수수료", won(s.fees), "", `평균 보유 ${hold(s.avg_hold_s)}`);
-  root.querySelector(".rv-period").textContent = s.trades ? `${kst(s.first_ts)} ~ ${kst(s.last_ts)} KST, 시드 ${won(d.seed)}` : "청산된 거래 없음";
+  period = s.trades ? `${kst(s.first_ts)} ~ ${kst(s.last_ts)} KST, 시드 ${won(d.seed)}` : "청산된 거래 없음";
+  if (tab === "main") root.querySelector(".rv-period").textContent = period;
   const tb = root.querySelector(".rv-trades tbody");
   tb.replaceChildren(...d.trades.slice().reverse().map((t) => {
     const tr = document.createElement("tr");
@@ -75,6 +76,44 @@ async function drawPaper() {
     }
     return tr;
   }));
+}
+
+// The altcoin observation ledger (EXP-036): the combined score on ten altcoins, in a ledger apart from the paper account.
+async function drawShadow() {
+  let d;
+  try { d = await getJson("/paper/shadow"); } catch { d = null; }
+  const note = root.querySelector(".rv-sh-note"), stats = root.querySelector(".rv-sh-stats"), tb = root.querySelector(".rv-sh tbody");
+  root.querySelector(".rv-period").textContent = d ? `${d.id}, 과거 시험: ${d.rule_status}, 판정 ${d.decide_on}` : "";
+  if (!d || !d.started) {
+    stats.innerHTML = ""; tb.replaceChildren();
+    note.hidden = false;
+    note.textContent = d ? `2027-01-01 09:00 KST부터 기록합니다. 같은 규칙은 과거 시험(EXP-029)에서 알트코인 16종목에 맞지 않았습니다. ${d.note && !d.note.includes("시작 대기") ? d.note : ""}` : "모의 계좌 실행에서만 켜집니다";
+    return;
+  }
+  note.hidden = !d.note; note.textContent = d.note || "";
+  const v = d.verdict;
+  stats.innerHTML =
+    stat("평가액", won(d.equity), pnlClass(d.ret), `시드 대비 ${fmtPct(d.ret)}`) +
+    stat("그대로 보유", d.benchmark == null ? "--" : won(d.benchmark), pnlClass(d.benchmark_ret), d.benchmark_ret == null ? "" : `같은 10종목 ${fmtPct(d.benchmark_ret)}`) +
+    stat("현금", won(d.cash), "", `보유 ${d.markets.filter((m) => m.qty > 0).length}종목`) +
+    stat("청산", `${d.closed}건`, "", d.closed ? `${d.wins}승 ${d.closed - d.wins}패` : "") +
+    stat("수수료", won(d.fees)) +
+    stat("판정", v ? v.verdict : "대기", "", `판단 ${d.days_decided}일`);
+  tb.replaceChildren(...d.markets.map((m) => {
+    const tr = document.createElement("tr");
+    const signal = !m.quoted ? "호가 없음" : m.on == null ? "신호 없음" : m.on ? (m.qty > 0 ? "보유" : "매수 대기") : (m.qty > 0 ? "매도 대기" : "현금");
+    for (const [text, cls] of [[m.market.slice(4), "l"], [m.score == null ? "--" : (m.score > 0 ? "+" : "") + m.score.toFixed(2), "num " + pnlClass(m.score)],
+      [signal, "l muted"], [m.qty > 0 ? won(m.value) : "--", "num"], [m.pnl ? won(m.pnl) : "--", "num " + pnlClass(m.pnl)], [m.trades ? m.trades + "건" : "--", "num"]]) {
+      const td = tr.insertCell(); td.textContent = text; td.className = cls;
+    }
+    return tr;
+  }));
+}
+
+function drawTab() {
+  for (const b of root.querySelectorAll(".rv-tab")) b.setAttribute("aria-selected", b.dataset.tab === tab);
+  for (const p of root.querySelectorAll(".rv-pane")) p.hidden = p.dataset.pane !== tab;
+  if (tab === "shadow") drawShadow(); else root.querySelector(".rv-period").textContent = period;
 }
 
 async function load() {
@@ -99,11 +138,22 @@ export function mount(el) {
           <p class="rv-rows-empty" hidden></p></div>
       </section>
       <section class="panel rv-paper" aria-label="모의 거래 성과">
-        <div class="ph"><h2 class="ttl">모의 거래 성과</h2><span class="sub rv-period"></span></div>
-        <dl class="rv-stats"></dl>
+        <div class="ph seg" role="tablist">
+          <button class="segb rv-tab" role="tab" data-tab="main" aria-selected="true">모의 거래 성과</button>
+          <button class="segb rv-tab" role="tab" data-tab="shadow" aria-selected="false">알트 관찰 장부</button>
+          <span class="sub rv-period"></span></div>
+        <div class="rv-pane" data-pane="shadow" hidden>
+          <dl class="rv-stats rv-sh-stats"></dl>
+          <div class="mk-scroll"><table class="tbl rv-sh"><thead><tr><th class="l">종목</th><th>결합 점수</th><th class="l">신호</th><th>평가액</th><th>손익</th><th>청산</th></tr></thead><tbody></tbody></table>
+            <p class="rv-rows-empty rv-sh-note" hidden></p></div>
+        </div>
+        <div class="rv-pane" data-pane="main">
+        <dl class="rv-stats rv-main-stats"></dl>
         <div class="mk-scroll"><table class="tbl rv-trades"><thead><tr><th class="l">청산 시각</th><th class="l">종목</th><th>진입가</th><th>청산가</th><th>손익</th><th>수익률</th><th>보유</th><th class="l">청산 사유</th></tr></thead><tbody></tbody></table></div>
+        </div>
       </section>
     </div>`;
+  for (const b of el.querySelectorAll(".rv-tab")) b.onclick = () => { tab = b.dataset.tab; drawTab(); };
 }
-export function show() { load(); timer = setInterval(drawPaper, 5000); }
+export function show() { load(); drawTab(); timer = setInterval(() => { drawPaper(); if (tab === "shadow") drawShadow(); }, 5000); }
 export function hide() { clearInterval(timer); }
