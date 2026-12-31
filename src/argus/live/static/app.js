@@ -205,7 +205,7 @@
     const add = (price, title, color, style) => levelPrices.push(price) && levelLines.push(candle.createPriceLine({ price, title, color, lineWidth: 1, lineStyle: style, axisLabelVisible: true }));
     for (const o of resting) add(o.price, o.side === "buy" ? "매수 대기" : "매도 대기", C(o.side === "buy" ? "--up" : "--down"), 1);
     if (!p) return;
-    add(entry, "매수 평단", C("--amber"), 0);
+    add(entry, "매수 평균단가", C("--amber"), 0);
     if (prm && prm.tp) add(entry * (1 + prm.tp), "익절 기준", C("--gain"), 2);
     if (prm && prm.sl) add(entry * (1 - prm.sl), "손절 기준", C("--loss"), 2);
   }
@@ -397,7 +397,7 @@
       const el = $("f-flow");
       if (!S.strategy.params.markets.includes(S.sel) || !g) { el.textContent = "--"; el.className = "num"; }
       else if (!g.fresh) { el.textContent = "갱신 대기"; el.className = "num"; }
-      else setNum(el, g.on ? "보유" : "현금", g.on ? 1 : undefined);
+      else setNum(el, g.on ? "보유" : "관망", g.on ? 1 : undefined);
       $("f-tp").textContent = g ? g.day : "--";
       return;
     }
@@ -672,7 +672,7 @@
     $("a-trades").textContent = a.trades;
     $("a-win").textContent = a.win_rate == null ? "--" : (a.win_rate * 100).toFixed(0) + "%";
     const body = $("pos");
-    if (!a.positions.length) body.innerHTML = '<tr><td class="none" colspan="5">보유 없음. 전액 현금입니다.</td></tr>';
+    if (!a.positions.length) body.innerHTML = '<tr><td class="none" colspan="5">보유 종목 없음</td></tr>';
     else body.innerHTML = a.positions.map((p) => `<tr><td>${p.market.replace("KRW-", "")}</td><td>${qty(p.qty)}</td><td>${krw(p.avg_cost)}</td><td>${krw(p.value)}</td><td class="${pnl(p.ret)}">${pct(p.ret)}</td></tr>`).join("");
     const r = a.risk;
     setNum($("r-day"), pct(r.day_pnl), r.day_pnl, pnl);

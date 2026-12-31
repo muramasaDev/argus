@@ -23,7 +23,7 @@
     const unrealised = position.value - position.qty * position.avg_cost;
     const items = [
       ["보유", qty(position.qty) + " " + market.replace("KRW-", ""), ""],
-      ["평단", Math.round(position.avg_cost).toLocaleString("en-US"), ""],
+      ["평균단가", Math.round(position.avg_cost).toLocaleString("en-US"), ""],
       ["평가손익", `${signed(unrealised)}원 (${pct(position.ret)})`, tone(position.ret)],
     ];
     if (params && params.tp) items.push(["익절까지", pct(entry * (1 + params.tp) / mark - 1), ""]);
