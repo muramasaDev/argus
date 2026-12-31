@@ -462,6 +462,16 @@ def cmd_exp017(a: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_exp054(a: argparse.Namespace) -> int:
+    from argus.experiments import exp054
+
+    res = exp054.main(Path(a.data), a.out)
+    o = res["segments"]["oos"]
+    print(f"active days {o['active_days']}, {res['verdict']}")
+    print(f"report: {a.out / 'report.md'}")
+    return 0
+
+
 def cmd_exp053(a: argparse.Namespace) -> int:
     from argus.experiments import exp053
 
@@ -902,6 +912,9 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--out", type=Path, default=Path("docs/experiments/EXP-017"))
     s.add_argument("--fetch", action="store_true", help="download the monthly funding files first (2020-01 to 2025-12)")
     s.set_defaults(fn=cmd_exp017)
+    s = sub.add_parser("exp054", help="short the top fifth by the Upbit volume signal for a day, long the rest, with fees and funding")
+    s.add_argument("--out", type=Path, default=Path("docs/experiments/EXP-054"))
+    s.set_defaults(fn=cmd_exp054)
     s = sub.add_parser("exp053", help="perpetual returns of the coins sorted by the Upbit volume signal (bars already on disk)")
     s.add_argument("--out", type=Path, default=Path("docs/experiments/EXP-053"))
     s.set_defaults(fn=cmd_exp053)

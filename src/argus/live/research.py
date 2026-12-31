@@ -163,6 +163,10 @@ def _rows(exp_id: str, res: dict) -> list[dict]:
         v = res["segments"]["val"]["both"]
         return [{"market": "바이낸스 USDT 무기한 5종목", "rule": "결합 점수 매수·매도 (일봉, 1배)", "kind": "연율 (비용·펀딩비 후)",
                  "val": v["ann"], "trades": v.get("days"), "verdict": res["verdict"]}]
+    if exp_id == "EXP-054":      # a one-day long-short on perpetuals, sorted by the Upbit volume signal
+        o = res["segments"]["oos"]
+        return [{"market": "업비트 신호, 바이낸스 무기한", "rule": "거래량 상위 5분의 1 매도·나머지 매수, 하루 보유", "kind": "연율 (비용·펀딩비 후)",
+                 "val": o["net"]["ann"], "trades": o["active_days"], "verdict": res["verdict"]}]
     if exp_id == "EXP-033":      # the same engine as EXP-030 with another ranking
         o = res["segments"]["oos"]
         return [{"market": "바이낸스 USDT 무기한", "rule": "30일 최대 일수익률 상위 매수·하위 매도, 7일 보유", "kind": "연율 (비용·펀딩비 후)",
@@ -255,6 +259,7 @@ TITLES = {
     "EXP-051": "자기 대비 비정상 거래량 뒤의 다음 날 수익률 (예측 연구)",
     "EXP-052": "팔 수 있는 선물 시장에서의 같은 정렬 (예측 연구)",
     "EXP-053": "업비트 거래량 신호로 본 같은 코인의 선물 수익률 (예측 연구)",
+    "EXP-054": "거래량이 튄 코인 하루 매도·나머지 매수 (비용·펀딩비 포함)",
 }
 
 
