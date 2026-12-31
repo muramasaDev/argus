@@ -302,3 +302,68 @@ def um_daily(root: Path, symbol: str, months: list[str]) -> dict[str, tuple[floa
                 if day[:4] != "2026":
                     out[day] = tuple(ohlc)
     return out
+
+
+METRICS_BASE = "https://data.binance.vision/data/futures/um/daily/metrics"
+METRICS_FROM = "2027-01-01"     # EXP-031 is a forward test: nothing before this day is fetched
+
+
+def metrics_path(root: Path, symbol: str, day: str) -> Path:
+    return Path(root) / "external" / "binance" / "um_metrics" / symbol / f"{symbol}-metrics-{day}.zip"
+
+
+def fetch_metrics(root: Path, symbol: str, days: list[str], pause_s: float = 0.02) -> dict:
+    """Download the daily metrics files of one futures symbol. A day the site does not have is marked and not asked again."""
+    got = had = missing = 0
+    for day in days:
+        if day < METRICS_FROM:
+            raise ValueError("EXP-031 reads 2027 onward; earlier metrics files are not fetched")
+        p = metrics_path(root, symbol, day)
+        if p.exists() or p.with_suffix(".missing").exists():
+            had += 1
+            continue
+        p.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            with _open(f"{METRICS_BASE}/{symbol}/{p.name}", timeout=60) as r:
+                p.write_bytes(r.read())
+            got += 1
+        except urllib.error.HTTPError as e:
+            if e.code != 404:
+                raise
+            p.with_suffix(".missing").write_text("404", encoding="utf-8")
+            missing += 1
+        time.sleep(pause_s)
+    return {"downloaded": got, "already_there": had, "missing": missing}
+
+
+def parse_metrics(text: str, column: str) -> list[tuple[str, float]]:
+    """(create_time, value) of one named column, sorted by time. The rows of a file are not in time order.
+
+    The column is found by its name in the header line, so a file without that name raises instead of reading another
+    column. A row whose cell is empty or not a number is left out.
+    """
+    lines = text.splitlines()
+    head = [c.strip() for c in lines[0].split(",")] if lines else []
+    if "create_time" not in head or column not in head:
+        raise ValueError(f"metrics file has no {column!r} column: {head}")
+    t, k = head.index("create_time"), head.index(column)
+    out = []
+    for line in lines[1:]:
+        cells = line.split(",")
+        if len(cells) <= max(t, k):
+            continue
+        try:
+            out.append((cells[t].strip(), float(cells[k])))
+        except ValueError:
+            continue
+    return sorted(out)
+
+
+def metrics(root: Path, symbol: str, day: str, column: str) -> list[tuple[str, float]]:
+    """One day's values of a column from the file on disk; empty when the file is not there."""
+    p = metrics_path(root, symbol, day)
+    if not p.exists():
+        return []
+    with zipfile.ZipFile(io.BytesIO(p.read_bytes())) as z:
+        return parse_metrics(z.read(z.namelist()[0]).decode("ascii", "replace"), column)
+

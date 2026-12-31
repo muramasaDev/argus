@@ -60,6 +60,7 @@ uv run argus exp029           # 결합 점수를 알트코인 16종목에 적용
 uv run argus exp030           # 선물 종목 간 모멘텀 매수·매도 (상장폐지 종목 포함)
 uv run argus exp032           # 공포·탐욕 지수의 극단 상태 뒤의 수익률 (예측 연구)
 uv run argus exp033           # 복권 선호: 최대 일수익률 상위 매수·하위 매도
+uv run argus exp031 --count   # 상위 거래자 비율 전진 시험: 지금까지의 시험일 수 (상관과 수익률은 계산하지 않음)
 uv run argus exp034           # 어림수 가격을 넘은 뒤의 움직임 (예측 연구)
 uv run argus exp035 --count   # 청산 급증 전진 시험: 지금까지의 사건 수 (가격은 읽지 않음)
 uv run argus live             # 모의투자 터미널, http://127.0.0.1:8787

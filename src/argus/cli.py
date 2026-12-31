@@ -238,6 +238,21 @@ def cmd_exp034(a: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_exp031(a: argparse.Namespace) -> int:
+    from argus.experiments import exp031
+
+    if a.count:
+        if not a.no_fetch:
+            exp031.fetch(Path(a.data), a.until or datetime.now(timezone.utc).strftime("%Y-%m-%d"))
+        c = exp031.count(exp031.load(Path(a.data)))
+        print(f"test days: {c['test_days']} of {c['needed']} (bars to {c['last_day_with_bars']}); run due: {c['run_due']}")
+        return 0
+    res = exp031.main(Path(a.data), a.out, download=not a.no_fetch, last_day=a.until)
+    print(f"verdict: {res['verdict']}")
+    print(f"report: {a.out / 'report.md'}")
+    return 0
+
+
 def cmd_exp035(a: argparse.Namespace) -> int:
     from argus.experiments import exp035
 
@@ -683,6 +698,12 @@ def main(argv: list[str] | None = None) -> int:
     s = sub.add_parser("exp034", help="15-minute closes through round prices against placebo levels (prediction study)")
     s.add_argument("--out", type=Path, default=Path("docs/experiments/EXP-034"))
     s.set_defaults(fn=cmd_exp034)
+    s = sub.add_parser("exp031", help="top traders' long-short ratio across USDT perpetuals, 2027 onward (forward test, runs once at 500 days)")
+    s.add_argument("--count", action="store_true", help="print the number of test days so far; computes no correlation and no return")
+    s.add_argument("--no-fetch", action="store_true", help="use only the files already on disk")
+    s.add_argument("--until", default=None, help="last day to fetch, YYYY-MM-DD (default: today, UTC)")
+    s.add_argument("--out", type=Path, default=Path("docs/experiments/EXP-031"))
+    s.set_defaults(fn=cmd_exp031)
     s = sub.add_parser("exp035", help="returns after liquidation bursts on the terminal's own 2027 record (forward study, runs once)")
     s.add_argument("--count", action="store_true", help="print the number of events so far; reads no price")
     s.add_argument("--out", type=Path, default=Path("docs/experiments/EXP-035"))

@@ -66,12 +66,20 @@ def _days(first: str, last: str) -> list[str]:
     return [(a + timedelta(days=i)).isoformat() for i in range((b - a).days + 1)]
 
 
-def read_bars(root: Path, symbol: str) -> dict[str, tuple[float, float, float]]:
-    """day -> (open, close, quote volume) from the monthly files on disk. Days from 2026 on are dropped."""
+def _wanted(month: str, first: str, before: str | None) -> bool:
+    """Whether a monthly file can hold a day in [first, before). A month that starts on `before` holds none."""
+    return month >= first[:7] and (before is None or month < before[:7] or (month == before[:7] and before[8:] != "01"))
+
+
+def read_bars(root: Path, symbol: str, first: str = "", before: str | None = CUTOFF) -> dict[str, tuple[float, float, float]]:
+    """day -> (open, close, quote volume) from the monthly files on disk, for first <= day < before.
+
+    The default drops every day from 2026 on. EXP-031 reads from 2027-01-01 with no upper bound.
+    """
     out: dict[str, tuple] = {}
     folder = binance.um_daily_path(root, symbol, "2020-01").parent
     for p in sorted(folder.glob(f"{symbol}-1d-*.zip")) if folder.exists() else []:
-        if p.name[-11:-7] == "2026":
+        if not _wanted(p.name[-11:-4], first, before):
             continue
         with zipfile.ZipFile(io.BytesIO(p.read_bytes())) as z:
             for line in z.read(z.namelist()[0]).decode("ascii", "replace").splitlines():
@@ -80,20 +88,20 @@ def read_bars(root: Path, symbol: str) -> dict[str, tuple[float, float, float]]:
                     continue
                 t = int(c[0])
                 day = datetime.fromtimestamp((t // 1000 if t > 10**14 else t) / 1000, timezone.utc).strftime("%Y-%m-%d")
-                if day < CUTOFF:
+                if day >= first and (before is None or day < before):
                     out[day] = (float(c[1]), float(c[4]), float(c[7]))
     return out
 
 
-def read_funding(root: Path, symbol: str) -> tuple[dict[str, float], set[str]]:
-    """day -> the sum of that day's settlements, and the months (YYYY-MM) whose file is on disk."""
+def read_funding(root: Path, symbol: str, first: str = "", before: str | None = CUTOFF) -> tuple[dict[str, float], set[str]]:
+    """day -> the sum of that day's settlements, and the months (YYYY-MM) whose file is on disk, for first <= day < before."""
     folder = binance.funding_path(root, symbol, "2020-01").parent
     months = sorted(p.name[-11:-4] for p in folder.glob(f"{symbol}-fundingRate-*.zip")) if folder.exists() else []
-    months = [m for m in months if m[:4] != "2026"]
+    months = [m for m in months if _wanted(m, first, before)]
     total: dict[str, float] = {}
     for ts, rate in binance.funding(root, symbol, months):
         day = datetime.fromtimestamp(ts / 1000, timezone.utc).strftime("%Y-%m-%d")
-        if day < CUTOFF:
+        if day >= first and (before is None or day < before):
             total[day] = total.get(day, 0.0) + rate
     return total, set(months)
 
