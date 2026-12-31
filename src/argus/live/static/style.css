@@ -40,6 +40,9 @@
   --s2: #c58af9;
   --s3: #6cb6ff;
   --s4: #e6e7ec;
+  --level: #d8b25a;     /* a price level drawn on a chart: neckline, reversal zone, the operator's horizontal line */
+  --up-vol: rgba(61, 220, 132, 0.5);       /* volume bar of a rising candle */
+  --down-vol: rgba(255, 90, 82, 0.5);      /* volume bar of a falling candle */
 }
 
 * { box-sizing: border-box; }

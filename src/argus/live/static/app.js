@@ -61,7 +61,7 @@
   let eqBase = null;
 
   const bar = (c) => ({ time: c.time + KST, open: c.open, high: c.high, low: c.low, close: c.close });
-  const vbar = (c) => ({ time: c.time + KST, value: c.volume, color: c.close >= c.open ? "rgba(61,220,132,.5)" : "rgba(255,90,82,.5)" });
+  const vbar = (c) => ({ time: c.time + KST, value: c.volume, color: c.close >= c.open ? C("--up-vol") : C("--down-vol") });
 
   // ---------- timeframe of the main chart ----------
   // One-minute bars come live from the terminal. Longer bars are asked from the exchange for the selected market,

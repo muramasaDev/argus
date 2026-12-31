@@ -5,12 +5,13 @@ const LW = window.LightweightCharts;
 const KST = 9 * 3600;
 const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 
-// Colours for what is drawn on a canvas, where CSS variables do not reach. They mirror the tokens in style.css;
-// change both together. Documented in docs/DESIGN_SYSTEM.md.
+// Colours for what is drawn on a canvas, where CSS variables do not reach. They are read once from the tokens in
+// style.css, so a chart cannot drift from the rest of the screen. Documented in docs/DESIGN_SYSTEM.md.
+const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(",");
 export const INK = {
-  text: "#e6e7ec", muted: "#8f93a8", faint: "#5a5d70", level: "#d8b25a",
-  gain: "#3ddc84", down: "#ff5a52", extra: "#c58af9",
-  upRgb: "61,220,132", downRgb: "255,90,82", textRgb: "230,231,236",
+  text: css("--text"), muted: css("--muted"), faint: css("--faint"), level: css("--level"),
+  gain: css("--gain"), down: css("--down"), extra: css("--s2"),
+  upRgb: rgb(css("--up")), downRgb: rgb(css("--down")), textRgb: rgb(css("--text")),
 };
 export const tint = (rgb, alpha) => `rgba(${rgb},${alpha})`;
 export const UNITS = [["1", "1분"], ["5", "5분"], ["15", "15분"], ["60", "1시간"], ["240", "4시간"], ["D", "일"]];
