@@ -56,6 +56,9 @@ def legs(p: dict, t: int, cfg: dict = CONFIG) -> tuple[np.ndarray, np.ndarray, n
     return el, order[:k], order[-k:]
 
 
+FORMERS = {"carry": legs}    # ranking rule by the "former" of a config; EXP-045 adds its own
+
+
 def simulate(p: dict, cfg: dict = CONFIG, cost: float | None = None) -> dict:
     """Daily results of one book that starts at 1 and reinvests. Components are fractions of the equity at the day's start.
 
@@ -77,7 +80,7 @@ def simulate(p: dict, cfg: dict = CONFIG, cost: float | None = None) -> dict:
         start, price, fund, fee = equity, 0.0, 0.0, 0.0
         rebalance = d >= 1 and is_monday(days[d])
         if rebalance:
-            group, longs, shorts = legs(p, d - 1, cfg)
+            group, longs, shorts = FORMERS[cfg.get("former", "carry")](p, d - 1, cfg)
             target = {**{int(j): 1 for j in longs}, **{int(j): -1 for j in shorts}}
             for j, q in pos.items():                    # the move from the last price to Monday's open
                 if not np.isnan(o[d, j]):
