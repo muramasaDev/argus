@@ -22,6 +22,7 @@ function layout() {
   $("ch-wide").setAttribute("aria-label", state.wide ? "차트 넓게 보기 끄기" : "차트 넓게 보기");
   if (was !== state.wide) dispatchEvent(new Event("resize"));      // the charts measure their boxes again
   box.style.gridTemplateColumns = `repeat(${cols || 1}, minmax(0, 1fr))`;
+  cells.forEach((c, i) => { c.el.style.gridColumn = i === n - 1 ? `span ${cols - (n - 1) % cols}` : ""; });      // the last pane takes what is left of its row
   $("ch-clear").hidden = n === 0;
 }
 
