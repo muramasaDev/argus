@@ -22,6 +22,7 @@ class Exchange:
         self.launch = {s: OLD for s in self.names}
         self.turnover = {s: 5e6 for s in self.names}
         self.depth = {s: 1e6 for s in self.names}       # size at the one level of each side
+        self.kind: dict[str, str] = {}                  # symbolType of a contract; absent means an ordinary crypto contract
         self.extra: list[dict] = []                     # other instruments, given whole
         self.no_funding: set[str] = set()
         self.broken: set[str] = set()                   # funding history raises
@@ -31,7 +32,7 @@ class Exchange:
         self.calls.append((path, params.get("symbol")))
         s = params.get("symbol")
         if path == "instruments-info":
-            rows = [{"symbol": x, "status": self.status[x], "contractType": "LinearPerpetual", "quoteCoin": "USDT", "launchTime": str(self.launch[x])} for x in self.names] + self.extra
+            rows = [{"symbol": x, "status": self.status[x], "contractType": "LinearPerpetual", "quoteCoin": "USDT", "launchTime": str(self.launch[x]), "symbolType": self.kind.get(x, "")} for x in self.names] + self.extra
             half = len(rows) // 2                       # two pages, to exercise the cursor
             return {"list": rows[half:], "nextPageCursor": ""} if params.get("cursor") else {"list": rows[:half], "nextPageCursor": "next"}
         if path == "tickers":
@@ -71,7 +72,7 @@ def test_nothing_happens_and_nothing_is_written_before_the_start(tmp_path):
     led.step(START - 1)
     assert ex.calls == [] and not any(tmp_path.iterdir()) and led.note == "2027-01-04 00:00 UTC 시작 대기"
     assert led.status(START - 1) == {"id": "EXP-040", "rule": carry.RULE, "equal_weight": False, "start": "2027-01-04", "decide_on": "2027-12-31", "note": led.note,
-                                     "seed": 10_000.0, "fee": 0.00055, "assumed_cost": 0.0015, "started": False}
+                                     "seed": 10_000.0, "fee": 0.00055, "fee_innovation": 0.0011, "assumed_cost": 0.0015, "started": False}
 
 
 def test_the_week_is_formed_once_and_only_after_five_past_midnight_on_monday(tmp_path):
@@ -361,4 +362,48 @@ def test_the_equal_weight_book_restores_from_its_ledger_and_reports_what_it_resi
     st = led.status(SECOND + D)
     assert st["resized"] == 12 and st["resized_value"] > 0 and 0.07 < st["top_weight"] < 0.10
     assert led.days and 0.07 < led.days[-1]["top_weight"] < 0.10
+
+
+# ---- corrections made before the record began: only crypto contracts, and the Innovation Zone's own fee ----
+
+def test_perpetuals_on_stocks_funds_commodities_and_currencies_are_never_ranked(tmp_path):
+    ex = Exchange()
+    ex.kind.update({"S00USDT": "stock", "S01USDT": "ETF", "S59USDT": "commodity", "S58USDT": "forex", "S02USDT": "innovation"})
+    led = carry.CarryLedger(tmp_path, ex, CFG)
+    led.step(FIRST)
+    form = events(tmp_path, "form")[-1]
+    held = set(form["longs"]) | set(form["shorts"])
+    assert form["eligible"] == 56 and not held & {"S00USDT", "S01USDT", "S59USDT", "S58USDT"}
+    assert "S02USDT" in form["longs"]                              # a crypto contract in the Innovation Zone stays in the universe
+
+
+def test_a_contract_in_the_innovation_zone_pays_its_own_fee_on_every_fill_and_the_cost_counts_it(tmp_path):
+    ex = Exchange()
+    ex.kind["S01USDT"] = "innovation"
+    led = carry.CarryLedger(tmp_path, ex, EW)
+    led.step(FIRST)
+    opened = {e["symbol"]: e for e in events(tmp_path, "open")}
+    assert opened["S01USDT"]["fee"] == pytest.approx(opened["S01USDT"]["notional"] * 0.0011) and opened["S01USDT"]["zone"] == "innovation"
+    assert opened["S02USDT"]["fee"] == pytest.approx(opened["S02USDT"]["notional"] * 0.00055) and opened["S02USDT"]["zone"] == ""
+    n, cost = led.book.cost()
+    assert n == 12 and cost == pytest.approx((11 * 0.00055 + 0.0011) / 12 + 0.0002)
+    ex.mark["S01USDT"] = 150.0
+    ex.rate["S02USDT"] = 0.0                                       # S02 leaves
+    led.step(SECOND)
+    cut = next(e for e in events(tmp_path, "resize") if e["symbol"] == "S01USDT")
+    assert cut["fee"] == pytest.approx(cut["notional"] * 0.0011)
+    again = carry.CarryLedger(tmp_path, ex, EW)                    # after a restart the zone comes from the position
+    assert again.kinds == {} and again._fee("S01USDT") == 0.0011 and again._fee("S03USDT") == 0.00055
+    assert again.book.cost()[1] == pytest.approx(led.book.cost()[1])
+
+
+def test_a_contract_moved_into_the_zone_pays_the_new_fee_from_the_next_formation(tmp_path):
+    ex = Exchange()
+    led = carry.CarryLedger(tmp_path, ex, CFG)
+    led.step(FIRST)
+    ex.kind["S00USDT"] = "innovation"
+    ex.rate["S00USDT"] = 0.0                                       # it also leaves, so it is closed at the second formation
+    led.step(SECOND)
+    close = next(e for e in events(tmp_path, "close") if e["symbol"] == "S00USDT")
+    assert close["fee"] == pytest.approx(close["notional"] * 0.0011)
 

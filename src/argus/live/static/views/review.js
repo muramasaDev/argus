@@ -167,7 +167,7 @@ async function drawCarry() {
   note.textContent = d.note || (d.positions.length ? "" : f ? `보유 종목 없음 (편입 ${f.eligible}종목)` : "첫 형성 대기 (월요일 09:05 KST 이후)");
   stats.innerHTML = stat("평가자산", usd(d.equity), pnlClass(d.return), `투자원금 대비 ${fmtPct(d.return)}`) +
     stat("펀딩비 수입", usd(d.funding_income, true), pnlClass(d.funding_income), `보유 ${d.held}종목`) +
-    stat("수수료", usd(d.fees), "", `체결 금액의 ${(d.fee * 100).toFixed(3)}%`) +
+    stat("수수료", usd(d.fees), "", `일반 ${(d.fee * 100).toFixed(3)}%, 혁신 구역 ${(d.fee_innovation * 100).toFixed(2)}%`) +
     stat("체결 건수", `${d.fills}건`, "", d.equal_weight ? `크기 맞춤 ${d.resized}건, 건너뜀 ${d.skips}건` : `건너뜀 ${d.skips}건`) +
     stat("평균 편도 비용", bp == null ? "--" : `${bp.toFixed(1)}bp`, bp == null ? "" : bp > assumed ? "loss" : "gain", `가정 ${assumed.toFixed(0)}bp`) +
     stat("판정", v ? v.verdict : "대기", "", f ? `${f.week} 편입 ${f.eligible}종목, 한쪽 ${f.k}종목` : `기록 ${d.days}일`);

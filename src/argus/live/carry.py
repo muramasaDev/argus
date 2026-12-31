@@ -28,6 +28,8 @@ CONFIG = {
     "decide_on": "2027-12-31",
     "seed": 10_000.0,
     "fee": 0.00055,
+    "fee_innovation": 0.0011,           # the exchange's taker rate for a contract in its Innovation Zone
+    "crypto_kinds": ["", "innovation"],  # the exchange also lists perpetuals on stocks, funds, commodities and currencies; those are left out
     "groups": 10,
     "min_symbols": 50,
     "min_listed_days": 180,
@@ -69,7 +71,7 @@ def instruments(get) -> list[dict]:
             params["cursor"] = cursor
         r = get("instruments-info", params)
         out += [{"symbol": i["symbol"], "status": i.get("status"), "type": i.get("contractType"), "quote": i.get("quoteCoin"),
-                 "launch": int(i.get("launchTime") or 0)} for i in r["list"]]
+                 "launch": int(i.get("launchTime") or 0), "kind": i.get("symbolType") or ""} for i in r["list"]]
         cursor = r.get("nextPageCursor") or ""
         if not cursor or not r["list"]:
             return out
@@ -101,6 +103,7 @@ def eligible(insts: list[dict], ticks: dict[str, dict], now_ms: int, cfg: dict =
     for i in insts:
         t = ticks.get(i["symbol"])
         if (i["type"] == "LinearPerpetual" and i["quote"] == "USDT" and i["status"] == "Trading" and exp030.in_universe(i["symbol"], cfg)
+                and i.get("kind", "") in cfg["crypto_kinds"]
                 and 0 < i["launch"] <= oldest and t and t["mark"] and t["turnover"] >= cfg["min_turnover"]):
             out.append(i["symbol"])
     return sorted(out)
@@ -139,14 +142,14 @@ class Book:
     def _fill(self, ev: dict) -> None:
         self.cash -= ev["fee"]
         self.fees += ev["fee"]
-        self.fills.append((ev["ts"], ev["notional"], self.fee + abs(ev["price"] - ev["mid"]) / ev["mid"]))
+        self.fills.append((ev["ts"], ev["notional"], ev["fee"] / ev["notional"] + abs(ev["price"] - ev["mid"]) / ev["mid"]))
 
     def _apply(self, ev: dict) -> None:
         k, s = ev["kind"], ev.get("symbol")
         if k == "open":
             self._fill(ev)
             self.pos[s] = {"side": ev["side"], "qty": ev["qty"], "entry": ev["price"], "signal": ev.get("signal"),
-                           "opened_at": ev["ts"], "funded_to": ev["ts"], "funding": 0.0}
+                           "opened_at": ev["ts"], "funded_to": ev["ts"], "funding": 0.0, "kind": ev.get("zone", "")}
         elif k == "close":
             p = self.pos.pop(s)
             self._fill(ev)
@@ -192,6 +195,7 @@ class CarryLedger:
         self.root, self._raw, self.cfg, self.pause = Path(root), get, cfg, pause or 0.0
         self.book = Book(self.root / "ledger.jsonl", cfg["seed"], cfg["fee"])
         self.marks: dict[str, float] = {}
+        self.kinds: dict[str, str] = {}            # symbol -> the exchange's zone, as of the last formation
         self.events: deque = deque(maxlen=200)
         self.note = ""
         self.days: list[dict] = []
@@ -217,6 +221,7 @@ class CarryLedger:
         if not insts:
             raise RuntimeError("the exchange listed no instrument")
         names = eligible(insts, ticks, now_ms, self.cfg)
+        self.kinds = {i["symbol"]: i.get("kind", "") for i in insts}
         signals, failed = {}, 0
         for s in names:
             try:
@@ -324,9 +329,14 @@ class CarryLedger:
             return 0
         qty, price = got
         self.book.write({"kind": "open", "symbol": s, "ts": now_ms, "side": side, "qty": qty, "price": price, "mid": q[0], "bid": q[1], "ask": q[2],
-                         "notional": notional, "fee": notional * self.cfg["fee"], "signal": signal})
+                         "notional": notional, "fee": notional * self._fee(s), "signal": signal, "zone": self.kinds.get(s, "")})
         self._say(now_ms, "ENTRY", s, f"{'롱' if side > 0 else '숏'} {notional:,.0f} USDT, 7일 펀딩비 {signal * 100:+.3f}%")
         return 1
+
+    def _fee(self, s: str) -> float:
+        """The taker rate of a symbol: the zone the exchange gave at the last formation, or the zone it was opened in."""
+        kind = self.kinds.get(s, self.book.pos.get(s, {}).get("kind", ""))
+        return self.cfg["fee_innovation"] if kind == "innovation" else self.cfg["fee"]
 
     def _resize(self, s: str, notional: float, ob, now_ms: int) -> int:
         """Trade a position that stays back to this week's size at the order book. Only the difference is filled."""
@@ -348,7 +358,7 @@ class CarryLedger:
             return 0
         value = abs(dqty) * price
         self.book.write({"kind": "resize", "symbol": s, "ts": now_ms, "side": p["side"], "dqty": dqty, "price": price, "mid": q[0], "bid": q[1], "ask": q[2],
-                         "notional": value, "fee": value * self.cfg["fee"], "target": notional})
+                         "notional": value, "fee": value * self._fee(s), "target": notional})
         return 1
 
     def _top_weight(self, equity: float) -> float:
@@ -369,7 +379,7 @@ class CarryLedger:
             return 0
         notional = p["qty"] * price
         self.book.write({"kind": "close", "symbol": s, "ts": now_ms, "side": p["side"], "qty": p["qty"], "price": price, "mid": q[0], "bid": q[1], "ask": q[2],
-                         "notional": notional, "fee": notional * self.cfg["fee"], "reason": reason})
+                         "notional": notional, "fee": notional * self._fee(s), "reason": reason})
         self._say(now_ms, "EXIT", s, f"{'롱' if p['side'] > 0 else '숏'} 포지션 청산, {reason}")
         return 1
 
@@ -431,7 +441,7 @@ class CarryLedger:
     def _status(self, now_ms: int) -> dict:
         cfg, book = self.cfg, self.book
         head = {"id": cfg["id"], "rule": RULE_EW if cfg.get("equal_weight") else RULE, "equal_weight": bool(cfg.get("equal_weight")), "start": cfg["start"], "decide_on": cfg["decide_on"], "note": self.note, "seed": cfg["seed"],
-                "fee": cfg["fee"], "assumed_cost": cfg["assumed_cost"]}
+                "fee": cfg["fee"], "fee_innovation": cfg["fee_innovation"], "assumed_cost": cfg["assumed_cost"]}
         if now_ms < _ms(cfg["start"]) and not book.fills and not self.days:
             return {**head, "started": False}
         eq = book.equity(self.marks)
