@@ -122,6 +122,10 @@ def _rows(exp_id: str, res: dict) -> list[dict]:
         o = res["segments"]["oos"]
         return [{"market": "바이낸스 USDT 무기한", "rule": "7일 펀딩비 하위 매수·상위 매도, 7일 보유", "kind": "연율 (비용·펀딩비 후)",
                  "val": o["net"]["ann"], "trades": o["active_days"], "verdict": res["verdict"]}]
+    if exp_id == "EXP-046":      # the coin bought and its perpetual sold
+        o = res["segments"]["oos"]
+        return [{"market": "바이낸스 현물·USDT 무기한", "rule": "주 1회 7일 펀딩비 상위 10분의 1, 현물 매수 + 무기한 매도", "kind": "연율 (비용·펀딩비 후)",
+                 "val": o["net"]["ann"], "trades": o["active_days"], "verdict": res["verdict"]}]
     if exp_id == "EXP-045":      # the same contract long on one venue and short on the other
         o = res["segments"]["oos"]
         return [{"market": "바이낸스·바이비트 USDT 무기한", "rule": "주 1회 7일 펀딩비 차이 상·하위 쌍, 두 거래소 반대 포지션", "kind": "연율 (비용·펀딩비 후)",
@@ -228,6 +232,7 @@ TITLES = {
     "EXP-042": "주 1회 펀딩비 캐리 (매주 동일가중)",
     "EXP-044": "주 1회 펀딩비 캐리 (동일가중, 바이비트 자료)",
     "EXP-045": "두 거래소 사이의 펀딩비 차이 (쌍 헤지)",
+    "EXP-046": "현물 매수 + 무기한 매도 (펀딩비 상위)",
 }
 
 

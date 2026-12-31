@@ -248,6 +248,20 @@ def um_months(symbol: str, with_2026: bool = False) -> list[str]:
     return sorted(m for m in set(found) if with_2026 or m[:4] != "2026")
 
 
+SPOT_PREFIX = "data/spot/monthly/klines/"
+
+
+def spot_symbols() -> list[str]:
+    """Every symbol that has monthly spot bars on the site, delisted ones too."""
+    return sorted(set(_listing(SPOT_PREFIX, r"<Prefix>" + SPOT_PREFIX + r"([^/<]+)/</Prefix>")))
+
+
+def spot_months(symbol: str) -> list[str]:
+    """Months (YYYY-MM) that have a spot daily-bar file for the symbol, from the file names alone. 2026 is left out."""
+    found = _listing(f"{SPOT_PREFIX}{symbol}/1d/", rf"{re.escape(symbol)}-1d-(\d{{4}}-\d{{2}})\.zip</Key>")
+    return sorted(m for m in set(found) if m[:4] != "2026")
+
+
 def um_daily_path(root: Path, symbol: str, month: str) -> Path:
     return Path(root) / "external" / "binance" / "um_daily" / symbol / f"{symbol}-1d-{month}.zip"
 

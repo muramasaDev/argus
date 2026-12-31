@@ -71,13 +71,14 @@ def _wanted(month: str, first: str, before: str | None) -> bool:
     return month >= first[:7] and (before is None or month < before[:7] or (month == before[:7] and before[8:] != "01"))
 
 
-def read_bars(root: Path, symbol: str, first: str = "", before: str | None = CUTOFF) -> dict[str, tuple[float, float, float]]:
+def read_bars(root: Path, symbol: str, first: str = "", before: str | None = CUTOFF, folder: Path | None = None) -> dict[str, tuple[float, float, float]]:
     """day -> (open, close, quote volume) from the monthly files on disk, for first <= day < before.
 
-    The default drops every day from 2026 on. EXP-031 reads from 2027-01-01 with no upper bound.
+    The default drops every day from 2026 on. EXP-031 reads from 2027-01-01 with no upper bound. `folder` reads the
+    same kind of files from another place (EXP-046: the spot bars); the default is the futures folder.
     """
     out: dict[str, tuple] = {}
-    folder = binance.um_daily_path(root, symbol, "2020-01").parent
+    folder = folder or binance.um_daily_path(root, symbol, "2020-01").parent
     for p in sorted(folder.glob(f"{symbol}-1d-*.zip")) if folder.exists() else []:
         if not _wanted(p.name[-11:-4], first, before):
             continue
