@@ -52,13 +52,16 @@ def test_tracked_files_hold_no_secret_or_personal_data():
     assert not found, "\n".join(found[:20])
 
 
-def test_tracked_files_hold_no_word_from_the_local_list():
+def local_words():
     """Words that must not be published, one regular expression a line, kept outside the repository."""
     words = ROOT / ".git" / "info" / "private-words"
-    names = tracked()
-    if not words.exists():
+    return [re.compile(x.strip(), re.I) for x in words.read_text(encoding="utf-8").splitlines() if x.strip()] if words.exists() else []
+
+
+def test_tracked_files_hold_no_word_from_the_local_list():
+    names, patterns = tracked(), local_words()
+    if not patterns:
         pytest.skip("no local word list")
-    patterns = [re.compile(x.strip(), re.I) for x in words.read_text(encoding="utf-8").splitlines() if x.strip()]
     found = []
     for name in names:
         path = ROOT / name
@@ -83,7 +86,8 @@ def test_commit_messages_carry_no_tool_trailer():
         log = git("log", "--format=%H%n%B%x00", "origin/main..HEAD")
     except subprocess.CalledProcessError:
         pytest.skip("origin/main is not known here")
-    bad = [entry.strip().split("\n", 1)[0][:12] for entry in log.split("\x00") if TRAILER.search(entry)]
+    patterns = [TRAILER, *local_words()]
+    bad = [entry.strip().split("\n", 1)[0][:12] for entry in log.split("\x00") if any(p.search(entry) for p in patterns)]
     assert not bad, f"commit messages mention a tool or carry a trailer: {bad}"
 
 
