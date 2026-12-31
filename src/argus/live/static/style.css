@@ -889,6 +889,11 @@ section.view { display: flex; flex-direction: column; }
 #pp-send:disabled { background: var(--up-bg); color: var(--up); cursor: not-allowed; }
 #pp-send.short:disabled { background: var(--down-bg); color: var(--down); }
 .pp-sum { grid-template-columns: repeat(3, minmax(0, 1fr)); padding-top: 4px; }
+/* past liquidation rates for the chosen side and leverage: facts beside the estimate, in the text colour, never in the up or down colour */
+.pp-past[hidden] { display: none; }
+.pp-past .tk-label { width: auto; }
+.pp-past-kv { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 12px; padding: 0; }
+.pp-past-kv dd { color: var(--text); }
 .pp-table .pp-side { margin-left: 8px; }
 .pp-table .pp-roe { margin-left: 4px; color: inherit; }
 .pp-close { height: 24px; padding: 0 8px; background: none; border: 1px solid var(--line); border-radius: 4px; color: var(--text); font: 500 13px var(--sans); cursor: pointer; }

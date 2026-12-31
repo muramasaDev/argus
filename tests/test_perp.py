@@ -41,7 +41,7 @@ class Exchange:
         if path == "tickers":
             m = self.mark[s]
             return {"list": [{"symbol": s, "markPrice": str(m), "bid1Price": str(m * (1 - self.spread / 2)), "ask1Price": str(m * (1 + self.spread / 2)),
-                              "fundingRate": str(self.rate[s]), "nextFundingTime": ""}]}
+                              "fundingRate": str(self.rate[s]), "nextFundingTime": "", "turnover24h": getattr(self, "turnover", {}).get(s, "")}]}
         if path == "orderbook":
             m = self.mark[s]
             return {"a": [[str(m * (1 + self.spread / 2)), str(self.depth[s])]], "b": [[str(m * (1 - self.spread / 2)), str(self.depth[s])]]}
@@ -267,6 +267,47 @@ def test_quote_gives_what_the_form_needs(acct):
     assert q["listed"] and q["max_leverage"] == 100 and q["mmr"] == MMR and q["fee"] == FEE and q["step"] == 0.01 and q["min_qty"] == 0.01
     assert q["ask"] == pytest.approx(100.02) and q["bid"] == pytest.approx(99.98) and q["mark"] == 100.0
     assert acct.quote("XYZUSDT") == {"symbol": "XYZUSDT", "listed": False}
+    assert q["past"] is None and q["turnover_24h"] is None             # no table loaded, and the exchange left the turnover empty
+
+
+def test_quote_carries_the_past_liquidation_rates_of_the_contracts_group(acct, ex, tmp_path):
+    import json
+
+    import numpy as np
+
+    from argus.experiments import exp030, liqrates
+
+    cfg = {**liqrates.CONFIG, "first_day": "2024-01-01", "last_day": "2024-03-31", "first_entry": "2024-02-01"}
+    days = exp030._days(cfg["first_day"], cfg["last_day"])
+    flat = np.full((len(days), 2), 100.0)
+    p = {"days": days, "symbols": ["BTCUSDT", "AAAUSDT"], "open": flat.copy(), "high": flat.copy(), "low": flat.copy(), "close": flat.copy(),
+         "volume": np.tile(np.array([5e9, 5e7]), (len(days), 1))}
+    p["low"][40, 1] = 80.0                                             # seven 5x longs of the mid group are liquidated
+    table = {"config": cfg, "data": {"symbols": 2, "first_entry": cfg["first_entry"], "last_day": cfg["last_day"]}, **liqrates.compute(p, cfg)}
+    path = tmp_path / "liquidation_rates.json"
+    path.write_text(json.dumps(table), encoding="utf-8")
+    acct.history = perp.load_history(path)
+    ex.turnover = {"BTCUSDT": "9000000000", "ETHUSDT": "50000000", "NEWUSDT": "900000"}
+    q = acct.quote("BTCUSDT")
+    assert q["turnover_24h"] == 9e9 and q["past"]["group"] == "BTC" and q["past"]["mmr"] == 0.005 and (q["past"]["from"], q["past"]["to"]) == ("2024", "2024")
+    assert set(q["past"]["long"]) == {"1", "3", "5", "10", "20"} and set(q["past"]["long"]["5"]) == {"1", "7", "30"} and q["past"]["long"]["5"]["7"] == 0.0
+    mid = acct.quote("ETHUSDT")["past"]                               # named ETH: its own group, which this small table has no entries for
+    assert mid["group"] == "ETH" and mid["short"]["10"]["7"] is None
+    ex.turnover["BTCUSDT"] = ""                                        # the name decides for BTC even without a turnover
+    assert acct.quote("BTCUSDT")["past"]["group"] == "BTC"
+    assert acct.quote("NEWUSDT")["past"] is None                       # below the floor of the table: no group, nothing shown
+    ex.turnover["NEWUSDT"] = "50000000"
+    new = acct.quote("NEWUSDT")["past"]
+    assert new["group"] == "mid" and new["mmr"] == 0.025 and new["long"]["5"]["7"] == pytest.approx(7 / 54) and new["short"]["5"]["7"] == 0.0
+    done, _ = acct.order("NEWUSDT", "long", 100, 10, T0)               # the table is information: it refuses nothing
+    assert done
+
+
+def test_a_missing_or_foreign_file_gives_no_history(tmp_path):
+    assert perp.load_history(tmp_path / "none.json") is None
+    (tmp_path / "bad.json").write_text("{not json", encoding="utf-8")
+    (tmp_path / "other.json").write_text('{"rates": {}}', encoding="utf-8")
+    assert perp.load_history(tmp_path / "bad.json") is None and perp.load_history(tmp_path / "other.json") is None
 
 
 def test_account_is_rebuilt_from_its_ledger(acct, ex):

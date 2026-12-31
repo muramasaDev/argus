@@ -19,6 +19,7 @@ import time
 from collections import deque
 from pathlib import Path
 
+from argus.experiments import liqrates
 from argus.live import carry, futures
 
 MINUTE_MS, HOUR_MS = 60_000, 3_600_000
@@ -73,6 +74,7 @@ class PerpAccount:
         self.last: dict | None = None              # how the last typed order ended
         self.note = ""
         self.halted = lambda: False                # the terminal's emergency stop: no new exposure while it is on
+        self.history = None                        # past liquidation rates by leverage (docs/research/liquidation_rates.json), shown on the form
         self._insts: tuple[float, dict[str, dict]] = (0.0, {})
         self._mmr: dict[str, float] = {}
         self._bars_at: dict[str, int] = {}         # symbol -> when its mark bars were last read
@@ -168,15 +170,28 @@ class PerpAccount:
     def _ticker(self, symbol: str) -> dict:
         t = self._get("tickers", {"category": "linear", "symbol": symbol})["list"][0]
         return {"mark": carry._f(t.get("markPrice")), "bid": carry._f(t.get("bid1Price")), "ask": carry._f(t.get("ask1Price")),
-                "funding_rate": carry._f(t.get("fundingRate")), "next_funding_ms": int(t["nextFundingTime"]) if t.get("nextFundingTime") else None}
+                "funding_rate": carry._f(t.get("fundingRate")), "next_funding_ms": int(t["nextFundingTime"]) if t.get("nextFundingTime") else None,
+                "turnover_24h": carry._f(t.get("turnover24h"))}
+
+    def _past(self, symbol: str, turnover: float | None) -> dict | None:
+        """How often a position of this size of contract was liquidated in the past, by side, leverage and holding days. Facts for the form; nothing here limits an order."""
+        res = self.history
+        group = liqrates.group_of(symbol, turnover, res["config"]) if res else None
+        if group is None:
+            return None
+        rows = {side: {str(lev): row["holds"] for lev in res["config"]["leverages"] if (row := liqrates.lookup(res, group, side, lev))} for side in SIDES}
+        return {"group": group, "mmr": res["config"]["shown_mmr"][group], "from": res["data"]["first_entry"][:4], "to": res["data"]["last_day"][:4],
+                **{side: {lev: {h: c["rate"] for h, c in holds.items()} for lev, holds in by.items()} for side, by in rows.items()}}
 
     def quote(self, symbol: str) -> dict:
         """What the order form needs to estimate a fill: prices, the leverage limit, the fee rate and the quantity step."""
         c = self._contract(symbol)
         if c is None:
             return {"symbol": symbol, "listed": False}
-        return {"symbol": symbol, "listed": True, **self._ticker(symbol), "max_leverage": c["max_leverage"], "mmr": self._maintenance(symbol),
-                "fee": self._rate(c["zone"]), "zone": c["zone"], "step": c["step"], "min_qty": c["min_qty"], "min_notional": self.cfg["min_notional"]}
+        t = self._ticker(symbol)
+        return {"symbol": symbol, "listed": True, **t, "max_leverage": c["max_leverage"], "mmr": self._maintenance(symbol),
+                "fee": self._rate(c["zone"]), "zone": c["zone"], "step": c["step"], "min_qty": c["min_qty"], "min_notional": self.cfg["min_notional"],
+                "past": self._past(symbol, t["turnover_24h"])}
 
     # ---- orders typed on the screen ----
 
@@ -353,6 +368,15 @@ class PerpAccount:
                     "realized": self.realized, "fees": self.fees, "funding": self.funding, "liquidations": self.liquidations,
                     "positions": rows, "max_positions": self.cfg["max_positions"], "leverages": self.cfg["leverages"],
                     "events": list(self.events)[-50:], "last": self.last, "note": self.note, "halted": bool(self.halted()), "ts": now_ms}
+
+
+def load_history(path: Path) -> dict | None:
+    """The table `argus liqrates` wrote, or None when the file is absent or is not that table."""
+    try:
+        res = json.loads(Path(path).read_text(encoding="utf-8"))
+        return res if {"config", "data", "rates"} <= set(res) else None
+    except (OSError, ValueError):
+        return None
 
 
 def _json(data):

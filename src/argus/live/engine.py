@@ -789,6 +789,7 @@ def make_app(engine: Engine, port: int, account=None, liquidation_dir: Path | No
     app["perp"] = perp.PerpAccount(Path(carry_dir).with_name("perp")) if carry_dir else None    # orders typed on the screen for perpetuals, on paper; no order, no key
     if app["perp"]:
         app["perp"].halted = lambda: engine.risk.kill
+        app["perp"].history = perp.load_history(Path("docs/research/liquidation_rates.json"))      # past liquidation rates by leverage, shown next to the estimate
     from argus.live import census
 
     app["census"] = census.Census(census_dir) if census_dir else None    # one file a day of every KRW market; no order, no key

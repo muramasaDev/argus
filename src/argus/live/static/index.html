@@ -11,7 +11,7 @@
 <link rel="apple-touch-icon" href="/static/brand/web/app-dark.png">
 <link rel="manifest" href="/static/brand/manifest.webmanifest">
 <meta name="theme-color" content="#000000">
-<link rel="stylesheet" href="/static/style.css?v=85">
+<link rel="stylesheet" href="/static/style.css?v=86">
 </head>
 <body>
 <header class="top">
@@ -177,6 +177,14 @@
           <div><dt>예상 청산가</dt><dd class="num" id="pp-liq">--</dd></div>
           <div><dt>수수료</dt><dd class="num" id="pp-fee">--</dd></div>
         </dl>
+        <div class="pp-past" id="pp-past" role="group" aria-labelledby="pp-past-ttl" hidden title="2021~2025년 바이낸스 일봉. 날마다 시가에 들어갔다고 볼 때, 보유 기간 안에 청산가에 닿은 진입의 비율입니다. 추가 증거금 없음. 예측이 아닙니다">
+          <div class="tk-line"><span class="tk-label" id="pp-past-ttl">과거 청산 비율</span><span class="sub" id="pp-past-note"></span></div>
+          <dl class="kv pp-past-kv">
+            <div><dt>1일</dt><dd class="num" id="pp-past-1">--</dd></div>
+            <div><dt>7일</dt><dd class="num" id="pp-past-7">--</dd></div>
+            <div><dt>30일</dt><dd class="num" id="pp-past-30">--</dd></div>
+          </dl>
+        </div>
         <button type="submit" class="btn" id="pp-send" disabled>모의 롱</button>
         <span class="tk-msg" id="pp-msg" role="status"></span>
       </form>

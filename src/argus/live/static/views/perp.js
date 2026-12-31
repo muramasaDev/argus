@@ -23,6 +23,8 @@ function selected() {
 function say(text, kind) { const m = $("pp-msg"); m.textContent = text; m.className = "tk-msg" + (kind ? " " + kind : ""); }
 
 // What the order would be if it were filled at the best price. The terminal walks the book, so a large order fills worse.
+const GROUPS = { BTC: "BTC", ETH: "ETH", large: "대형 종목", mid: "중형 종목", small: "소형 종목" };
+
 function estimate() {
   const q = state.quote, margin = num($("pp-margin").value), free = state.acct ? state.acct.available : null;
   if (state.acct && state.acct.halted) return { why: "비상 정지 중" };
@@ -62,6 +64,12 @@ function drawForm() {
   $("pp-size").textContent = e.size ? `${qty(e.size)} (${usd(e.value)} USDT)` : "--";
   $("pp-liq").textContent = e.size ? px(e.liq) : "--";
   $("pp-fee").textContent = e.size ? `${usd(e.fee)} USDT` : q && q.listed ? `${(q.fee * 100).toFixed(3)}%` : "--";
+  const past = q && q.listed && q.past, rates = past && past[state.side] && past[state.side][String(state.lev)];
+  $("pp-past").hidden = !rates;
+  if (rates) {
+    $("pp-past-note").textContent = `${GROUPS[past.group] || past.group} ${past.from}~${past.to}`;
+    for (const h of ["1", "7", "30"]) $("pp-past-" + h).textContent = rates[h] == null ? "--" : (rates[h] * 100).toFixed(1) + "%";
+  }
   const b = $("pp-send");
   b.textContent = long ? "모의 롱" : "모의 숏";
   b.classList.toggle("short", !long);
