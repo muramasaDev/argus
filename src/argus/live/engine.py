@@ -670,6 +670,8 @@ async def _start(app: web.Application) -> None:
         app["tasks"].append(asyncio.create_task(app["market_data"].keep_checking_listings()))
     if app.get("derivs"):
         app["tasks"].append(asyncio.create_task(app["derivs"].keep_streaming()))
+    if app.get("shadow"):
+        app["tasks"].append(asyncio.create_task(app["shadow"].keep_running()))
 
 
 async def _stop(app: web.Application) -> None:
@@ -735,7 +737,8 @@ async def require_local_host(request: web.Request, handler):
     return response
 
 
-def make_app(engine: Engine, port: int, account=None, liquidation_dir: Path | None = None, bybit=None, logo_dir: Path | None = None) -> web.Application:
+def make_app(engine: Engine, port: int, account=None, liquidation_dir: Path | None = None, bybit=None, logo_dir: Path | None = None,
+             shadow_dir: Path | None = None) -> web.Application:
     from argus.live import api, logos
 
     app = web.Application(middlewares=[require_local_host, api.json_errors])
@@ -756,10 +759,14 @@ def make_app(engine: Engine, port: int, account=None, liquidation_dir: Path | No
 
     app["derivs"] = derivs.Derivs(record_dir=liquidation_dir)
     app["liquidation_dir"] = liquidation_dir
+    from argus.live import shadow
+
+    app["shadow"] = shadow.ShadowBook(shadow_dir, app["market_data"]) if shadow_dir else None    # a second paper ledger; it shares nothing with the broker
     api.register(app, [
         ("GET", f"{api.PREFIX}/research/experiments", research_handler),
         ("GET", f"{api.PREFIX}/system/readiness", readiness_handler),
         ("GET", f"{api.PREFIX}/paper/trades", trades_handler),
+        ("GET", f"{api.PREFIX}/paper/shadow", shadow.handler),
         ("GET", f"{api.PREFIX}/accounts/upbit", account_handler),
         ("GET", f"{api.PREFIX}/accounts/bybit", bybit_handler),
     ])
@@ -788,4 +795,5 @@ def serve(markets: list[str], data: Path, seed: float, fee: float, port: int, re
         engine.log("INFO", "", f"원장 복구: 체결 {len(broker.fills)}건, 현금 {broker.cash:,.0f}원")
     print(f"ARGUS terminal ({'REAL ORDERS' if getattr(broker, 'is_live', False) else 'PAPER'}): http://127.0.0.1:{port}")
     web.run_app(make_app(engine, port, account, Path(data) / "raw" / "bybit" / "liquidations", bybit,
-                         Path(data) / "external" / "upbit" / "logos"), host="127.0.0.1", port=port, print=None)
+                         Path(data) / "external" / "upbit" / "logos", Path(data) / "paper" / "shadow" if paper else None),
+                host="127.0.0.1", port=port, print=None)

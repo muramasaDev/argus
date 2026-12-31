@@ -35,6 +35,7 @@
 | `/api/v1/market/tickers` | GET | 없음 | 전 KRW 종목 시세 스냅샷 | 서버가 5초마다 받아 둔 값을 그대로 준다 |
 | `/api/v1/market/candles` | GET | 쿼리 `market`, `unit`, `count` | 봉 배열 | 요청 시 거래소에서 받는다. 같은 요청은 2초 동안 캐시 |
 | `/api/v1/paper/trades` | GET | 없음 | `seed`, `stats`, `trades` | 모의 원장의 청산 거래 최근 500건과 요약 수치(`live/perf.py`). 계산할 수 없는 비율은 `null` |
+| `/api/v1/paper/shadow` | GET | 없음 | `id`, `rule`, `rule_status`, `started`, `note`와, 시작 뒤에는 `equity`, `ret`, `benchmark_ret`, `markets`, `curve`, `events`, `verdict` | 알트코인 관찰 장부(EXP-036, `live/shadow.py`). 본 모의 계좌와 현금·포지션을 공유하지 않는다. 2027-01-01 00:00 UTC 전에는 종목도 고르지 않는다. `verdict`는 2027-12-31 전에는 `null`. 실주문 실행에서는 404 |
 | `/api/v1/analysis/indicator` | GET | 쿼리 `market`, `unit`, `count`, `id`, 그 밖의 키는 지표 매개변수 | 지표 계열 | 형성 중인 마지막 봉을 뺀 뒤 계산. 알 수 없는 지표나 범위를 벗어난 값은 400 |
 | `/api/v1/analysis/patterns` | GET | 쿼리 `market`, `unit`, `count`, `kinds`, 그 밖의 키는 탐지 매개변수 | `patterns`, `note_ko` | 위와 같은 봉으로 탐지. `note_ko`는 예측력을 검증하지 않았다는 안내문 |
 | `/api/v1/analysis/scan` | GET | 쿼리 `unit`(15, 60, 240, D), `top`(5~30), `threshold`(0.005~0.05) | `rows`(종목, 패턴, 방향, 상태, 발생 시각, 경과 봉 수, 관례 목표가·손절가), `scanned`, `failed`, `note_ko` | 거래대금 상위 종목마다 봉 200개를 한 번 조회해 최근 12봉 안의 유효한 패턴만 낸다. 결과는 조건별로 2분 캐시, 탐색은 한 번에 하나만. 시세를 아직 못 받았으면 503 |
