@@ -116,7 +116,7 @@ export function mount(el) {
       <section class="panel"><div class="ph"><h2 class="ttl">미결제약정</h2><span class="sub">1시간 간격, 계약 수량</span></div><div class="dv-chart" data-c="oi"></div></section>
       <section class="panel"><div class="ph"><h2 class="ttl">펀딩비</h2><span class="sub">정산 회차별, %</span></div><div class="dv-chart" data-c="funding"></div></section>
       <section class="panel"><div class="ph"><h2 class="ttl">롱 계정 비율</h2><span class="sub">1시간 간격, %</span></div><div class="dv-chart" data-c="ratio"></div></section>
-      <section class="panel dv-liq"><div class="ph"><h2 class="ttl">청산 체결</h2><span class="sub dv-liq-state"></span></div>
+      <section class="panel dv-liq"><div class="ph"><h2 class="ttl">청산 체결</h2><span class="sub dv-liq-state"></span><span class="sub right" title="큰 청산 뒤의 수익률을 2027년 기록으로 시험합니다. 조건과 판정 기준은 기록 전에 고정했습니다. 통과하기 전에는 점수와 매매 판단에 쓰지 않습니다">매매 판단 미반영 (EXP-035 기록 중)</span></div>
         <dl class="mk-sum dv-liq-sum"></dl>
         <div class="dv-liq-body">
           <div class="dv-map"><div class="dv-h"><h3>추정 청산</h3><span class="dv-est-note"></span></div>
