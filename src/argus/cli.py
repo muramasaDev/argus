@@ -268,6 +268,15 @@ def cmd_exp035(a: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_exp038(a: argparse.Namespace) -> int:
+    from argus.experiments import exp038
+
+    res = exp038.main(Path(a.data), a.out)
+    print(f"verdict: {res['verdict']}")
+    print(f"report: {a.out / 'report.md'}")
+    return 0
+
+
 def cmd_logos(a: argparse.Namespace) -> int:
     from argus.live import logos, market_api
 
@@ -708,6 +717,9 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--count", action="store_true", help="print the number of events so far; reads no price")
     s.add_argument("--out", type=Path, default=Path("docs/experiments/EXP-035"))
     s.set_defaults(fn=cmd_exp035)
+    s = sub.add_parser("exp038", help="the combined score long and short on five perpetuals, 2021-2025, with leverage books (files on disk only)")
+    s.add_argument("--out", type=Path, default=Path("docs/experiments/EXP-038"))
+    s.set_defaults(fn=cmd_exp038)
     s = sub.add_parser("logos", help="keep the logo of every KRW market on this machine for the terminal")
     s.set_defaults(fn=cmd_logos)
     s = sub.add_parser("exp028", help="does the quarterly futures basis predict the next one and three months of spot returns")
