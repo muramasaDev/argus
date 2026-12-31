@@ -117,7 +117,7 @@ async function drawShadow() {
 // EXP-037: one signal, five contracts, four leverage tiers. EXP-055: the same signal with volume, funding and listing-age conditions, thirty contracts, 1x and 10x.
 let futuresBook = "futures";
 const FU_START = { "futures": "같은 신호를 레버리지 1, 3, 5, 10배 장부에 따로 적습니다.",
-  "futures/tenfold": "30종목, 포지션 최대 10개, 하나당 증거금은 자산의 2%. 1배와 10배 장부에 따로 적습니다. 조건을 합친 규칙은 과거 자료로 시험한 적이 없습니다." };
+  "futures/tenfold": "30종목, 포지션 최대 10개, 하나당 증거금은 자산의 2%. 1배와 10배 장부에 따로 적습니다. 과거 시험(2021~2025)에서 1배는 근거 부족이었고 10배는 두 구간 모두 자산의 98% 이상을 잃었습니다 (EXP-057)." };
 const usd = (x, sign = false) => (x == null ? "--" : (sign && x > 0 ? "+" : "") + x.toLocaleString("en-US", { maximumFractionDigits: Math.abs(x) < 100 ? 2 : 0 }) + " USDT");
 async function drawFutures() {
   let d;

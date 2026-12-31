@@ -25,7 +25,7 @@ CONFIG = {
     "min_listed_days": 180,
     "contract_forms": ["{}USDT", "1000{}USDT"],
 }
-RULE_STATUS = "미검증 (조건을 합친 규칙의 과거 시험 없음)"
+RULE_STATUS = "근거 부족 (EXP-057, 과거 시험)"
 
 
 def contracts(get) -> dict[str, dict]:
