@@ -161,6 +161,7 @@
 | `GET /v1/orderbook` | 스프레드 조사 | `experiments/spreads.py` → `daily.get` | 위와 같음 | 위와 같음 |
 | `GET /v1/ticker` | 스프레드 조사의 거래대금 | `experiments/spreads.py` → `daily.get` | 위와 같음 | 위와 같음 |
 | `GET /v1/market/all` (`is_details=true`), `GET /v1/ticker` (전 종목) | 터미널의 전 종목 시세. 목록은 1시간 캐시, 시세는 5초마다 | `live/market_api.py` → `daily.get` | 위와 같음 | 예외가 나면 직전 목록을 두고 `error`에 사유를 넣는다 |
+| `GET /v1/market/all` (`is_details=true`), `GET /v1/ticker` (전 종목, 100종목씩) | 종목 일일 기록. 하루 한 번(UTC 00:05 뒤) | `live/census.py` → `daily.get` | 위와 같음 | 예외가 나면 파일을 쓰지 않고 10분 뒤 다시 시도한다. 그날 끝까지 실패하면 그날은 빈다 |
 | `GET /v1/candles/{minutes/N\|days\|weeks}` | 터미널의 봉 조회(200개씩 뒤로 넘기며 최대 600개) | `live/market_api.py` → `daily.get` | 위와 같음. 같은 요청은 2초 캐시 | 예외는 502 응답으로 바꾼다 |
 | `GET /v1/ticker` | 실계좌 보유 코인의 원화 시세 | `live/account.py` `public_prices` | 없음. 15초마다 한 번 호출 | 예외가 나면 직전 잔고 값을 두고 `error`에 사유를 넣는다. 시간 초과 10초 |
 | `wss://api.upbit.com/websocket/v1` | 체결·호가 기록 | `data/stream.py` | 해당 없음 | 끊기면 1초부터 두 배씩, 최대 60초 간격으로 재연결. 끊김을 `events.jsonl`에 기록. 서버 오류 메시지도 기록 |
