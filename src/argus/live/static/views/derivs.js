@@ -29,7 +29,7 @@ function drawBuckets(b, name = "dv-buckets") {
   const max = Math.max(1, ...b.long_usd, ...b.short_usd);
   const rows = b.long_usd.map((l, i) => [b.edges[i], b.edges[i + 1], l, b.short_usd[i]]).filter((r) => r[2] || r[3]).reverse();
   root.querySelector(`.${name}-empty`).hidden = rows.length > 0;
-  box.replaceChildren(...rows.map(([lo, hi, l, s]) => {
+  const drawn = rows.map(([lo, hi, l, s]) => {
     const row = document.createElement("div");
     row.className = "dv-brow";
     row.innerHTML = `<span class="num dv-usd"></span><i class="dv-bar l"></i><span class="num dv-range"></span><i class="dv-bar s"></i><span class="num dv-usd"></span>`;
@@ -39,7 +39,15 @@ function drawBuckets(b, name = "dv-buckets") {
     rg.textContent = `${px(lo)} ~ ${px(hi)}`;
     if (b.last != null && lo <= b.last && b.last < hi) row.classList.add("now");      // the range the price is in
     return row;
-  }));
+  });
+  const below = rows.findIndex(([, hi]) => b.last != null && hi <= b.last);
+  if (below > 0 && rows[below - 1][0] >= b.last) {      // the price sits between two drawn ranges: mark the place
+    const line = document.createElement("div");
+    line.className = "dv-now num";
+    line.textContent = `현재가 ${px(b.last)}`;
+    drawn.splice(below, 0, line);
+  }
+  box.replaceChildren(...drawn);
 }
 
 async function draw() {

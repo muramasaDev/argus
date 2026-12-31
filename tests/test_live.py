@@ -150,6 +150,26 @@ def trade_msg(code, price, vol, side, ts, seq):
             "trade_timestamp": ts, "sequential_id": seq}
 
 
+def test_recording_is_read_from_the_recorders_files(tmp_path):
+    import os
+
+    from argus.live.engine import recorded_within
+
+    assert recorded_within(None, 120, 0) is False and recorded_within(tmp_path, 120, 0) is False
+    old, new = tmp_path / "orderbook" / "2026-12-30", tmp_path / "orderbook" / "2026-12-31"
+    for d in (old, new):
+        d.mkdir(parents=True)
+    (old / "00.jsonl.gz").write_bytes(b"")
+    assert recorded_within(tmp_path, 120, 0) is False                  # the newest day has no file yet
+    (new / "16.jsonl.gz").write_bytes(b"")
+    os.utime(new / "16.jsonl.gz", (1000, 1000))
+    assert recorded_within(tmp_path, 120, 1120) is True and recorded_within(tmp_path, 120, 1121) is False
+    e = Engine(["KRW-X"], PaperBroker(1e7, 0.0005), None)
+    assert e.recording(20_000) is False
+    e.stream_dir = tmp_path
+    assert e.recording(1_100_000) is True and e.recording(1_105_000) is True and e.recording(1_125_000) is False
+
+
 def test_engine_enters_exits_and_respects_kill_switch():
     e = Engine(["KRW-X"], PaperBroker(10_000_000.0, 0.0005), None)
     e.strategy = ObiScalp(ObiParams(min_flow_krw=100.0))

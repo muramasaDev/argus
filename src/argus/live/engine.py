@@ -38,6 +38,15 @@ MAX_MARKETS = 16                                  # book, tape and candles are k
 MARKET_CODE = re.compile(r"^KRW-[A-Z0-9]{1,12}$")
 
 
+def recorded_within(stream_dir: Path | None, seconds: float, now_s: float) -> bool:
+    """Whether any recorder has written an order-book file lately. The recorder is a separate process, so its files are the evidence."""
+    try:
+        day = max((d for d in (Path(stream_dir) / "orderbook").iterdir() if d.is_dir()), key=lambda d: d.name)
+        return now_s - max(f.stat().st_mtime for f in day.iterdir()) <= seconds
+    except (OSError, TypeError, ValueError):               # no folder, or an empty one
+        return False
+
+
 def now_ms() -> int:
     return clock.now_ms()  # PC time corrected by the measured NTP offset
 
@@ -108,6 +117,8 @@ class Engine:
         self.clients: set = set()
         self._reject_seen: dict = {}
         self._writer = HourlyWriter(data_root) if data_root else None
+        self.stream_dir = data_root
+        self._recorded = (0, False)                # when the recorder's files were last looked at, and the answer
         self._dedup = BookDedup()
         self._log_file = (Path(data_root).parent.parent.parent / "paper" / "decisions.jsonl") if data_root else None
         if self._log_file:
@@ -470,6 +481,14 @@ class Engine:
 
     # ---- browser side ----
 
+    def recording(self, t: int) -> bool:
+        """This process writes, or the recorder task has written in the last two minutes. The files are looked at every ten seconds."""
+        if self._writer is not None:
+            return True
+        if t - self._recorded[0] >= 10_000:
+            self._recorded = (t, recorded_within(self.stream_dir, 120, t / 1000))
+        return self._recorded[1]
+
     def status(self) -> dict:
         t = now_ms()
         lag = sorted(self.lag_ms)
@@ -479,7 +498,7 @@ class Engine:
             "msgs_per_s": sum(1 for x in self.msg_times if x > t - 1000),
             "lag_ms": lag[len(lag) // 2] if lag else None,
             "uptime_s": (t - self.started) // 1000, "auto": self.auto, "now": t,
-            "recording": self._writer is not None, "live": bool(getattr(self.broker, "is_live", False)),
+            "recording": self.recording(t), "live": bool(getattr(self.broker, "is_live", False)),
             "clock_offset_ms": round(clock.offset_ms) if clock.measured_at else None,
             **({"trend": self.strategy.signals(t)} if hasattr(self.strategy, "signals") else {}),
         }
@@ -837,6 +856,7 @@ def serve(markets: list[str], data: Path, seed: float, fee: float, port: int, re
     engine = Engine(markets, broker, Path(data) / "raw" / "upbit" / "stream" if record else None,
                     strategy=ComboHold() if rule == "combo" and paper else TrendHold() if rule in ("trend", "combo") and paper
                     else PassiveRoundTrip() if passive else ObiScalp())
+    engine.stream_dir = Path(data) / "raw" / "upbit" / "stream"
     engine.auto = auto
     engine.restore_risk(now_ms())
     if broker.fills:

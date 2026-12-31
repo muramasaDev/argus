@@ -247,7 +247,7 @@ function drawTab() {
 }
 
 async function load() {
-  try { exps = await getJson("/research/experiments"); } catch { exps = []; }
+  try { exps = (await getJson("/research/experiments")).sort((a, b) => b.id.localeCompare(a.id)); } catch { exps = []; }      // newest first
   if (!picked && exps.length) picked = exps[0].id;
   drawExps(); drawRows(); drawPaper();
 }
