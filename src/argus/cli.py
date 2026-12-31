@@ -304,6 +304,15 @@ def cmd_exp042(a: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_exp050(a: argparse.Namespace) -> int:
+    from argus.experiments import exp050
+
+    res = exp050.main(Path(a.data), a.out)
+    print(f"verdict: {res['verdict']}")
+    print(f"report: {a.out / 'report.md'}")
+    return 0
+
+
 def cmd_exp048(a: argparse.Namespace) -> int:
     from argus.experiments import exp048
 
@@ -812,6 +821,9 @@ def main(argv: list[str] | None = None) -> int:
     s = sub.add_parser("exp048", help="the spot-perpetual pair held while its funding stays positive (files on disk only)")
     s.add_argument("--out", type=Path, default=Path("docs/experiments/EXP-048"))
     s.set_defaults(fn=cmd_exp048)
+    s = sub.add_parser("exp050", help="the EXP-048 book with leverage on its short leg and liquidation (files on disk only)")
+    s.add_argument("--out", type=Path, default=Path("docs/experiments/EXP-050"))
+    s.set_defaults(fn=cmd_exp050)
     s = sub.add_parser("logos", help="keep the logo of every KRW market on this machine for the terminal")
     s.set_defaults(fn=cmd_logos)
     s = sub.add_parser("exp028", help="does the quarterly futures basis predict the next one and three months of spot returns")

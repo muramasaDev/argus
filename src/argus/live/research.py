@@ -122,6 +122,10 @@ def _rows(exp_id: str, res: dict) -> list[dict]:
         o = res["segments"]["oos"]
         return [{"market": "바이낸스 USDT 무기한", "rule": "7일 펀딩비 하위 매수·상위 매도, 7일 보유", "kind": "연율 (비용·펀딩비 후)",
                  "val": o["net"]["ann"], "trades": o["active_days"], "verdict": res["verdict"]}]
+    if exp_id == "EXP-050":      # the book of EXP-048 with leverage on its short leg: one row for each leverage
+        return [{"market": "바이낸스 현물·USDT 무기한", "rule": f"EXP-048 장부, 매도 배율 {b['leverage']:g}배 (강제 청산 {b['segments']['oos']['liquidations']:,}번)",
+                 "kind": "연율 (비용·펀딩비·청산 후)", "val": b["segments"]["oos"]["net"]["ann"], "trades": b["segments"]["oos"]["active_days"],
+                 "verdict": b["verdict"]} for b in res["books"]]
     if exp_id == "EXP-048":      # the pair of EXP-046, kept while its funding stays positive
         o = res["segments"]["oos"]
         return [{"market": "바이낸스 현물·USDT 무기한", "rule": "펀딩비 상위 10분의 1 진입, 7일 펀딩비가 양수인 동안 보유", "kind": "연율 (비용·펀딩비 후)",
@@ -238,6 +242,7 @@ TITLES = {
     "EXP-045": "두 거래소 사이의 펀딩비 차이 (쌍 헤지)",
     "EXP-046": "현물 매수 + 무기한 매도 (펀딩비 상위)",
     "EXP-048": "현물 매수 + 무기한 매도 (펀딩비 양수인 동안 보유)",
+    "EXP-050": "현물 매수 + 무기한 매도에 배율을 걸었을 때의 강제 청산",
 }
 
 
