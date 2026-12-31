@@ -304,6 +304,18 @@ def cmd_exp042(a: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_exp044(a: argparse.Namespace) -> int:
+    from argus.experiments import exp044
+
+    if a.fetch:
+        print(exp044.fetch(Path(a.data)))
+        return 0
+    res = exp044.main(Path(a.data), a.out)
+    print(f"verdict: {res['verdict']}")
+    print(f"report: {a.out / 'report.md'}")
+    return 0
+
+
 def cmd_logos(a: argparse.Namespace) -> int:
     from argus.live import logos, market_api
 
@@ -756,6 +768,10 @@ def main(argv: list[str] | None = None) -> int:
     s = sub.add_parser("exp042", help="the weekly funding-carry rule reset to equal weight each week (files on disk only)")
     s.add_argument("--out", type=Path, default=Path("docs/experiments/EXP-042"))
     s.set_defaults(fn=cmd_exp042)
+    s = sub.add_parser("exp044", help="the equal-weight weekly funding-carry rule on Bybit history (2026 is never fetched)")
+    s.add_argument("--fetch", action="store_true", help="download daily bars and funding of every USDT perpetual, delisted ones included")
+    s.add_argument("--out", type=Path, default=Path("docs/experiments/EXP-044"))
+    s.set_defaults(fn=cmd_exp044)
     s = sub.add_parser("logos", help="keep the logo of every KRW market on this machine for the terminal")
     s.set_defaults(fn=cmd_logos)
     s = sub.add_parser("exp028", help="does the quarterly futures basis predict the next one and three months of spot returns")

@@ -61,16 +61,22 @@ def simulate(p: dict, cfg: dict = CONFIG, cost: float | None = None) -> dict:
 
     With `equal_weight` in the config (EXP-042) every position that stays is traded back to this week's size, and the
     amount traded pays the cost. Without it (EXP-041) a position that stays is left as it is.
+
+    With `midnight_to_holder` in the config and a `funding_midnight` array in the panel (EXP-044), the settlement at
+    00:00 on a rebalancing Monday is charged to what was held before the rebalance, and the new book gets the rest of
+    the day. Without it the whole day's funding goes to the new book, as EXP-041 and EXP-042 were registered.
     """
     cost = cfg["cost"] if cost is None else cost
     days, o, c, f = p["days"], p["open"], p["close"], p["funding"]
     n = len(days)
+    mid = p.get("funding_midnight") if cfg.get("midnight_to_holder") else None
     out = {k: np.zeros(n) for k in ("net", "price", "funding", "cost", "bench")}
     active, top = np.zeros(n, dtype=bool), np.zeros(n)
     equity, pos, group, weeks = 1.0, {}, np.array([], dtype=int), []      # pos: symbol index -> [side, notional, last price]
     for d in range(n):
         start, price, fund, fee = equity, 0.0, 0.0, 0.0
-        if d >= 1 and is_monday(days[d]):
+        rebalance = d >= 1 and is_monday(days[d])
+        if rebalance:
             group, longs, shorts = legs(p, d - 1, cfg)
             target = {**{int(j): 1 for j in longs}, **{int(j): -1 for j in shorts}}
             for j, q in pos.items():                    # the move from the last price to Monday's open
@@ -78,6 +84,8 @@ def simulate(p: dict, cfg: dict = CONFIG, cost: float | None = None) -> dict:
                     r = o[d, j] / q[2] - 1
                     price += q[0] * q[1] * r
                     q[1], q[2] = q[1] * (1 + r), o[d, j]
+                if mid is not None and not np.isnan(f[d, j]):
+                    fund -= q[0] * q[1] * mid[d, j]      # settled at 00:00, before the book is changed
             leaving = [j for j, q in pos.items() if target.get(j) != q[0]]
             for j in leaving:
                 fee += cost * pos.pop(j)[1]
@@ -97,7 +105,7 @@ def simulate(p: dict, cfg: dict = CONFIG, cost: float | None = None) -> dict:
             weeks.append({"day": days[d], "eligible": len(group), "k": k, "joined": joined, "left": len(leaving), "held": len(pos)})
         for j, q in pos.items():
             if not np.isnan(f[d, j]):
-                fund -= q[0] * q[1] * f[d, j]            # a long pays positive funding, on the notional the day began with
+                fund -= q[0] * q[1] * (f[d, j] - (mid[d, j] if mid is not None and rebalance else 0.0))    # a long pays positive funding
             if not np.isnan(c[d, j]):
                 r = c[d, j] / q[2] - 1
                 price += q[0] * q[1] * r

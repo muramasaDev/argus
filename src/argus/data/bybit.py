@@ -169,3 +169,63 @@ def trade_events(path: Path) -> list[tuple]:
 def events(root: Path, symbol: str, day: str) -> Iterator[tuple]:
     """Books and trades of one day merged by time; at the same millisecond a book comes first. A stream: a day is not held in memory."""
     return heapq.merge(book_events(book_lines(ob_path(root, symbol, day))), trade_events(trades_path(root, symbol, day)), key=lambda e: (e[0], e[1]))
+
+
+# ---- daily bars and funding of USDT perpetuals, delisted ones included (EXP-044) ----
+
+PERP_LAST = "2025-12-31"
+
+
+def perpetuals() -> list[dict]:
+    """Every USDT linear perpetual the exchange trades or has closed: symbol, status and launch time in milliseconds."""
+    out = []
+    for status in ("Trading", "Closed"):
+        cursor = ""
+        while True:
+            url = f"{API}/instruments-info?category=linear&limit=1000&status={status}" + (f"&cursor={urllib.parse.quote(cursor)}" if cursor else "")
+            res = json.loads(_read(url))["result"]
+            out += [{"symbol": i["symbol"], "status": status, "launch": int(i.get("launchTime") or 0)} for i in res.get("list", [])
+                    if i.get("contractType") == "LinearPerpetual" and i.get("quoteCoin") == "USDT"]
+            cursor = res.get("nextPageCursor") or ""
+            if not cursor or not res.get("list"):
+                break
+    return out
+
+
+def daily_bars(symbol: str, first: str, last: str = PERP_LAST) -> dict[str, tuple[float, float, float]]:
+    """(open, close, turnover in USDT) by UTC day in [first, last]. The exchange answers 1000 bars at a time, newest first."""
+    _no_2026(last)
+    out, start, end, stop = {}, _ms(first), _ms(last), _ms(last) + 86_400_000
+    while end >= start:
+        url = f"{API}/kline?category=linear&symbol={urllib.parse.quote(symbol)}&interval=D&start={start}&end={end}&limit=1000"
+        rows = json.loads(_read(url))["result"].get("list", [])
+        for r in rows:
+            if start <= int(r[0]) < stop:      # a row from 2026 is never kept
+                out[datetime.fromtimestamp(int(r[0]) / 1000, timezone.utc).strftime("%Y-%m-%d")] = (float(r[1]), float(r[4]), float(r[6]))
+        if len(rows) < 1000:
+            break
+        end = min(int(r[0]) for r in rows) - 1
+    return out
+
+
+def funding_history(symbol: str, first: str, last: str = PERP_LAST) -> list[tuple[int, float]]:
+    """(settlement time, rate) in [first, last], oldest first. The exchange answers 200 at a time, newest first."""
+    _no_2026(last)
+    out, start, stop = {}, _ms(first), _ms(last) + 86_400_000
+    end = stop - 1
+    while end >= start:
+        url = f"{API}/funding/history?category=linear&symbol={urllib.parse.quote(symbol)}&startTime={start}&endTime={end}&limit=200"
+        rows = json.loads(_read(url))["result"].get("list", [])
+        for r in rows:
+            if start <= int(r["fundingRateTimestamp"]) < stop:
+                out[int(r["fundingRateTimestamp"])] = float(r["fundingRate"])
+        if len(rows) < 200:
+            break
+        end = min(int(r["fundingRateTimestamp"]) for r in rows) - 1
+    return sorted(out.items())
+
+
+def perp_path(root: Path, kind: str, symbol: str) -> Path:
+    """`kind` is "daily" or "funding"."""
+    return Path(root) / "raw" / "bybit" / "perp" / kind / f"{symbol}.csv"
+
