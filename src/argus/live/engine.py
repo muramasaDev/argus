@@ -760,9 +760,11 @@ def make_app(engine: Engine, port: int, account=None, liquidation_dir: Path | No
     app["allowed_origins"] = {f"http://127.0.0.1:{port}", f"http://localhost:{port}"}
     app.router.add_get("/", index)
     app.router.add_get("/ws", ws_handler)
+    from argus.analysis import outcomes
     from argus.live import market_api
 
     app["market_data"] = market_api.MarketData()
+    app["market_data"].outcomes = outcomes.load(Path("docs/experiments/EXP-015/results.json"))
     app["market_data"].priority = list(engine.markets)
     engine.listing_age = app["market_data"].listing_age
     engine.is_listed = app["market_data"].is_listed

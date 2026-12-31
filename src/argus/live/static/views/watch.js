@@ -1,7 +1,7 @@
 // Pattern watch: the chart-analysis detection run over the most traded markets at one timeframe.
 // A row is a pattern that still stands and whose confirmation or breakout is recent. It is a list to look at, not a signal.
 import { getJson } from "./http.js";
-import { markets, fmtPrice, fmtPct, go } from "../shell.js";
+import { markets, fmtPrice, fmtPct, pnlClass, go } from "../shell.js";
 import { open as openAnalysis } from "./analysis.js";
 
 const KEY = "argus.watch.v1";
@@ -40,12 +40,21 @@ function draw() {
     const [dir, dc] = DIR[r.direction] || DIR.neutral;
     const now = live.get(r.market)?.price ?? r.last_close;
     const cells = [
-      [r.market.slice(4), "l wt-sym"], [r.name_market, "l wt-name"], [r.name_ko, "l wt-pat"], [dir, "l " + dc], [STATUS[r.status], "l"],
+      [r.market.slice(4), "l wt-sym"], ["", "l wt-name"], [r.name_ko, "l wt-pat"], [dir, "l " + dc], [STATUS[r.status], "l"],
       [kst(r.event_time), "num l"], [r.bars_ago === 0 ? "직전 봉" : `${r.bars_ago}봉 전`, "num"],
       [fmtPrice(now), "num"], [r.target == null ? "--" : fmtPrice(r.target), "num"], [gap(r.target, now), "num wt-gap"],
       [r.stop == null ? "--" : fmtPrice(r.stop), "num"], [gap(r.stop, now), "num wt-gap"],
+      [r.past ? (r.past.target_share * 100).toFixed(1) + "%" : "--", "num wt-past"],
+      [r.past ? fmtPct(r.past.net) : "--", "num wt-past " + (r.past ? pnlClass(r.past.net) : "")],
     ];
     for (const [text, cls] of cells) { const td = tr.insertCell(); td.textContent = text; td.className = cls; }
+    const nm = document.createElement("span"); nm.className = "wt-nm"; nm.textContent = r.name_market;      // hidden on a narrow screen, the symbol stays
+    tr.cells[1].append(nm); tr.cells[0].title = r.name_market;
+    if (r.past) {      // EXP-015: what followed the same pattern in the later segment
+      const span = `${r.past.from.slice(0, 4)}~${Number(r.past.before.slice(0, 4)) - 1}년 거래 ${r.past.trades.toLocaleString("ko-KR")}건`;
+      tr.cells[12].title = `${span}. 손절 먼저 ${(r.past.stop_share * 100).toFixed(1)}%, 기한 종료 ${(r.past.time_share * 100).toFixed(1)}%`;
+      tr.cells[13].title = `${span}. 수수료와 미끄러짐을 뺀 거래당 평균. 수익 거래 ${(r.past.win_share * 100).toFixed(1)}%`;
+    }
     if (r.young_days != null) {      // EXP-018: a listing this recent lagged the older markets
       const tag = document.createElement("span"); tag.className = "tag warn wt-young"; tag.textContent = `상장 ${r.young_days}일`;
       tag.title = "상장 180일 이내 종목은 과거에 기존 종목보다 약했습니다 (EXP-018, EXP-020)";
@@ -64,7 +73,7 @@ function draw() {
     const age = root.querySelector(".wt-age");
     age.textContent = `${new Date(data.ts + KST * 1000).toISOString().slice(11, 16)} 기준`;
     age.title = `종목마다 최근 확정 봉 ${data.bars}개를 탐색했습니다. 최근 ${data.recent}봉 안에 확정되거나 이탈한 패턴만 보입니다`;
-    const note = root.querySelector(".wt-note"); note.textContent = "기계적 탐지, 예측 아님 (EXP-015 기각)"; note.title = data.note_ko;
+    const note = root.querySelector(".wt-note"); note.textContent = "과거 실측 포함, 비용 뒤 손실 (EXP-015 기각)"; note.title = data.note_ko;
   }
 }
 
@@ -102,7 +111,8 @@ export function mount(el) {
       <p class="ra-err wt-msg" hidden></p>
       <div class="mk-scroll"><table class="tbl wt-table">
         <thead><tr><th class="l">종목</th><th class="l"></th><th class="l">패턴</th><th class="l">방향</th><th class="l">상태</th><th class="l">발생 (KST)</th><th>경과</th>
-          <th>현재가</th><th title="패턴 교과서의 관례적 목표가. 검증된 값이 아닙니다">목표가</th><th title="현재가에서 목표가까지">거리</th><th title="패턴 교과서의 관례적 손절가. 검증된 값이 아닙니다">손절가</th><th title="현재가에서 손절가까지">거리</th></tr></thead>
+          <th>현재가</th><th title="패턴 교과서의 관례적 목표가. 검증된 값이 아닙니다">목표가</th><th title="현재가에서 목표가까지">거리</th><th title="패턴 교과서의 관례적 손절가. 검증된 값이 아닙니다">손절가</th><th title="현재가에서 손절가까지">거리</th>
+          <th title="같은 패턴이 과거에 손절가보다 목표가에 먼저 닿은 비율 (EXP-015). 15분 봉·전환 폭 1%, 60분 봉·전환 폭 2%의 상승형만 잰 값입니다">과거 도달</th><th title="같은 패턴의 과거 거래당 평균 손익, 수수료와 미끄러짐을 뺀 값 (EXP-015)">과거 손익</th></tr></thead>
         <tbody></tbody></table>
         <p class="empty wt-empty" hidden>조건에 맞는 패턴이 없습니다. 전환 폭을 낮추거나 봉 주기를 바꾸면 더 많이 잡힙니다.</p>
       </div>

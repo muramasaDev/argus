@@ -128,6 +128,11 @@ function drawPicked() {
   for (const [k, v] of Object.entries(p.ratios || {})) rows.push([`비율 ${k}`, v.toFixed(3)]);
   if (p.breakout_time) rows.push(["이탈 확인", kst(p.breakout_time) + " KST"]);
   if (p.invalidated_time) rows.push(["무효 처리", kst(p.invalidated_time) + " KST"]);
+  if (p.past) {      // EXP-015: what followed the same pattern in the later segment, after costs
+    const pc = (x) => (x * 100).toFixed(1) + "%";
+    rows.push(["과거 목표 도달", pc(p.past.target_share)], ["과거 손절", pc(p.past.stop_share)], ["과거 평균 손익", fmtPct(p.past.net)],
+      ["과거 거래", `${p.past.trades.toLocaleString("ko-KR")}건, ${p.past.from.slice(0, 4)}~${Number(p.past.before.slice(0, 4)) - 1}년`]);
+  }
   detail.innerHTML = `<h3></h3><dl>${rows.map(() => "<div><dt></dt><dd class='num'></dd></div>").join("")}</dl>`;
   detail.querySelector("h3").textContent = `${p.name_ko}, ${(DIR[p.direction] || DIR.neutral)[0]}`;
   detail.querySelectorAll("dl div").forEach((el, i) => { el.children[0].textContent = rows[i][0]; el.children[1].textContent = rows[i][1]; });
@@ -141,7 +146,7 @@ async function drawPatterns(my) {
   const keep = found[picked];
   found = state.kinds.length ? d.patterns : [];
   picked = keep ? found.findIndex((p) => p.name === keep.name && p.confirmed_time === keep.confirmed_time) : -1;
-  const note = root.querySelector(".an-note"); note.textContent = "기계적 탐지, 예측 아님 (EXP-015 기각)"; note.title = d.note_ko;
+  const note = root.querySelector(".an-note"); note.textContent = "과거 실측 포함, 비용 뒤 손실 (EXP-015 기각)"; note.title = d.note_ko;
   drawList(); drawPicked();
 }
 

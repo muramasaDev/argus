@@ -514,6 +514,9 @@ section.view { display: flex; flex-direction: column; }
 .wt-table td.wt-sym { color: var(--ink); font-weight: 500; width: 72px; }
 .wt-table td.wt-name { color: var(--muted); }
 .wt-table td.wt-gap { color: var(--muted); }
+.wt-table td.wt-past { color: var(--text); }
+.wt-table td.wt-past.gain { color: var(--gain); }
+.wt-table td.wt-past.loss { color: var(--loss); }
 .wt-msg { position: static; margin: 8px 16px; }
 .wt-msg.wt-busy { color: var(--muted); }
 
@@ -884,6 +887,8 @@ section.view { display: flex; flex-direction: column; }
 .wt-table td { height: 28px; }
 .wt-table td.wt-pat { color: var(--text); }
 .wt-young { margin-left: 8px; }
+/* fourteen columns do not fit beside the sidebar under 1500px: the market's name gives way, its symbol and the listing tag stay */
+@media (max-width: 1500px) { .wt-nm { display: none; } .wt-young { margin-left: 0; } }
 /* derivatives: the two sides of a liquidation map are named above the bars */
 .dv-brow { height: 24px; }
 .dv-head { height: 24px; color: var(--faint); font-size: 12px; border-bottom: 1px solid var(--line-soft); }

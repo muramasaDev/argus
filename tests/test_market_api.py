@@ -173,6 +173,7 @@ def test_pattern_watch_lists_standing_recent_patterns_and_skips_failed_markets()
         tickers = [{"market": "KRW-A", "name": "가", "value_24h": 5.0}, {"market": "KRW-B", "name": "나", "value_24h": 9.0},
                    {"market": "KRW-C", "name": "다", "value_24h": 1.0}]
         asked = []
+        outcomes = None
 
         def candles(self, market, unit, count):
             self.asked.append((market, unit, count))
@@ -184,6 +185,16 @@ def test_pattern_watch_lists_standing_recent_patterns_and_skips_failed_markets()
     assert [a[0] for a in MD.asked] == ["KRW-B", "KRW-A"] and MD.asked[0][1:] == ("60", m.SCAN_BARS)      # top 2 by traded value only
     assert out["failed"] == ["KRW-B"] and out["scanned"] == 1
     assert {r["market"] for r in out["rows"]} == {"KRW-A"} and out["rows"][0]["last_close"] == 103
+    assert all(r["past"] is None for r in out["rows"])                                                    # no result file loaded
+
+    from argus.analysis import outcomes
+    from pathlib import Path
+
+    MD.outcomes = outcomes.load(Path("docs/experiments/EXP-015/results.json"))
+    past = {r["name"]: r["past"] for r in m.scan(MD(), "60", 2, 0.02)["rows"]}
+    assert past["double_bottom"]["cell"] == "D" and past["double_bottom"]["timeframe"] == "60m" and past["double_bottom"]["trades"] == 2446
+    assert all(r["past"] is None for r in m.scan(MD(), "240", 2, 0.02)["rows"])                           # not measured on 4-hour bars
+    assert all(r["past"] is None for r in m.scan(MD(), "60", 2, 0.03)["rows"])                            # nor at another swing threshold
 
 
 def test_pattern_watch_query_is_validated():

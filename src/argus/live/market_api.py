@@ -76,6 +76,7 @@ class MarketData:
         self.error: str | None = None
         self._candles: dict[tuple, tuple[float, list]] = {}
         self.scans: dict[tuple, tuple[float, dict]] = {}
+        self.outcomes: dict | None = None           # EXP-015 result, set by the engine; None hides the past-outcome fields
         self.scan_lock = asyncio.Lock()
         self.priority: list[str] = []                # markets whose listing age is looked up first
         self._day_candles: dict[str, int] = {}       # market -> daily candles seen, asked for at most YOUNG_DAYS + 1
@@ -256,12 +257,18 @@ async def _analysis(request: web.Request, compute) -> web.Response:
 
 
 async def patterns_handler(request: web.Request) -> web.Response:
-    from argus.analysis import api, patterns
+    from argus.analysis import api, outcomes, patterns
 
     q = request.query
     kinds = [k for k in q.get("kinds", "").split(",") if k] or None
     params = _params(q, ("market", "unit", "count", "kinds"))
-    return await _analysis(request, lambda rows: {"patterns": api.detect_patterns(rows, kinds, params), "note_ko": patterns.NOTE_KO})
+    table, unit = request.app["market_data"].outcomes, q.get("unit", "")
+    threshold = params.get("threshold", patterns.validate_params({})["threshold"])
+
+    def run(rows):
+        found = api.detect_patterns(rows, kinds, params)
+        return {"patterns": [{**x, "past": outcomes.lookup(table, x, unit, threshold)} for x in found], "note_ko": patterns.NOTE_KO}
+    return await _analysis(request, run)
 
 
 async def indicator_handler(request: web.Request) -> web.Response:
@@ -307,6 +314,8 @@ def recent_patterns(rows: list[dict], threshold: float, recent: int = SCAN_RECEN
 
 def scan(md: MarketData, unit: str, top: int, threshold: float) -> dict:
     """Run recent_patterns over the `top` markets by 24h traded value. One market failing does not stop the rest."""
+    from argus.analysis import outcomes
+
     ranked = sorted(md.tickers, key=lambda t: -t["value_24h"])[:top]
     rows, failed = [], []
     for t in ranked:
@@ -317,7 +326,8 @@ def scan(md: MarketData, unit: str, top: int, threshold: float) -> dict:
             failed.append(t["market"])
             continue
         last = candles[-1]["close"] if candles else None
-        rows += [{"market": t["market"], "name_market": t["name"], "last_close": last, "young_days": t.get("young_days"), **x} for x in found]
+        rows += [{"market": t["market"], "name_market": t["name"], "last_close": last, "young_days": t.get("young_days"), **x,
+                  "past": outcomes.lookup(md.outcomes, x, unit, threshold)} for x in found]
     rows.sort(key=lambda r: (r["bars_ago"], r["market"]))
     return {"unit": unit, "threshold": threshold, "scanned": len(ranked) - len(failed), "failed": failed, "bars": SCAN_BARS - 1,
             "recent": SCAN_RECENT, "ts": time.time() * 1000, "rows": rows}
