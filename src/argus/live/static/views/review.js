@@ -110,10 +110,45 @@ async function drawShadow() {
   }));
 }
 
+// The futures paper books (EXP-037): one signal, four leverage tiers, on Bybit USDT perpetuals. No order is sent.
+const usd = (x, sign = false) => (x == null ? "--" : (sign && x > 0 ? "+" : "") + x.toLocaleString("en-US", { maximumFractionDigits: Math.abs(x) < 100 ? 2 : 0 }) + " USDT");
+async function drawFutures() {
+  let d;
+  try { d = await getJson("/paper/futures"); } catch { d = null; }
+  const note = root.querySelector(".rv-fu-note"), stats = root.querySelector(".rv-fu-stats"), table = root.querySelector(".rv-fu");
+  root.querySelector(".rv-period").textContent = d && d.rule_status ? `${d.id}, ${d.rule_status}, 판정 ${d.decide_on}` : "";
+  if (!d || !d.started) {
+    stats.innerHTML = ""; table.tHead.replaceChildren(); table.tBodies[0].replaceChildren();
+    note.hidden = false;
+    note.textContent = d && d.start ? `2027-01-01 09:00 KST부터 기록합니다. 주문은 나가지 않습니다. 같은 신호를 배율 1, 3, 5, 10배 장부에 따로 적습니다. ${d.note && !d.note.includes("시작 대기") ? d.note : ""}` : (d && d.note) || "모의 계좌 실행에서만 기록합니다";
+    return;
+  }
+  note.hidden = !d.note; note.textContent = d.note || "";
+  const v = d.verdict;
+  stats.innerHTML = d.books.map((b) => stat(`${b.leverage}배 자산`, usd(b.equity), pnlClass(b.return),
+    `${fmtPct(b.return)}, 강제 청산 ${b.liquidations}회, 낙폭 ${(b.max_drawdown * 100).toFixed(1)}%`)).join("") +
+    stat("판정", v ? v.verdict : "대기", "", "1배 장부 기준") + stat("기록", `${d.days}일`, "", `수수료 ${(d.fee * 100).toFixed(3)}%`);
+  table.tHead.innerHTML = `<tr><th class="l">종목</th><th>결합 점수</th><th class="l">방향</th><th>마크 가격</th>${d.books.map((b) =>
+    `<th title="미실현 손익과, 마크 가격에서 강제 청산가까지의 거리">${b.leverage}배 손익 (청산 거리)</th>`).join("")}</tr>`;
+  table.tBodies[0].replaceChildren(...d.signals.map((g) => {
+    const tr = document.createElement("tr");
+    const side = g.side == null ? "신호 없음" : g.side > 0 ? "매수" : g.side < 0 ? "매도" : "없음";
+    const cells = [[g.symbol.replace("USDT", ""), "l"], [g.score == null ? "--" : (g.score > 0 ? "+" : "") + g.score.toFixed(2), "num " + pnlClass(g.score)],
+      [side, "l " + (g.side > 0 ? "gain" : g.side < 0 ? "loss" : "muted")], [g.mark == null ? "--" : g.mark.toLocaleString("en-US", { maximumSignificantDigits: 6 }), "num"]];
+    for (const b of d.books) {
+      const p = b.positions.find((x) => x.symbol === g.symbol);
+      const gap = p && p.mark ? Math.abs(p.liq / p.mark - 1) * 100 : null;
+      cells.push([p ? `${usd(p.pnl, true)} (${gap == null ? "--" : gap.toFixed(1) + "%"})` : "--", "num " + (p ? pnlClass(p.pnl) : "")]);
+    }
+    for (const [text, cls] of cells) { const td = tr.insertCell(); td.textContent = text; td.className = cls; }
+    return tr;
+  }));
+}
+
 function drawTab() {
   for (const b of root.querySelectorAll(".rv-tab")) b.setAttribute("aria-selected", b.dataset.tab === tab);
   for (const p of root.querySelectorAll(".rv-pane")) p.hidden = p.dataset.pane !== tab;
-  if (tab === "shadow") drawShadow(); else root.querySelector(".rv-period").textContent = period;
+  if (tab === "shadow") drawShadow(); else if (tab === "futures") drawFutures(); else root.querySelector(".rv-period").textContent = period;
 }
 
 async function load() {
@@ -141,11 +176,17 @@ export function mount(el) {
         <div class="ph seg" role="tablist">
           <button class="segb rv-tab" role="tab" data-tab="main" aria-selected="true">모의 거래 성과</button>
           <button class="segb rv-tab" role="tab" data-tab="shadow" aria-selected="false">알트 관찰 장부</button>
+          <button class="segb rv-tab" role="tab" data-tab="futures" aria-selected="false">선물 모의 장부</button>
           <span class="sub rv-period"></span></div>
         <div class="rv-pane" data-pane="shadow" hidden>
           <dl class="rv-stats rv-sh-stats"></dl>
           <div class="mk-scroll"><table class="tbl rv-sh"><thead><tr><th class="l">종목</th><th>결합 점수</th><th class="l">신호</th><th>평가액</th><th>손익</th><th>청산</th></tr></thead><tbody></tbody></table>
             <p class="rv-rows-empty rv-sh-note" hidden></p></div>
+        </div>
+        <div class="rv-pane" data-pane="futures" hidden>
+          <dl class="rv-stats rv-fu-stats"></dl>
+          <div class="mk-scroll"><table class="tbl rv-fu"><thead></thead><tbody></tbody></table>
+            <p class="rv-rows-empty rv-fu-note" hidden></p></div>
         </div>
         <div class="rv-pane" data-pane="main">
         <dl class="rv-stats rv-main-stats"></dl>
@@ -155,5 +196,5 @@ export function mount(el) {
     </div>`;
   for (const b of el.querySelectorAll(".rv-tab")) b.onclick = () => { tab = b.dataset.tab; drawTab(); };
 }
-export function show() { load(); drawTab(); timer = setInterval(() => { drawPaper(); if (tab === "shadow") drawShadow(); }, 5000); }
+export function show() { load(); drawTab(); timer = setInterval(() => { drawPaper(); if (tab === "shadow") drawShadow(); if (tab === "futures") drawFutures(); }, 5000); }
 export function hide() { clearInterval(timer); }

@@ -36,6 +36,7 @@
 | `/api/v1/market/candles` | GET | 쿼리 `market`, `unit`, `count` | 봉 배열 | 요청 시 거래소에서 받는다. 같은 요청은 2초 동안 캐시 |
 | `/api/v1/paper/trades` | GET | 없음 | `seed`, `stats`, `trades` | 모의 원장의 청산 거래 최근 500건과 요약 수치(`live/perf.py`). 계산할 수 없는 비율은 `null` |
 | `/api/v1/paper/shadow` | GET | 없음 | `id`, `rule`, `rule_status`, `started`, `note`와, 시작 뒤에는 `equity`, `ret`, `benchmark_ret`, `markets`, `curve`, `events`, `verdict` | 알트코인 관찰 장부(EXP-036, `live/shadow.py`). 본 모의 계좌와 현금·포지션을 공유하지 않는다. 2027-01-01 00:00 UTC 전에는 종목도 고르지 않는다. `verdict`는 2027-12-31 전에는 `null`. 실주문 실행에서는 404 |
+| `/api/v1/paper/futures` | GET | 없음 | `id`, `rule`, `rule_status`, `started`, `note`, `seed`, `fee`와, 시작 뒤에는 `signals`(종목별 점수·방향·마크 가격), `books`(배율별 `equity`, `return`, `fees`, `funding`, `liquidations`, `max_drawdown`, `positions`), `days`, `events`, `verdict` | 선물 모의 장부(EXP-037, `live/futures.py`). 바이비트 USDT 무기한 5종목을 배율 1·3·5·10배 장부 네 권에 기록한다. 주문을 보내지 않고 키를 쓰지 않는다. 금액 단위는 USDT. 2027-01-01 00:00 UTC 전에는 `started`가 `false`. `verdict`는 2027-12-31 전에는 `null`. 실주문 세션에서는 기록하지 않는다 |
 | `/api/v1/analysis/indicator` | GET | 쿼리 `market`, `unit`, `count`, `id`, 그 밖의 키는 지표 매개변수 | 지표 계열 | 형성 중인 마지막 봉을 뺀 뒤 계산. 알 수 없는 지표나 범위를 벗어난 값은 400 |
 | `/api/v1/analysis/patterns` | GET | 쿼리 `market`, `unit`, `count`, `kinds`, 그 밖의 키는 탐지 매개변수 | `patterns`, `note_ko` | 위와 같은 봉으로 탐지. `note_ko`는 예측력을 검증하지 않았다는 안내문 |
 | `/api/v1/analysis/scan` | GET | 쿼리 `unit`(15, 60, 240, D), `top`(5~30), `threshold`(0.005~0.05) | `rows`(종목, 패턴, 방향, 상태, 발생 시각, 경과 봉 수, 관례 목표가·손절가), `scanned`, `failed`, `note_ko` | 거래대금 상위 종목마다 봉 200개를 한 번 조회해 최근 12봉 안의 유효한 패턴만 낸다. 결과는 조건별로 2분 캐시, 탐색은 한 번에 하나만. 시세를 아직 못 받았으면 503 |
@@ -206,6 +207,7 @@ WebSocket은 30초마다 ping을 보내고 20초 안에 응답이 없으면 끊�
 | `https://data.binance.vision/data/spot/daily/klines/{심볼}/1s/{심볼}-1s-{날짜}.zip` | 1초 봉(EXP-014) | `data/binance.py` `fetch` | 파일마다 0.2초 쉼 | 404는 `.missing` 표시. 그 밖의 오류는 예외로 중단. 재시도 없음. 임시 파일을 거치지 않고 바로 쓴다. 시간 초과 60초 |
 
 | `https://api.bybit.com/v5/market/{tickers\|open-interest\|funding/history\|account-ratio}` | 파생 지표 화면 | `live/derivs.py` `_get` | 화면이 열려 있을 때 5초마다 요청하되 캐시 시간 안에서는 호출하지 않음 | 오류는 화면에 502로 표시. 재시도 없음 |
+| `https://api.bybit.com/v5/market/{kline\|tickers\|orderbook\|mark-price-kline\|funding/history\|risk-limit}` | 선물 모의 장부(EXP-037)의 신호, 체결 계산, 펀딩비, 강제 청산 점검 | `live/futures.py` → `derivs._get` | 10분마다 한 번. 4시간 봉은 종목마다 하루 한 번, 호가는 포지션이 바뀔 때만 | 실패한 종목은 그 판단에서 빼고 10분 뒤 다시 본다. 정산을 미루면 원장에 아무것도 쓰지 않는다 |
 | `wss://stream.bybit.com/v5/public/linear` 토픽 `allLiquidation.{심볼}` | 청산 체결 수집(BTC, ETH, XRP, SOL, DOGE) | `live/derivs.py` `keep_streaming` | 상시 연결, 20초 하트비트 | 끊기면 1초부터 60초까지 늘려 가며 재연결. 끊긴 구간은 채우지 않는다. 받은 체결과 연결·끊김 표시는 `data/raw/bybit/liquidations/`에 날짜별로 기록 |
 
 두 로더 모두 2026년 날짜를 요청하면 `ValueError`를 낸다. 파일의 체크섬은 검증하지 않는다.

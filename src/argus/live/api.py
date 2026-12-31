@@ -38,6 +38,7 @@ DOC: dict[str, tuple[str, str]] = {
     "/derivs/liqmap": ("derivs", "레버리지 가정에 따른 청산 가격대 추정"),
     "/paper/trades": ("paper", "모의 계좌의 청산 거래와 요약"),
     "/paper/shadow": ("paper", "알트코인 관찰 장부 (EXP-036, 본 모의 계좌와 별도)"),
+    "/paper/futures": ("paper", "선물 모의 장부 (EXP-037, 배율 1·3·5·10배, 주문 없음)"),
     "/accounts/upbit": ("accounts", "업비트 실계좌 잔고, 조회 전용"),
     "/accounts/bybit": ("accounts", "바이비트 실계좌 잔고, 조회 전용"),
     "/research/experiments": ("research", "실험 판정 요약"),
