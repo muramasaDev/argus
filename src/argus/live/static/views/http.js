@@ -1,12 +1,15 @@
 // One way to ask the terminal's HTTP interface. Paths are given below /api/v1, as GET /api/v1 lists them.
 export const API = "/api/v1";
 
-// The logo of a market such as KRW-BTC. A symbol without an image keeps its place and shows nothing.
+// The logo of a market such as KRW-BTC. A symbol without an image keeps its place and shows nothing,
+// and is asked for once: a table redrawn every few seconds would otherwise repeat the failed request.
+const missing = new Set();
 export function logo(market) {
-  const img = document.createElement("img");
+  const img = document.createElement("img"), symbol = market.slice(4);
   img.className = "coin"; img.alt = ""; img.width = 20; img.height = 20; img.decoding = "async";
-  img.onerror = () => img.classList.add("none");
-  img.src = `${API}/market/logo?symbol=${encodeURIComponent(market.slice(4))}`;
+  if (missing.has(symbol)) { img.classList.add("none"); return img; }
+  img.onerror = () => { missing.add(symbol); img.classList.add("none"); };
+  img.src = `${API}/market/logo?symbol=${encodeURIComponent(symbol)}`;
   return img;
 }
 

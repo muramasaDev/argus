@@ -84,6 +84,7 @@ async function drawShadow() {
   try { d = await getJson("/paper/shadow"); } catch { d = null; }
   const note = root.querySelector(".rv-sh-note"), stats = root.querySelector(".rv-sh-stats"), tb = root.querySelector(".rv-sh tbody");
   root.querySelector(".rv-period").textContent = d ? `${d.id}, 과거 시험: ${d.rule_status}, 판정 ${d.decide_on}` : "";
+  tb.closest("table").hidden = !d || !d.started;      // a header over no rows says nothing; the note below carries the state
   if (!d || !d.started) {
     stats.innerHTML = ""; tb.replaceChildren();
     note.hidden = false;
@@ -117,6 +118,7 @@ async function drawFutures() {
   try { d = await getJson("/paper/futures"); } catch { d = null; }
   const note = root.querySelector(".rv-fu-note"), stats = root.querySelector(".rv-fu-stats"), table = root.querySelector(".rv-fu");
   root.querySelector(".rv-period").textContent = d && d.rule_status ? `${d.id}, ${d.rule_status}, 판정 ${d.decide_on}` : "";
+  table.hidden = !d || !d.started;
   if (!d || !d.started) {
     stats.innerHTML = ""; table.tHead.replaceChildren(); table.tBodies[0].replaceChildren();
     note.hidden = false;
@@ -156,6 +158,7 @@ async function drawCarry() {
   if (asked !== carryBook) return;
   const note = root.querySelector(".rv-ca-note"), stats = root.querySelector(".rv-ca-stats"), body = root.querySelector(".rv-ca tbody");
   root.querySelector(".rv-period").textContent = d && d.decide_on ? `${d.id}, 비용 가정 점검, 판정 ${d.decide_on}` : "";
+  body.closest("table").hidden = !d || !d.started;
   if (!d || !d.started) {
     stats.innerHTML = ""; body.replaceChildren();
     note.hidden = false;

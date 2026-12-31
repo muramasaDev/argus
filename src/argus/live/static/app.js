@@ -343,7 +343,7 @@
         const el = document.createElement("div"), name = document.createElement("span"), val = document.createElement("span"), vote = document.createElement("b");
         el.className = "vt-row"; el.title = it.rule || "";
         name.className = "vt-n"; name.textContent = it.name;
-        val.className = "vt-v num"; val.textContent = (it.value || "").replace(/-(?=\d)/g, "−");
+        val.className = "vt-v num"; val.textContent = (it.value || "").replace(/-(?=\d)/g, "−"); val.title = val.textContent;
         vote.className = "num " + (it.vote > 0 ? "up" : it.vote < 0 ? "down" : "flat");
         vote.textContent = it.vote > 0 ? "+1" : it.vote < 0 ? "−1" : "0";
         el.append(name, val, vote);

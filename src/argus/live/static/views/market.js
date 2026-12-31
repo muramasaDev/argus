@@ -7,7 +7,7 @@ import { logo } from "./http.js";
 let root, sort = { key: "value_24h", dir: -1 }, timer = null, filter = "", favOnly = false, alertFor = null;
 const STAR = '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M8 1.8l1.9 3.9 4.3.6-3.1 3 .7 4.3L8 11.6l-3.8 2 .7-4.3-3.1-3 4.3-.6z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>';
 const BELL = '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M4 11V7.5a4 4 0 018 0V11l1.2 1.5H2.8zM6.6 14h2.8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/></svg>';
-const TOP = 48;
+const TOP = 48, TILE_AREA = 7000;     // most tiles drawn, and the average area a tile needs to stay a target one can hit
 
 // Squarified treemap (Bruls, Huizing, van Wijk 2000): rectangles with area proportional to weight and aspect ratios near 1.
 function squarify(items, x, y, w, h) {
@@ -36,21 +36,29 @@ function squarify(items, x, y, w, h) {
   return out;
 }
 
+const strength = (change) => 0.1 + 0.62 * Math.min(Math.abs(change) / 0.1, 1);     // full strength at ±10%
 function tone(change) {
-  const a = 0.1 + 0.62 * Math.min(Math.abs(change) / 0.1, 1);     // full strength at ±10%
-  return change > 0 ? tint(INK.upRgb, a) : change < 0 ? tint(INK.downRgb, a) : "var(--raise)";
+  return change > 0 ? tint(INK.upRgb, strength(change)) : change < 0 ? tint(INK.downRgb, strength(change)) : "var(--raise)";
+}
+// Text colour for a tile: the fill is the colour at that strength over black. Above a relative luminance of 0.18
+// black text reads better than white, and both pass 4.5:1 at the crossing.
+function inkOn(change) {
+  if (!change) return "var(--ink)";
+  const lin = (v) => { const c = (v * strength(change)) / 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
+  const [r, g, b] = (change > 0 ? INK.upRgb : INK.downRgb).split(",").map(Number);
+  return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b) > 0.18 ? "var(--black)" : "var(--ink)";
 }
 
 function drawMap() {
   const box = root.querySelector(".mk-map");
   const { width, height } = box.getBoundingClientRect();
   if (width < 50 || height < 50) return;
-  const top = [...markets()].sort((a, b) => b.value_24h - a.value_24h).slice(0, TOP).filter((m) => m.value_24h > 0);
+  const top = [...markets()].sort((a, b) => b.value_24h - a.value_24h).slice(0, Math.max(16, Math.min(TOP, Math.floor((width * height) / TILE_AREA)))).filter((m) => m.value_24h > 0);
   const tiles = squarify(top.map((m) => ({ m, weight: m.value_24h })), 0, 0, width, height);
   box.replaceChildren(...tiles.map((t) => {
     const b = document.createElement("button");
     b.className = "mk-tile";
-    b.style.cssText = `left:${t.x}px;top:${t.y}px;width:${t.w}px;height:${t.h}px;background:${tone(t.m.change)}`;
+    b.style.cssText = `left:${t.x}px;top:${t.y}px;width:${t.w}px;height:${t.h}px;background:${tone(t.m.change)};color:${inkOn(t.m.change)}`;
     b.title = `${t.m.name} (${t.m.market}) ${fmtPct(t.m.change)}, 거래대금 ${fmtValue(t.m.value_24h)}`;
     if (t.w > 44 && t.h > 30) b.innerHTML = `<b>${t.m.market.slice(4)}</b>${t.h > 46 ? `<span class="num">${fmtPct(t.m.change)}</span>` : ""}`;
     b.onclick = () => { go("trade"); dispatchEvent(new CustomEvent("argus:open", { detail: t.m.market })); };
