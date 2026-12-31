@@ -52,6 +52,25 @@ def test_tracked_files_hold_no_secret_or_personal_data():
     assert not found, "\n".join(found[:20])
 
 
+def test_tracked_files_hold_no_word_from_the_local_list():
+    """Words that must not be published, one regular expression a line, kept outside the repository."""
+    words = ROOT / ".git" / "info" / "private-words"
+    names = tracked()
+    if not words.exists():
+        pytest.skip("no local word list")
+    patterns = [re.compile(x.strip(), re.I) for x in words.read_text(encoding="utf-8").splitlines() if x.strip()]
+    found = []
+    for name in names:
+        path = ROOT / name
+        if not path.is_file() or name == "tests/test_public.py":
+            continue
+        text = path.read_text(encoding="utf-8", errors="replace")
+        for pattern in patterns:
+            for m in pattern.finditer(text):
+                found.append(f"{name}:{text.count(chr(10), 0, m.start()) + 1}")
+    assert not found, "\n".join(found[:20])
+
+
 def test_nothing_sensitive_is_tracked_by_name():
     bad = [f for f in tracked() if f.startswith(("data/", "data-server/")) or f == "config/live.toml"
            or f.endswith((".env", ".pem", ".key", ".pfx", ".jsonl", ".log")) or "upbit-keys" in f]
