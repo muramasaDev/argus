@@ -11,7 +11,7 @@
 <link rel="apple-touch-icon" href="/static/brand/web/app-dark.png">
 <link rel="manifest" href="/static/brand/manifest.webmanifest">
 <meta name="theme-color" content="#000000">
-<link rel="stylesheet" href="/static/style.css?v=100">
+<link rel="stylesheet" href="/static/style.css?v=101">
 </head>
 <body>
 <header class="top">
@@ -119,6 +119,7 @@
       </div>
       <div class="ch-extra" id="ch-extra"></div>
     </div>
+    <div class="hold" role="group" aria-label="보유 종목"><span class="hold-l">보유</span><span class="hold-g" id="hold"></span><span class="hold-g" id="hold-perp"></span></div>
     <div class="chart-note" id="ch-note" title="화살표는 이 터미널의 매수와 매도, 가로선은 보유분의 평균단가와 익절·손절 기준, 왼쪽 위는 이 종목의 보유 상태"><span id="ch-note-t">1분 봉, KST</span><span class="ch-legend" id="ch-legend"></span></div>
   </section>
 
@@ -193,22 +194,6 @@
 
     <section class="panel strat" aria-label="전략과 위험 한도">
       <div class="ph"><h2 class="ttl">전략</h2> <span class="sub" id="s-name"></span><span class="tag warn" id="s-status"></span></div>
-      <dl class="kv sig">
-        <div><dt id="l-imb">호가 불균형</dt><dd class="num" id="f-imb">--</dd></div>
-        <div><dt id="l-flow">체결 흐름 (10초)</dt><dd class="num" id="f-flow">--</dd></div>
-        <div><dt id="l-cost">왕복 비용</dt><dd class="num" id="f-cost">--</dd></div>
-        <div><dt id="l-tp">목표 / 손절</dt><dd class="num" id="f-tp">--</dd></div>
-      </dl>
-      <h3 id="votes-h" hidden>판단 근거 <span class="sub" id="votes-day"></span></h3>
-      <div class="votes" id="votes" hidden></div>
-      <h3 id="ctx-h" hidden title="선물 시장과 호가에서 읽은 참고값입니다. 점수와 매매 판단에는 쓰지 않습니다: 단독 시험에서 근거가 부족했거나 확인한 연구가 없습니다">시장 상황 <span class="sub" id="ctx-sub">점수 미반영</span></h3>
-      <dl class="kv ctx" id="ctx" hidden>
-        <div title="Bybit USDT 무기한의 최근 8시간 펀딩비. 양수면 매수 쪽이 매도 쪽에 낸다. 극단값 뒤의 현물 수익률은 EXP-017에서 근거 부족"><dt>펀딩비 (8시간)</dt><dd class="num" id="cx-fund">--</dd></div>
-        <div title="Bybit 미결제약정(달러)과 24시간 전 대비 변화. 수익률 예측을 확인한 연구 없음"><dt>미결제약정</dt><dd class="num" id="cx-oi">--</dd></div>
-        <div title="Bybit에서 순매수 포지션인 계정의 비율(1시간 단위). 수익률 예측을 확인한 연구 없음"><dt>롱 계정 비율</dt><dd class="num" id="cx-ratio">--</dd></div>
-        <div title="이 터미널이 수신을 시작한 뒤 Bybit에서 강제 청산된 금액. 매수 포지션 청산 / 매도 포지션 청산"><dt>강제 청산 (롱 / 숏)</dt><dd class="num" id="cx-liq">--</dd></div>
-        <div title="업비트 원화 가격과 Bybit 달러 가격 × 업비트 USDT 가격의 차이. 극단값 뒤의 수익률은 EXP-019에서 근거 부족"><dt>업비트 프리미엄</dt><dd class="num" id="cx-gap">--</dd></div>
-      </dl>
       <h3>위험 한도</h3>
       <dl class="kv">
         <div><dt>당일손익</dt><dd class="num" id="r-day">--</dd></div>
@@ -217,6 +202,25 @@
         <div><dt>1회 진입 비중</dt><dd class="num" id="r-frac">--</dd></div>
         <div><dt>신규 상장 제외</dt><dd class="num" id="r-listed">--</dd></div>
       </dl>
+      <h3>신호</h3>
+      <dl class="kv sig">
+        <div><dt id="l-imb">호가 불균형</dt><dd class="num" id="f-imb">--</dd></div>
+        <div><dt id="l-flow">체결 흐름 (10초)</dt><dd class="num" id="f-flow">--</dd></div>
+        <div><dt id="l-cost">왕복 비용</dt><dd class="num" id="f-cost">--</dd></div>
+        <div><dt id="l-tp">목표 / 손절</dt><dd class="num" id="f-tp">--</dd></div>
+      </dl>
+      <details class="fold" id="votes-h" hidden><summary>판단 근거 <span class="sub" id="votes-day"></span></summary>
+      <div class="votes" id="votes" hidden></div>
+      </details>
+      <details class="fold" id="ctx-h" hidden><summary title="선물 시장과 호가에서 읽은 참고값입니다. 점수와 매매 판단에는 쓰지 않습니다: 단독 시험에서 근거가 부족했거나 확인한 연구가 없습니다">시장 상황 <span class="sub" id="ctx-sub">점수 미반영</span></summary>
+      <dl class="kv ctx" id="ctx" hidden>
+        <div title="Bybit USDT 무기한의 최근 8시간 펀딩비. 양수면 매수 쪽이 매도 쪽에 낸다. 극단값 뒤의 현물 수익률은 EXP-017에서 근거 부족"><dt>펀딩비 (8시간)</dt><dd class="num" id="cx-fund">--</dd></div>
+        <div title="Bybit 미결제약정(달러)과 24시간 전 대비 변화. 수익률 예측을 확인한 연구 없음"><dt>미결제약정</dt><dd class="num" id="cx-oi">--</dd></div>
+        <div title="Bybit에서 순매수 포지션인 계정의 비율(1시간 단위). 수익률 예측을 확인한 연구 없음"><dt>롱 계정 비율</dt><dd class="num" id="cx-ratio">--</dd></div>
+        <div title="이 터미널이 수신을 시작한 뒤 Bybit에서 강제 청산된 금액. 매수 포지션 청산 / 매도 포지션 청산"><dt>강제 청산 (롱 / 숏)</dt><dd class="num" id="cx-liq">--</dd></div>
+        <div title="업비트 원화 가격과 Bybit 달러 가격 × 업비트 USDT 가격의 차이. 극단값 뒤의 수익률은 EXP-019에서 근거 부족"><dt>업비트 프리미엄</dt><dd class="num" id="cx-gap">--</dd></div>
+      </dl>
+      </details>
     </section>
 
   </aside>
@@ -227,8 +231,6 @@
       <button class="segb" id="tab-log" role="tab" aria-selected="false" aria-controls="view-log">판단 기록</button>
       <button class="segb" id="tab-blotter" role="tab" aria-selected="false" aria-controls="view-blotter">거래 내역</button>
       <button class="segb" id="tab-perp" role="tab" aria-selected="false" aria-controls="view-perp">선물 <span class="num" id="perp-n"></span></button>
-      <button class="segb" id="tab-research" role="tab" aria-selected="false" aria-controls="view-research">검증 <span class="num" id="research-n"></span></button>
-      <button class="segb" id="tab-ready" role="tab" aria-selected="false" aria-controls="view-ready">실거래 <span class="num" id="ready-n"></span></button>
       <button class="segb" id="tab-racct" role="tab" aria-selected="false" aria-controls="view-racct" hidden>실계좌</button>
       <span class="sub" id="lower-sub">수수료 차감 후</span></div>
     <div class="scroll acct" id="view-account" role="tabpanel">
@@ -253,16 +255,6 @@
       </div>
     </div>
     <div class="scroll" id="view-log" role="tabpanel" hidden><div id="log"></div></div>
-    <div class="scroll" id="view-research" role="tabpanel" hidden>
-      <p class="empty" id="research-empty">실험 결과 파일이 없습니다. <code>uv run argus exp001</code>처럼 실험을 실행하면 판정이 여기에 표시됩니다.</p>
-      <div id="research"></div>
-    </div>
-    <div class="scroll" id="view-ready" role="tabpanel" hidden>
-      <table class="tbl">
-        <thead><tr><th class="l">구분</th><th class="l">항목</th><th class="l">상태</th><th class="l">내용</th></tr></thead>
-        <tbody id="ready"></tbody>
-      </table>
-    </div>
     <div class="scroll" id="view-blotter" role="tabpanel" hidden>
       <table class="tbl dense">
         <thead><tr><th>청산 시각</th><th>종목</th><th>수량</th><th>진입가</th><th>청산가</th><th>보유</th><th>수수료</th><th>손익 (원)</th><th>순수익률</th><th class="l">청산 사유</th></tr></thead>
@@ -331,7 +323,8 @@
       <tr><td>auto on / auto off</td><td>자동 진입 켜기 / 끄기</td></tr>
       <tr><td>kill / kill off</td><td>비상 정지 / 해제</td></tr>
       <tr><td>flat</td><td>전량 청산. 5초 안에 한 번 더 입력해야 실행</td></tr>
-      <tr><td>order / trades / perp / research / ready</td><td>아래 표 전환: 주문, 거래 내역, 선물, 검증, 실거래</td></tr>
+      <tr><td>order / trades / perp</td><td>아래 표 전환: 주문, 거래 내역, 선물</td></tr>
+      <tr><td>research / ready</td><td>화면 이동: 검증, 시스템</td></tr>
       <tr><td>long 500 5 / short 500 5</td><td>선물 모의 주문. 증거금 500 USDT, 5배, 선택한 종목의 무기한</td></tr>
       <tr><td>close btc</td><td>선물 모의 포지션 청산</td></tr>
       <tr><td>multi, depth, analysis, watch, market, derivs, review, system, trade</td><td>화면 이동. 멀티, 히트맵, 분석, 감시, 시세, 파생, 점검, 주문도 됩니다</td></tr>
@@ -355,7 +348,7 @@
 
 <script src="/static/vendor/lightweight-charts.js"></script>
 <script src="/static/position.js?v=4"></script>
-<script src="/static/app.js?v=61"></script>
+<script src="/static/app.js?v=62"></script>
 <!-- No version query here: the views import this module by its plain address, and a second address would load it twice. The server sends no-cache for every static file. -->
 <script type="module" src="/static/shell.js"></script>
 </body>

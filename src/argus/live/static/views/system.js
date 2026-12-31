@@ -51,7 +51,7 @@ async function draw() {
 export function mount(el) {
   root = el;
   el.innerHTML = `
-    <header class="view-bar"><h1>연결·점검</h1><span class="view-note" title="외부 연결의 상태와 실주문을 막고 있는 조건입니다. 이 화면에서는 아무것도 바꾸지 않습니다.">조회 전용</span></header>
+    <header class="view-bar"><h1>시스템</h1><span class="view-note" title="외부 연결의 상태와 실주문을 막고 있는 조건입니다. 이 화면에서는 아무것도 바꾸지 않습니다.">조회 전용</span></header>
     <div class="sys-body">
       <section class="panel" aria-label="외부 연결">
         <div class="ph"><h2 class="ttl">외부 연결</h2></div>

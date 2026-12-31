@@ -108,7 +108,7 @@ async function drawEstimate() {
 export function mount(el) {
   root = el;
   el.innerHTML = `
-    <header class="view-bar"><h1>파생 지표</h1><div class="sgroup dv-symbols" role="group" aria-label="종목"></div>
+    <header class="view-bar"><h1>파생</h1><div class="sgroup dv-symbols" role="group" aria-label="종목"></div>
       <span class="view-note" title="바이비트 USDT 무기한 선물 기준입니다. 업비트 자료가 아니며, 이 지표로 만든 매매 규칙은 검증하지 않았습니다">바이비트 USDT 무기한, 미검증 지표</span></header>
     <p class="dv-err mc-msg warn" hidden></p>
     <dl class="rv-stats dv-stats"></dl>

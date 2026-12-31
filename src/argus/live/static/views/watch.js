@@ -100,7 +100,7 @@ export function mount(el) {
   const group = (cls, label, items, attr) => `<div class="sgroup ${cls}" role="group" aria-label="${label}">${items.map(([v, l]) => `<button data-${attr}="${v}">${l}</button>`).join("")}</div>`;
   el.innerHTML = `
     <header class="view-bar">
-      <h1>패턴 감시</h1>
+      <h1>패턴</h1>
       ${group("wt-units", "봉 주기", UNITS, "u")}
       <span class="wt-lbl">전환 폭</span>${group("wt-sens", "전환 폭", SENS, "t")}
       <span class="wt-lbl">거래대금 상위</span>${group("wt-tops", "조회 종목 수", TOPS.map((n) => [n, n]), "n")}

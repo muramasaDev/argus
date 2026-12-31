@@ -246,7 +246,7 @@ async function load() {
 export function mount(el) {
   root = el;
   el.innerHTML = `
-    <header class="view-bar"><h1>전략 검증</h1><dl class="mk-sum rv-sum"></dl>
+    <header class="view-bar"><h1>검증</h1><dl class="mk-sum rv-sum"></dl>
       <span class="view-note" title="판정 기준은 결과를 보기 전에 등록한 값입니다. 2026년 최종 구간은 실행하지 않았습니다">사전 등록 기준, 2026년 미실행</span></header>
     <div class="rv-body">
       <section class="panel" aria-label="실험 목록">

@@ -145,7 +145,7 @@ export function mount(el) {
   root = el;
   el.innerHTML = `
     <header class="view-bar">
-      <h1>시세 현황</h1>
+      <h1>시세</h1>
       <dl class="mk-sum"></dl>
       <span class="view-note mk-age"></span>
     </header>

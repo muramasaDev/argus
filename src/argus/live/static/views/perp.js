@@ -79,7 +79,16 @@ function drawForm() {
 
 function drawAccount() {
   const a = state.acct;
-  if (!a || !a.enabled) { $("tab-perp").hidden = true; return; }
+  if (!a || !a.enabled) { $("tab-perp").hidden = true; $("hold-perp").replaceChildren(); return; }
+  // Futures holdings join the strip under the chart, after the spot ones.
+  $("hold-perp").replaceChildren(...a.positions.map((p) => {
+    const e = document.createElement("span"), name = document.createElement("b"), v = document.createElement("span");
+    e.className = "hold-i";
+    name.textContent = `${p.symbol} ${p.side === "long" ? "롱" : "숏"} ${p.leverage}x`;
+    v.className = "num " + pnl(p.pnl); v.textContent = `${signed(p.pnl)} USDT`;
+    e.append(name, v);
+    return e;
+  }));
   $("perp-n").textContent = a.positions.length || "";
   $("pp-equity").textContent = usd(a.equity);
   $("pp-free").textContent = usd(a.available);

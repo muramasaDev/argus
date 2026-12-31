@@ -78,7 +78,7 @@
 | 버튼 | `.btn` | hover, active, `aria-pressed`, `.confirm`(호박색, 한 번 더 눌러 확정), `.danger`(비상 정지) | 상단 바 |
 | 칩 | `.chip` | hover, `aria-pressed="true"` | 봉 주기, 분할 수, 지표 켜고 끄기 |
 | 탭 | `.tab` | 선택, `.tabs.many`(종목이 많을 때 좁게) | 상단 종목 줄 |
-| 구획 탭 | `.seg` 안의 `.segb` | `aria-selected` | 하단 거래 내역·전략 검증·준비 항목 |
+| 구획 탭 | `.seg` 안의 `.segb` | `aria-selected` | 주문 화면 아래 패널: 모의 계좌, 판단 기록, 거래 내역, 선물, 실계좌 |
 | 태그 | `.tag`, `.tag.warn` | 정보, 경고 | 모의투자, 기각, 상장 N일 |
 | 패널 | `.panel` + `h2` | – | 모든 구획 |
 | 키–값 목록 | `.kv`, `.kv.sig` | 2열, 1열 | 계좌, 전략 신호, 위험 한도 |
@@ -96,6 +96,9 @@
 | 표 글자 | `.tbl` | 본문 14px, 머리 13px(`--faint`). 주문 화면 아래 패널은 1500px 이하에서 13px·12px. 긴 글 칸(`.rv-exps` 가설, `.rv-trades` 청산 사유, `.mk-name`)은 남는 폭만 쓰고 말줄임, 전체 글은 `title` | 모든 화면의 표 |
 | 단축키 | `app.js`의 전역 `keydown` | 입력 칸, 선택 칸, 편집 가능한 영역에서는 받지 않는다. 한 글자 키(A, K, L, 1~9)가 글자 입력과 겹치지 않게 한다 | 전 화면 |
 | 주문 단추 안내 | `#tk-msg`, `#pp-msg` | 단추가 눌리지 않을 때 이유를 단추 아래에 적는다. 결과 글이 있으면 다음 입력까지 결과를 남긴다 | 현물·선물 주문 창 |
+| 보유 줄 | `.hold`, 항목 `.hold-i` | 차트 아래 32px 한 줄. 현물 보유 종목마다 평가손익(원)과 수익률, 이어서 선물 모의 포지션의 방향·레버리지·평가손익(USDT). 현물 항목은 단추이고 누르면 그 종목 차트로 바뀐다. 보유가 없으면 `없음`. 손익 색은 `--gain`/`--loss` | 주문 화면 차트 패널. 차트 넓게 보기에서도 남는다 |
+| 접는 목록 | `details.fold` | 머리줄 32px, 13px `--muted`, 왼쪽 꺾쇠. 닫힌 채 시작하고 연 상태는 브라우저에 기억한다(`argus.fold.<id>`) | 전략 패널의 판단 근거, 시장 상황 |
+| 화면 제목 | `.view-bar h1` | 왼쪽 메뉴·탭의 이름과 같은 낱말: 차트, 패턴, 시세, 호가 히트맵, 파생, 검증, 시스템 | 주문 밖의 모든 화면 |
 | 아이콘 단추 | `.mk-ico` | 기본(faint), hover(text), 켜짐 `aria-pressed="true"`(amber) | 시세표의 관심·알림 |
 | 알림 | `.toast` (`.toasts` 안) | amber 테두리, `닫기` 전까지 유지 | 화면 오른쪽 아래 |
 | 표 | `.tbl` | 행 hover, `.l`(왼쪽 정렬), `td.vd.*`(판정 색), `.dense`(칸 여백 4px: 좁은 패널의 열 많은 표), `td.why`(남는 너비만 쓰고 말줄임, 전체 문구는 `title`) | 거래 내역, 검증, 스캔 |
@@ -120,11 +123,11 @@
 | (없음) | 주문·호가 | `app.js` |
 | `mc-` | 차트 창 한 칸 | `views/multichart.js` |
 | `dp-` | 호가 히트맵 | `views/depth.js` |
-| `an-` | 차트 분석 | `views/analysis.js` |
-| `wt-` | 패턴 감시 | `views/watch.js` |
-| `mk-` | 시장 현황 | `views/market.js` |
-| `dv-` | 파생 지표 | `views/derivs.js` |
-| `rv-` | 전략 검증 | `views/review.js` |
+| `an-` | 차트 | `views/analysis.js` |
+| `wt-` | 패턴 | `views/watch.js` |
+| `mk-` | 시세 | `views/market.js` |
+| `dv-` | 파생 | `views/derivs.js` |
+| `rv-` | 검증 | `views/review.js` |
 | `sys-` | 시스템 | `views/system.js` |
 
 - 상태는 클래스가 아니라 속성으로 둔다: `hidden`, `aria-pressed`, `aria-selected`. 뜻을 가진 변형만 클래스로 둔다(`.warn`, `.danger`, `.now`).

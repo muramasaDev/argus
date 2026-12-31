@@ -211,7 +211,7 @@ export async function mount(el) {
   load();
   el.innerHTML = `
     <header class="view-bar">
-      <h1>차트 분석</h1>
+      <h1>차트</h1>
       <select class="mc-market an-market" aria-label="종목"></select>
       <span class="an-quote"><span class="num mc-px an-px"></span><span class="num mc-chg an-chg"></span></span>
       <div class="sgroup an-units" role="group" aria-label="봉 주기">${UNITS.map(([u, l]) => `<button data-u="${u}">${l}</button>`).join("")}</div>

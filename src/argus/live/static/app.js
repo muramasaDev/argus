@@ -228,9 +228,6 @@
     const p = S.account && S.account.positions.find((x) => x.market === S.sel);
     const resting = ((S.account && S.account.orders) || []).filter((o) => o.market === S.sel);
     const items = window.ArgusPosition.positionItems(p, S.sel || "", S.fee, S.strategy && S.strategy.params, S.status && S.status.auto, resting);
-    // A holding in another market is named here too, so the chart of one market never reads as "nothing is held".
-    const others = ((S.account && S.account.positions) || []).filter((x) => x.market !== S.sel && x.qty > 0);
-    if (others.length) items.push(["다른 종목", others.map((x) => `${x.market.replace("KRW-", "")} ${pct(x.ret)}`).join(", "), others.length === 1 ? pnl(others[0].ret) : ""]);
     $("ch-pos").innerHTML = items.map(([k, v, cls]) => `<div><dt>${k}</dt><dd class="num ${cls}">${v}</dd></div>`).join("");
   }
   function drawMarkers() {
@@ -448,53 +445,7 @@
     while (host.children.length > 60) host.lastChild.remove();
   }
 
-  // ---------- research verdicts ----------
-  const VD = { "기각": "rej", "근거 부족": "weak", "데이터 부족": "thin", "모의투자 후보": "pass" };
-  function td(text, klass) { const e = document.createElement("td"); e.textContent = text; if (klass) e.className = klass; return e; }
-  function drawResearch(exps) {
-    const host = $("research");
-    host.textContent = "";
-    let passed = 0, total = 0;
-    for (const x of exps) {
-      const head = document.createElement("div");
-      head.className = "exp";
-      const id = document.createElement("b"); id.textContent = x.id;
-      const title = document.createElement("span"); title.textContent = x.title;
-      const sum = document.createElement("small");
-      sum.textContent = Object.entries(x.counts).map(([k, n]) => k + " " + n).join(", ") + (x.final_run ? "" : ", 최종 구간 미실행");
-      head.append(id, title, sum);
-      const tbl = document.createElement("table");
-      tbl.className = "tbl";
-      tbl.innerHTML = "<thead><tr><th>종목</th><th class='l'>규칙</th><th class='l'>보는 것</th><th>검증 구간 연율, 왕복당</th><th>거래 수, 표본</th><th class='l'>판정</th></tr></thead>";
-      const body = document.createElement("tbody");
-      for (const r of x.rows) {
-        const tr = document.createElement("tr");
-        tr.append(td(r.market.replace("KRW-", "")), td(r.rule, "l"), td(r.kind, "l"), td(pct(r.val, 1), pnl(r.val)),
-          td(r.trades == null ? "--" : r.trades.toLocaleString("en-US")), td(r.verdict, "l vd " + (VD[r.verdict] || "")));
-        body.append(tr);
-        total++; if (r.verdict === "모의투자 후보") passed++;
-      }
-      tbl.append(body);
-      host.append(head, tbl);
-    }
-    $("research-empty").hidden = exps.length > 0;
-    $("research-n").textContent = total ? passed + "/" + total : "";
-    $("tab-research").title = total ? "사전 기준을 통과한 건수 / 판정한 건수" : "";
-  }
-  function drawReady(items) {
-    const host = $("ready");
-    host.textContent = "";
-    let open = 0;
-    for (const c of items) {
-      const tr = document.createElement("tr");
-      const state = c.ok ? "충족" : c.blocking ? "미충족" : "주의";
-      if (!c.ok && c.blocking) open++;
-      tr.append(td(c.group, "l"), td(c.name, "l"), td(state, "l vd " + (c.ok ? "ok" : c.blocking ? "block" : "weak")), td(c.detail, "l"));
-      host.append(tr);
-    }
-    $("ready-n").textContent = items.length ? "잠금 " + open : "";
-  }
-  const SUBS = { account: "수수료 차감 후", log: "결정과 거절 사유", blotter: "수수료 차감 후", research: "사전 기준 판정", ready: "실주문 잠금", racct: "조회 전용", perp: "USDT 무기한" };
+  const SUBS = { account: "수수료 차감 후", log: "결정과 거절 사유", blotter: "수수료 차감 후", racct: "조회 전용", perp: "USDT 무기한" };
   function showLower(which) {
     for (const k of Object.keys(SUBS)) {
       $("view-" + k).hidden = k !== which;
@@ -556,14 +507,7 @@
     ticketSay("주문을 보냈습니다. 결과는 판단 기록에 남습니다.", "done");
     if (T.side === "buy") $("tk-krw").value = "";
   });
-  $("tab-research").onclick = () => showLower("research");
-  $("tab-ready").onclick = () => showLower("ready");
   { const last = localStorage.getItem("argus.lower"); if (last && SUBS[last] && last !== "account" && last !== "racct") showLower(last); }
-  function loadLower() {
-    fetch(API + "/research/experiments").then((r) => r.json()).then(drawResearch).catch(() => drawResearch([]));
-    fetch(API + "/system/readiness").then((r) => r.json()).then(drawReady).catch(() => drawReady([]));
-  }
-  loadLower();
 
   // ---- real account: balances only, polled; this page has no way to send a real order ----
   const fmtQty = (x) => (x >= 100 ? x.toLocaleString("ko-KR", { maximumFractionDigits: 2 }) : x.toFixed(x >= 1 ? 4 : 8).replace(/0+$/, "").replace(/\.$/, ""));
@@ -611,7 +555,6 @@
   }
   loadRealAccount();
   setInterval(loadRealAccount, 15000);
-  setInterval(loadLower, 60000);  // reports are regenerated on disk while the terminal stays open
 
   // ---------- log and blotter ----------
   const KIND = { ENTRY: "진입", EXIT: "청산", ORDER: "주문", CANCEL: "취소", REJECT: "거절", RISK: "위험", WARN: "경고", INFO: "안내" };
@@ -660,6 +603,20 @@
   }
 
   // ---------- account, status ----------
+  function drawHoldings(positions) {
+    // The strip under the chart: every holding with its open result, on screen whatever tab or market is showing.
+    const held = positions.filter((p) => p.qty > 0);
+    $("hold").replaceChildren(...(held.length ? held.map((p) => {
+      const b = document.createElement("button"), name = document.createElement("b"), v = document.createElement("span"), code = p.market.replace("KRW-", "");
+      b.type = "button"; b.className = "hold-i"; b.disabled = !S.markets.includes(p.market);
+      b.setAttribute("aria-label", `${code} 평가손익 ${signed(p.value - p.qty * p.avg_cost)}원, 차트 보기`);
+      b.onclick = () => select(p.market);
+      name.textContent = code;
+      v.className = "num " + pnl(p.ret); v.textContent = `${signed(p.value - p.qty * p.avg_cost)}원 (${pct(p.ret)})`;
+      b.append(name, v);
+      return b;
+    }) : [Object.assign(document.createElement("span"), { className: "hold-none", textContent: "없음" })]));
+  }
   function drawAccount() {
     drawLevels();
     drawPosition();
@@ -691,6 +648,7 @@
     $("a-fees").textContent = krw(a.fees);
     $("a-trades").textContent = a.trades;
     $("a-win").textContent = a.win_rate == null ? "--" : (a.win_rate * 100).toFixed(0) + "%";
+    drawHoldings(a.positions);
     const body = $("pos");
     if (!a.positions.length) body.innerHTML = '<tr><td class="none" colspan="5">보유 종목 없음</td></tr>';
     else body.innerHTML = a.positions.map((p) => `<tr><td>${p.market.replace("KRW-", "")}</td><td>${qty(p.qty)}</td><td>${krw(p.avg_cost)}</td><td>${krw(p.value)}</td><td class="${pnl(p.ret)}">${pct(p.ret)}</td></tr>`).join("");
@@ -935,11 +893,17 @@
     flatArmed = Date.now() + 3000; b.classList.add("confirm"); b.textContent = "한 번 더 눌러 청산";
     setTimeout(() => { if (Date.now() >= flatArmed) { b.classList.remove("confirm"); b.textContent = "전량 청산"; } }, 3100);
   };
+  // Folded lists in the strategy panel open where they were left.
+  for (const id of ["votes-h", "ctx-h"]) {
+    const d = $(id);
+    try { d.open = localStorage.getItem("argus.fold." + id) === "1"; } catch { /* private mode: closed */ }
+    d.addEventListener("toggle", () => { try { localStorage.setItem("argus.fold." + id, d.open ? "1" : "0"); } catch { /* the choice lasts for this page only */ } });
+  }
   // ---------- command line ----------
   // Every control is also a typed command, so the keyboard alone runs the terminal.
-  const LOWER = { account: "account", "계좌": "account", decisions: "log", "기록": "log", trades: "blotter", "거래": "blotter", research: "research", "검증": "research", ready: "ready", "준비": "ready", perp: "perp", "선물": "perp" };
+  const LOWER = { account: "account", "계좌": "account", decisions: "log", "기록": "log", trades: "blotter", "거래": "blotter", perp: "perp", "선물": "perp" };
   const VIEW_WORDS = { trade: "trade", "주문": "trade", multi: "multi", "멀티": "multi", depth: "depth", "히트맵": "depth", analysis: "analysis", "분석": "analysis",
-    watch: "watch", "감시": "watch", market: "market", "시세": "market", derivs: "derivs", "파생": "derivs", review: "review", system: "system", "점검": "system" };
+    watch: "watch", "감시": "watch", market: "market", "시세": "market", derivs: "derivs", "파생": "derivs", review: "review", research: "review", "검증": "review", system: "system", "점검": "system", ready: "system", "준비": "system" };
   const WORDS = ["auto on", "auto off", "kill", "kill off", "flat", "order", "trades", "research", "ready", "perp", "long", "short", "close", "log", "help",
     "trade", "multi", "depth", "analysis", "watch", "market", "derivs", "review", "system"];
   const toggleConsole = (on) => { const c = $("console"); c.hidden = on === undefined ? !c.hidden : !on; return !c.hidden; };

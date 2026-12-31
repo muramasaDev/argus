@@ -199,6 +199,26 @@ kbd {
 @keyframes tick-down { from { background: var(--down); color: var(--black); } to { background: transparent; } }
 .chart-box { flex: 1; min-height: 0; }
 .chart-note { padding: 4px 12px 4px; color: var(--faint); font-size: 12px; }
+/* Holdings strip: what is held and its open result, under the chart whatever tab is showing. */
+.hold { flex: none; display: flex; align-items: center; gap: 16px; height: 32px; padding: 0 12px; border-top: 1px solid var(--line-soft); font-size: 14px; white-space: nowrap; overflow: hidden; }
+.hold-l, .hold-none { color: var(--faint); }
+.hold-g { display: flex; align-items: center; gap: 16px; min-width: 0; }
+.hold-g:empty { display: none; }
+.hold-i { display: inline-flex; align-items: baseline; gap: 8px; height: 24px; padding: 0 4px; background: none; border: 0; border-radius: 2px; color: var(--ink); font: inherit; }
+.hold-i b { font-weight: 500; }
+button.hold-i { cursor: pointer; }
+button.hold-i:hover:not(:disabled) { background: var(--raise); }
+button.hold-i:focus-visible { outline: 1px solid var(--ink); outline-offset: 0; }
+.hold-i .gain { color: var(--gain); }
+.hold-i .loss { color: var(--loss); }
+/* A list that opens on demand inside a panel. */
+.fold[hidden] { display: none; }
+.fold > summary { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 12px; border-top: 1px solid var(--line-soft); color: var(--muted); font: 500 13px var(--sans); cursor: pointer; list-style: none; }
+.fold > summary::-webkit-details-marker { display: none; }
+.fold > summary::before { content: ""; width: 4px; height: 4px; border-right: 1px solid currentColor; border-bottom: 1px solid currentColor; transform: rotate(-45deg); }
+.fold[open] > summary::before { transform: rotate(45deg); }
+.fold > summary:hover { color: var(--text); }
+.fold > summary:focus-visible { outline: 1px solid var(--ink); outline-offset: -1px; }
 
 /* ---- account ---- */
 .equity { display: flex; align-items: baseline; gap: 8px; padding: 8px 12px 2px; }
@@ -266,10 +286,6 @@ kbd {
 .segb[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--ink); }
 .segb:focus-visible { outline: 1px solid var(--ink); outline-offset: -2px; }
 .seg .sub { margin-left: 8px; align-self: center; }
-.exp { padding: 8px 12px 2px; display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
-.exp b { font-weight: 500; color: var(--ink); }
-.exp span { color: var(--muted); }
-.exp small { color: var(--faint); font-size: 12px; margin-left: auto; }
 .vd { font-weight: 600; }
 .tbl td.vd.rej { color: var(--muted); }
 .tbl td.vd.weak, .tbl td.vd.thin { color: var(--amber); }
