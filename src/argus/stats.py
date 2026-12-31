@@ -1,8 +1,9 @@
-"""Daily returns, block bootstrap and Holm correction."""
+"""Daily returns, block bootstrap, Holm correction and the deflated Sharpe ratio."""
 from __future__ import annotations
 
 import math
 from datetime import datetime
+from statistics import NormalDist
 
 import numpy as np
 
@@ -61,3 +62,43 @@ def holm(pvals: list[float]) -> list[float]:
         running = max(running, min(1.0, pvals[i] * (m - rank)))
         adj[i] = running
     return adj
+
+
+EULER_MASCHERONI = 0.5772156649
+
+
+def expected_max_sharpe(trial_sharpe_sd: float, trials: int) -> float:
+    """The Sharpe ratio the best of `trials` independent zero-skill backtests is expected to show.
+
+    Bailey and Lopez de Prado, "The Deflated Sharpe Ratio" (appendix code): the standard deviation of the Sharpe
+    ratios across trials times a blend of two Normal quantiles. Not annualised: same unit as the input.
+    """
+    if trials < 2 or trial_sharpe_sd <= 0:
+        return 0.0
+    q = NormalDist().inv_cdf
+    return trial_sharpe_sd * ((1 - EULER_MASCHERONI) * q(1 - 1 / trials) + EULER_MASCHERONI * q(1 - 1 / (trials * math.e)))
+
+
+def deflated_sharpe(returns: np.ndarray, trials: int, trial_sharpe_sd: float) -> dict | None:
+    """Probability that the true Sharpe ratio of `returns` is above what the best of `trials` tries shows by luck.
+
+    `returns` are per-period simple returns and `trial_sharpe_sd` is the standard deviation, per period, of the
+    Sharpe ratios of all the trials. The estimate is the probabilistic Sharpe ratio with the expected maximum as its
+    threshold; it corrects for sample length, skewness and kurtosis. The authors' pass mark is 0.95. None when the
+    series is too short or does not move.
+    """
+    r = np.asarray(returns, dtype=float)
+    n = len(r)
+    sd = r.std(ddof=1) if n > 3 else 0.0
+    if sd <= 0:
+        return None
+    sr = float(r.mean() / sd)
+    z = (r - r.mean()) / r.std(ddof=0)
+    skew, kurt = float((z ** 3).mean()), float((z ** 4).mean())
+    threshold = expected_max_sharpe(trial_sharpe_sd, trials)
+    spread = 1 - skew * sr + (kurt - 1) / 4 * sr * sr
+    if spread <= 0:
+        return None
+    dsr = NormalDist().cdf((sr - threshold) * math.sqrt(n - 1) / math.sqrt(spread))
+    return {"sharpe": sr, "threshold": threshold, "deflated": dsr, "skew": skew, "kurtosis": kurt, "periods": n, "trials": trials}
+
