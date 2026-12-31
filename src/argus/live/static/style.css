@@ -705,7 +705,7 @@ section.view { display: flex; flex-direction: column; }
 .subnav button[aria-current="page"] { color: var(--ink); border-bottom-color: var(--ink); }
 .subnav button:focus-visible { outline: 1px solid var(--ink); outline-offset: -2px; }
 .ch-extra { grid-auto-rows: minmax(0, 1fr); }
-.sgroup button { white-space: nowrap; }
+.sgroup button { white-space: nowrap; min-width: 24px; }   /* a one-letter unit still meets the 24px target */
 .ch-extra .mc-units button { padding: 0 4px; }
 .ch-extra .mc-market { max-width: 120px; }
 @container (max-width: 440px) { .ch-extra .mc-chg { display: none; } }

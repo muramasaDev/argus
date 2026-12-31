@@ -174,21 +174,21 @@ export function mount(el) {
       </section>
       <section class="panel rv-paper" aria-label="모의 거래 성과">
         <div class="ph seg" role="tablist">
-          <button class="segb rv-tab" role="tab" data-tab="main" aria-selected="true">모의 거래 성과</button>
-          <button class="segb rv-tab" role="tab" data-tab="shadow" aria-selected="false">알트 관찰 장부</button>
-          <button class="segb rv-tab" role="tab" data-tab="futures" aria-selected="false">선물 모의 장부</button>
+          <button class="segb rv-tab" role="tab" aria-controls="rv-pane-main" data-tab="main" aria-selected="true">모의 거래 성과</button>
+          <button class="segb rv-tab" role="tab" aria-controls="rv-pane-shadow" data-tab="shadow" aria-selected="false">알트 관찰 장부</button>
+          <button class="segb rv-tab" role="tab" aria-controls="rv-pane-futures" data-tab="futures" aria-selected="false">선물 모의 장부</button>
           <span class="sub rv-period"></span></div>
-        <div class="rv-pane" data-pane="shadow" hidden>
+        <div class="rv-pane" role="tabpanel" id="rv-pane-shadow" data-pane="shadow" hidden>
           <dl class="rv-stats rv-sh-stats"></dl>
           <div class="mk-scroll"><table class="tbl rv-sh"><thead><tr><th class="l">종목</th><th>결합 점수</th><th class="l">신호</th><th>평가액</th><th>손익</th><th>청산</th></tr></thead><tbody></tbody></table>
             <p class="rv-rows-empty rv-sh-note" hidden></p></div>
         </div>
-        <div class="rv-pane" data-pane="futures" hidden>
+        <div class="rv-pane" role="tabpanel" id="rv-pane-futures" data-pane="futures" hidden>
           <dl class="rv-stats rv-fu-stats"></dl>
           <div class="mk-scroll"><table class="tbl rv-fu"><thead></thead><tbody></tbody></table>
             <p class="rv-rows-empty rv-fu-note" hidden></p></div>
         </div>
-        <div class="rv-pane" data-pane="main">
+        <div class="rv-pane" role="tabpanel" id="rv-pane-main" data-pane="main">
         <dl class="rv-stats rv-main-stats"></dl>
         <div class="mk-scroll"><table class="tbl rv-trades"><thead><tr><th class="l">청산 시각</th><th class="l">종목</th><th>진입가</th><th>청산가</th><th>손익</th><th>수익률</th><th>보유</th><th class="l">청산 사유</th></tr></thead><tbody></tbody></table></div>
         </div>
