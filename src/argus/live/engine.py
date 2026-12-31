@@ -674,6 +674,8 @@ async def _start(app: web.Application) -> None:
         app["tasks"].append(asyncio.create_task(app["shadow"].keep_running()))
     if app.get("futures"):
         app["tasks"].append(asyncio.create_task(app["futures"].keep_running()))
+    if app.get("carry"):
+        app["tasks"].append(asyncio.create_task(app["carry"].keep_running()))
     if app.get("census"):
         app["tasks"].append(asyncio.create_task(app["census"].keep_running()))
 
@@ -743,7 +745,7 @@ async def require_local_host(request: web.Request, handler):
 
 def make_app(engine: Engine, port: int, account=None, liquidation_dir: Path | None = None, bybit=None, logo_dir: Path | None = None,
              shadow_dir: Path | None = None, census_dir: Path | None = None,
-             futures_dir: Path | None = None) -> web.Application:
+             futures_dir: Path | None = None, carry_dir: Path | None = None) -> web.Application:
     from argus.live import api, logos
 
     app = web.Application(middlewares=[require_local_host, api.json_errors])
@@ -770,6 +772,9 @@ def make_app(engine: Engine, port: int, account=None, liquidation_dir: Path | No
     from argus.live import futures
 
     app["futures"] = futures.FuturesLedger(futures_dir) if futures_dir else None    # four paper books on Bybit perpetuals (EXP-037); no order, no key
+    from argus.live import carry
+
+    app["carry"] = carry.CarryLedger(carry_dir) if carry_dir else None    # a funding-carry paper book on Bybit perpetuals (EXP-040); no order, no key
     from argus.live import census
 
     app["census"] = census.Census(census_dir) if census_dir else None    # one file a day of every KRW market; no order, no key
@@ -779,6 +784,7 @@ def make_app(engine: Engine, port: int, account=None, liquidation_dir: Path | No
         ("GET", f"{api.PREFIX}/paper/trades", trades_handler),
         ("GET", f"{api.PREFIX}/paper/shadow", shadow.handler),
         ("GET", f"{api.PREFIX}/paper/futures", futures.handler),
+        ("GET", f"{api.PREFIX}/paper/carry", carry.handler),
         ("GET", f"{api.PREFIX}/accounts/upbit", account_handler),
         ("GET", f"{api.PREFIX}/accounts/bybit", bybit_handler),
     ])
@@ -808,5 +814,6 @@ def serve(markets: list[str], data: Path, seed: float, fee: float, port: int, re
     print(f"ARGUS terminal ({'REAL ORDERS' if getattr(broker, 'is_live', False) else 'PAPER'}): http://127.0.0.1:{port}")
     web.run_app(make_app(engine, port, account, Path(data) / "raw" / "bybit" / "liquidations", bybit,
                          Path(data) / "external" / "upbit" / "logos", Path(data) / "paper" / "shadow" if paper else None,
-                         Path(data) / "raw" / "upbit" / "census", Path(data) / "paper" / "futures" if paper else None),
+                         Path(data) / "raw" / "upbit" / "census", Path(data) / "paper" / "futures" if paper else None,
+                         Path(data) / "paper" / "carry" if paper else None),
                 host="127.0.0.1", port=port, print=None)
