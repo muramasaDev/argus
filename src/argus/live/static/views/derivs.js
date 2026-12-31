@@ -14,7 +14,7 @@ const px = (x) => x.toLocaleString("en-US", { maximumFractionDigits: x >= 100 ? 
 function lineChart(el, format) {
   const chart = LW.createChart(el, {
     autoSize: true,
-    layout: { background: { color: "transparent" }, textColor: css("--muted"), fontFamily: css("--sans"), fontSize: 11 },
+    layout: { background: { color: "transparent" }, textColor: css("--muted"), fontFamily: css("--sans"), fontSize: 12 },
     grid: { vertLines: { color: css("--line-soft") }, horzLines: { color: css("--line-soft") } },
     rightPriceScale: { borderColor: css("--line"), minimumWidth: 72 },
     timeScale: { borderColor: css("--line"), timeVisible: true, secondsVisible: false },
@@ -69,7 +69,7 @@ async function draw() {
     stat("롱 계정 비율", ratio == null ? "--" : (ratio * 100).toFixed(1) + "%", "계정 수 기준") +
     stat("베이시스", pct(basis, 3), `지수 ${s.index ? px(s.index) : "--"}`) +
     stat("거래대금", usd(s.turnover_24h_usd), `가격 ${pct(s.change_24h, 2)}`) +
-    stat("업비트 괴리", d.upbit ? pct(d.upbit.gap, 2) : "--",
+    stat("업비트 프리미엄", d.upbit ? pct(d.upbit.gap, 2) : "--",
       d.upbit ? `USDT ${d.upbit.usdt_krw.toLocaleString("ko-KR")}원` : "업비트 원화 시장에 없는 종목");
   const pts = (rows, k = 1) => rows.map(([t, v]) => ({ time: t + KST, value: v * k }));
   charts.oi.series.setData(pts(d.oi)); charts.funding.series.setData(pts(d.funding, 100)); charts.ratio.series.setData(pts(d.ratio, 100));
@@ -121,8 +121,10 @@ export function mount(el) {
         <div class="dv-liq-body">
           <div class="dv-map"><div class="dv-h"><h3>추정 청산</h3><span class="dv-est-note"></span></div>
             <p class="dv-caveat" title="미결제약정이 늘어난 시간의 가격에 포지션이 열렸다고 보고, 롱·숏 반반, 레버리지 균등으로 가정했습니다. 이미 지나간 가격대는 뺐고, 그 뒤 정리된 포지션은 빼지 못해 실제보다 많게 나옵니다">추정값, 실제보다 과대</p>
+            <div class="dv-brow dv-head"><span></span><span>롱 청산</span><span>가격대</span><span>숏 청산</span><span></span></div>
             <div class="dv-est"></div><p class="rv-rows-empty dv-est-empty">표시할 가격대가 없습니다</p></div>
           <div class="dv-map"><div class="dv-h" title="왼쪽 롱 청산, 오른쪽 숏 청산. 수집 시작 이후 실제 체결만 센다"><h3>실제 청산</h3><span>수집 이후 체결</span></div>
+            <div class="dv-brow dv-head"><span></span><span>롱 청산</span><span>가격대</span><span>숏 청산</span><span></span></div>
             <div class="dv-buckets"></div><p class="rv-rows-empty dv-buckets-empty">수집을 시작한 뒤 청산 체결이 아직 없습니다</p></div>
           <div class="mk-scroll"><table class="tbl dv-tape"><thead><tr><th class="l">시각</th><th class="l">구분</th><th>가격</th><th>금액</th></tr></thead><tbody></tbody></table>
             <p class="rv-rows-empty dv-tape-empty">체결 없음</p></div>

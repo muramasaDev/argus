@@ -40,12 +40,18 @@ function draw() {
     const [dir, dc] = DIR[r.direction] || DIR.neutral;
     const now = live.get(r.market)?.price ?? r.last_close;
     const cells = [
-      [r.market.slice(4), "l wt-sym"], [r.name_market + (r.young_days != null ? `, 상장 ${r.young_days}일` : ""), "l wt-name" + (r.young_days != null ? " warn" : "")], [r.name_ko, "l"], [dir, "l " + dc], [STATUS[r.status], "l"],
+      [r.market.slice(4), "l wt-sym"], [r.name_market, "l wt-name"], [r.name_ko, "l wt-pat"], [dir, "l " + dc], [STATUS[r.status], "l"],
       [kst(r.event_time), "num l"], [r.bars_ago === 0 ? "직전 봉" : `${r.bars_ago}봉 전`, "num"],
       [fmtPrice(now), "num"], [r.target == null ? "--" : fmtPrice(r.target), "num"], [gap(r.target, now), "num wt-gap"],
       [r.stop == null ? "--" : fmtPrice(r.stop), "num"], [gap(r.stop, now), "num wt-gap"],
     ];
     for (const [text, cls] of cells) { const td = tr.insertCell(); td.textContent = text; td.className = cls; }
+    if (r.young_days != null) {      // EXP-018: a listing this recent lagged the older markets
+      const tag = document.createElement("span"); tag.className = "tag warn wt-young"; tag.textContent = `상장 ${r.young_days}일`;
+      tag.title = "상장 180일 이내 종목은 과거에 기존 종목보다 약했습니다 (EXP-018, EXP-020)";
+      tr.cells[1].append(tag);
+    }
+    tr.title = "차트에서 열기";
     tr.onclick = () => { openAnalysis(r.market, state.unit, state.threshold); go("analysis"); };
     tr.onkeydown = (e) => { if (e.key === "Enter") tr.onclick(); };
     return tr;
@@ -55,7 +61,9 @@ function draw() {
   if (data) {
     const failed = data.failed.length ? `, 조회 실패 ${data.failed.length}종목` : "";
     root.querySelector(".wt-count").textContent = `${rows.length}건, ${data.scanned}종목 탐색${failed}`;
-    root.querySelector(".wt-age").textContent = `${new Date(data.ts + KST * 1000).toISOString().slice(11, 19)} KST 기준, 종목당 최근 ${data.bars}개 확정 봉, 최근 ${data.recent}봉 안의 확정·이탈만`;
+    const age = root.querySelector(".wt-age");
+    age.textContent = `${new Date(data.ts + KST * 1000).toISOString().slice(11, 16)} 기준`;
+    age.title = `종목마다 최근 확정 봉 ${data.bars}개를 탐색했습니다. 최근 ${data.recent}봉 안에 확정되거나 이탈한 패턴만 보입니다`;
     const note = root.querySelector(".wt-note"); note.textContent = "기계적 탐지, 예측 아님 (EXP-015 기각)"; note.title = data.note_ko;
   }
 }
@@ -89,12 +97,12 @@ export function mount(el) {
       <span class="view-note wt-age"></span>
     </header>
     <section class="panel wt-panel" aria-label="탐지된 패턴">
-      <div class="ph"><h2 class="ttl">유효한 최근 패턴</h2><span class="sub wt-count"></span></div>
+      <div class="ph"><h2 class="ttl">최근 패턴</h2><span class="sub wt-count"></span></div>
       <p class="an-note wt-note"></p>
       <p class="ra-err wt-msg" hidden></p>
       <div class="mk-scroll"><table class="tbl wt-table">
         <thead><tr><th class="l">종목</th><th class="l"></th><th class="l">패턴</th><th class="l">방향</th><th class="l">상태</th><th class="l">발생 (KST)</th><th>경과</th>
-          <th>현재가</th><th>관례 목표가</th><th>현재가 대비</th><th>관례 손절가</th><th>현재가 대비</th></tr></thead>
+          <th>현재가</th><th title="패턴 교과서의 관례적 목표가. 검증된 값이 아닙니다">목표가</th><th title="현재가에서 목표가까지">거리</th><th title="패턴 교과서의 관례적 손절가. 검증된 값이 아닙니다">손절가</th><th title="현재가에서 손절가까지">거리</th></tr></thead>
         <tbody></tbody></table>
         <p class="empty wt-empty" hidden>조건에 맞는 패턴이 없습니다. 전환 폭을 낮추거나 봉 주기를 바꾸면 더 많이 잡힙니다.</p>
       </div>

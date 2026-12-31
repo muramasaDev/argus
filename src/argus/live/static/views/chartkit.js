@@ -28,14 +28,16 @@ export function sma(values, n) {
 
 export function priceFormat(px) {
   const precision = px >= 100 ? 0 : px >= 1 ? 2 : px >= 0.01 ? 4 : 6;
-  return { type: "price", precision, minMove: 1 / 10 ** precision };
+  const digits = { minimumFractionDigits: precision, maximumFractionDigits: precision };
+  // Thousands separators on the axis: 68,737,000 reads at a glance, 68737000 does not.
+  return { type: "custom", minMove: 1 / 10 ** precision, formatter: (v) => v.toLocaleString("ko-KR", digits) };
 }
 
 export function makeChart(el) {
   const up = css("--up"), down = css("--down"), grid = css("--line-soft");
   const chart = LW.createChart(el, {
     autoSize: true,
-    layout: { background: { color: "transparent" }, textColor: css("--muted"), fontFamily: css("--sans"), fontSize: 11 },
+    layout: { background: { color: "transparent" }, textColor: css("--muted"), fontFamily: css("--sans"), fontSize: 12 },
     grid: { vertLines: { color: grid }, horzLines: { color: grid } },
     rightPriceScale: { borderColor: css("--line") },
     timeScale: { borderColor: css("--line"), timeVisible: true, secondsVisible: false, rightOffset: 4 },

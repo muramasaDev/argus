@@ -90,6 +90,7 @@ function drawTable() {
     cell(tags, tags ? "warn" : "");
     tr.onclick = () => { go("trade"); dispatchEvent(new CustomEvent("argus:open", { detail: m.market })); };
     tr.onkeydown = (e) => { if (e.key === "Enter") tr.onclick(); };
+    tr.title = "주문 화면에서 열기";
     return tr;
   }));
   root.querySelectorAll(".mk-table th[data-k]").forEach((th) => th.setAttribute("aria-sort", th.dataset.k === sort.key ? (sort.dir < 0 ? "descending" : "ascending") : "none"));
@@ -157,7 +158,7 @@ export function mount(el) {
         </div>
         <div class="mk-scroll"><table class="tbl mk-table">
           <thead><tr><th>순위</th><th aria-label="관심·알림"></th><th data-k="market" class="l">종목</th><th data-k="price">현재가</th><th data-k="change">등락률</th>
-            <th data-k="value_24h">거래대금</th><th data-k="high">고가</th><th data-k="low">저가</th><th>구분</th></tr></thead>
+            <th data-k="value_24h">거래대금</th><th data-k="high">고가</th><th data-k="low">저가</th><th title="상장 180일 이내, 유의 종목 표시">비고</th></tr></thead>
           <tbody></tbody></table></div>
       </section>
     </div>`;

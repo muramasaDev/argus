@@ -817,3 +817,38 @@ section.view { display: flex; flex-direction: column; }
 .kv.ctx { grid-template-columns: 1fr; }
 .kv.ctx dd { color: var(--text); }
 
+
+/* ---- 2026-12-31: what can be pressed, and reading size, on the order, chart and market screens ---- */
+/* The narrow rail keeps its names: an icon alone does not say where it leads. */
+.rail-narrow .rail { width: 64px; padding: 8px 4px; }
+.rail-narrow .rail button[data-go] { flex-direction: column; justify-content: center; gap: 4px; height: 48px; margin-bottom: 4px; padding: 0; font-size: 12px; }
+.rail-narrow .rail button[data-go] span { display: block; }
+.rail-narrow .rail-fold { justify-content: center; }
+/* Controls in a screen's own bar are the ones a hand aims at: one height, 28px. Chart panes keep the compact 24px. */
+.view-bar .sgroup button, .an-filters .sgroup button { height: 28px; padding: 0 12px; }
+.view-bar .mc-market { height: 28px; }
+/* A send button that cannot be pressed yet still shows which side it will send. */
+#tk-send:disabled { background: var(--up-bg); color: var(--up); box-shadow: none; }
+#tk-send.sell:disabled { background: var(--down-bg); color: var(--down); }
+#lower-sub { margin-left: auto; }
+.ch-extra .mc-market { max-width: 144px; }
+/* chart screen: the price beside the market, and indicator chips that are also the legend */
+.an-quote { display: inline-flex; align-items: baseline; gap: 8px; margin-left: -8px; white-space: nowrap; }
+.an-quote .mc-px { font-size: 16px; }
+.an-chip { display: inline-flex; align-items: center; gap: 8px; }
+.an-sw { flex: none; width: 12px; height: 2px; }
+.an-x { width: 12px; height: 12px; color: var(--faint); }
+.an-chip:hover .an-x { color: var(--ink); }
+.an-pane-wrap { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; }
+.an-pane-wrap .wt-lbl { margin-right: 0; }
+.an-pane { margin-left: 0; }
+/* pattern watch: a full-width table is read, not scanned in a corner */
+.wt-table { font-size: 14px; }
+.wt-table td { height: 28px; }
+.wt-table td.wt-pat { color: var(--text); }
+.wt-young { margin-left: 8px; }
+/* derivatives: the two sides of a liquidation map are named above the bars */
+.dv-brow { height: 24px; }
+.dv-head { height: 24px; color: var(--faint); font-size: 12px; border-bottom: 1px solid var(--line-soft); }
+.dv-head span:nth-child(2) { text-align: right; }
+.dv-head span:nth-child(3) { text-align: center; }

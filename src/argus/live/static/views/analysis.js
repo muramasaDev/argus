@@ -2,7 +2,7 @@
 // Detection is for monitoring. Its predictive value on this market has not been tested, and the screen says so.
 import { getJson } from "./http.js";
 import { UNITS, INK, makeChart, getCandles } from "./chartkit.js";
-import { markets, fmtPrice } from "../shell.js";
+import { markets, fmtPrice, fmtPct, signClass } from "../shell.js";
 
 const KEY = "argus.analysis.v1";
 const KST = 9 * 3600;
@@ -167,11 +167,20 @@ function controls() {
   press(".an-units", (b) => b.dataset.u === state.unit);
   press(".an-kinds", (b) => state.kinds.includes(b.dataset.k));
   press(".an-sens", (b) => Number(b.dataset.t) === state.threshold);
+  const m = list.find((x) => x.market === state.market);
+  const px = root.querySelector(".an-px"), chg = root.querySelector(".an-chg");
+  px.textContent = m ? fmtPrice(m.price) : ""; px.className = "num mc-px an-px " + (m ? signClass(m.change) : "");
+  chg.textContent = m ? fmtPct(m.change) : ""; chg.className = "num mc-chg an-chg " + (m ? signClass(m.change) : "");
   const chips = root.querySelector(".an-active");
+  let line = 0;      // the same order drawIndicators gives the lines their colours in
   chips.replaceChildren(...state.indicators.map((id) => {
     const b = document.createElement("button");
-    b.className = "chip"; b.setAttribute("aria-pressed", "true"); b.title = "눌러서 제거";
-    b.textContent = meta(id)?.name_ko || id;
+    b.className = "chip an-chip"; b.setAttribute("aria-pressed", "true"); b.title = "눌러서 제거";
+    const sw = document.createElement("i"); sw.className = "an-sw"; sw.style.background = LINE[line % LINE.length];
+    line += (meta(id)?.outputs || []).filter((o) => o.pane === "price" && !o.hidden).length;
+    const name = document.createElement("span"); name.textContent = meta(id)?.name_ko || id;
+    b.append(sw, name);
+    b.insertAdjacentHTML("beforeend", '<svg class="ico an-x" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/></svg>');
     b.onclick = () => { state.indicators = state.indicators.filter((x) => x !== id); save(); controls(); refresh(false); };
     return b;
   }));
@@ -194,10 +203,11 @@ export async function mount(el) {
     <header class="view-bar">
       <h1>차트 분석</h1>
       <select class="mc-market an-market" aria-label="종목"></select>
+      <span class="an-quote"><span class="num mc-px an-px"></span><span class="num mc-chg an-chg"></span></span>
       <div class="sgroup an-units" role="group" aria-label="봉 주기">${UNITS.map(([u, l]) => `<button data-u="${u}">${l}</button>`).join("")}</div>
-      <select class="mc-market an-add" aria-label="가격 지표 추가"><option value="">가격 지표 추가</option></select>
+      <select class="mc-market an-add" aria-label="가격 지표 추가" title="차트 위에 겹쳐 그리는 지표"><option value="">지표 추가</option></select>
       <div class="an-active"></div>
-      <select class="mc-market an-pane" aria-label="보조 지표"><option value="">보조 지표 없음</option></select>
+      <label class="an-pane-wrap"><span class="wt-lbl">보조 지표</span><select class="mc-market an-pane" aria-label="보조 지표" title="차트 아래 칸에 따로 그리는 지표"><option value="">없음</option></select></label>
     </header>
     <div class="an-body">
       <section class="panel an-chart-panel" aria-label="차트">
@@ -209,7 +219,7 @@ export async function mount(el) {
         <div class="ph"><h2 class="ttl">패턴 탐지</h2><span class="sub an-count"></span></div>
         <div class="an-filters">
           <div class="sgroup an-kinds" role="group" aria-label="패턴 종류">${KINDS.map(([k, l]) => `<button data-k="${k}">${l}</button>`).join("")}</div>
-          <div class="an-sens-row"><span>전환 기준 폭</span><div class="sgroup an-sens" role="group" aria-label="전환 기준 폭">${SENS.map(([t, l]) => `<button data-t="${t}">${l}</button>`).join("")}</div></div>
+          <div class="an-sens-row"><span title="직전 고점·저점에서 이만큼 되돌려야 전환점으로 셉니다. 낮출수록 작은 패턴까지 잡습니다">전환 폭</span><div class="sgroup an-sens" role="group" aria-label="전환 기준 폭">${SENS.map(([t, l]) => `<button data-t="${t}">${l}</button>`).join("")}</div></div>
         </div>
         <p class="an-note"></p>
         <div class="mk-scroll"><table class="tbl an-list"><thead><tr><th class="l">확정</th><th class="l">패턴</th><th class="l">방향</th><th class="l">상태</th></tr></thead><tbody></tbody></table>

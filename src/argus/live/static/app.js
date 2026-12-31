@@ -25,7 +25,7 @@
   const css = getComputedStyle(document.documentElement);
   const C = (v) => css.getPropertyValue(v).trim();
   const chartOpts = {
-    layout: { background: { color: "transparent" }, textColor: C("--muted"), fontFamily: C("--sans"), fontSize: 11 },
+    layout: { background: { color: "transparent" }, textColor: C("--muted"), fontFamily: C("--sans"), fontSize: 12 },
     grid: { vertLines: { color: C("--line-soft") }, horzLines: { color: C("--line-soft") } },
     rightPriceScale: { borderColor: C("--line") },
     timeScale: { borderColor: C("--line"), timeVisible: true, secondsVisible: false },
@@ -37,7 +37,7 @@
   let levelPrices = [];
   const candle = chart.addCandlestickSeries({
     upColor: C("--up"), downColor: C("--down"), borderVisible: false, wickUpColor: C("--up"), wickDownColor: C("--down"),
-    priceFormat: { type: "price", precision: 0, minMove: 1 },
+    priceFormat: { type: "custom", minMove: 1, formatter: (v) => Math.round(v).toLocaleString("ko-KR") },      // 68,737,000, not 68737000
     // A resting order or an exit level close to the visible bars stays on the scale; one far away does not flatten the candles.
     autoscaleInfoProvider: (original) => {
       const r = original();
@@ -514,6 +514,7 @@
     send.textContent = buy ? "모의 매수" : "모의 매도";
     send.classList.toggle("sell", !buy);
     send.disabled = buy ? amount < 5000 : !pos;
+    send.title = !send.disabled ? "" : buy ? "금액 5,000원 이상" : "보유 수량 없음";
   }
   const ticketSay = (text, kind) => { const o = $("tk-msg"); o.textContent = text; o.className = "tk-msg " + (kind || ""); };
   $("tk-buy").onclick = () => { T.side = "buy"; ticketSay(""); drawTicket(); };
