@@ -86,6 +86,9 @@ def _rows_cells(exp_id: str, res: dict) -> list[dict]:
         elif exp_id == "EXP-017":
             row = {"market": c["market"].replace("KRW-", ""), "rule": f"펀딩비 {'상위' if c['side'] == 'high' else '하위'} 10%인 날, {c['horizon_days']}일 뒤",
                    "kind": "나머지 날과의 수익률 차이", "val": v.get("diff"), "trades": v.get("flagged")}
+        elif exp_id == "EXP-032":
+            row = {"market": c["market"].replace("KRW-", ""), "rule": f"공포·탐욕 지수 {'극단 공포' if c['state'] == 'fear' else '극단 탐욕'}인 날, {c['horizon_days']}일 뒤",
+                   "kind": "나머지 날과의 수익률 차이", "val": v.get("diff"), "trades": v.get("flagged")}
         elif exp_id == "EXP-020":
             row = {"market": "KRW 신규 상장", "rule": WINDOW[c["window"]], "kind": "기존 종목 대비 수익률", "val": v.get("mean"), "trades": v.get("events")}
         elif exp_id == "EXP-018":
@@ -103,7 +106,7 @@ def _rows(exp_id: str, res: dict) -> list[dict]:
         return _rows_exp010(res)
     if exp_id == "EXP-014":
         return _rows_exp014(res)
-    if exp_id in ("EXP-011", "EXP-012", "EXP-013", "EXP-015", "EXP-016", "EXP-017", "EXP-018", "EXP-019", "EXP-020"):
+    if exp_id in ("EXP-011", "EXP-012", "EXP-013", "EXP-015", "EXP-016", "EXP-017", "EXP-018", "EXP-019", "EXP-020", "EXP-032"):
         return _rows_cells(exp_id, res)
     if exp_id == "EXP-025":      # no mean before the registered count: the row shows progress only
         return [{"market": "선물 신규 상장 (2027년~)", "rule": "둘째 날 공매도 + BTC 매수, 30일 보유, 손절 1.5배 (전진 기록)", "kind": "건당 평균 순수익",
@@ -111,6 +114,10 @@ def _rows(exp_id: str, res: dict) -> list[dict]:
     if exp_id == "EXP-030":      # one rule, one verdict on the months after the source paper's data
         o = res["segments"]["oos"]
         return [{"market": "바이낸스 USDT 무기한", "rule": "14일 수익률 상위 매수·하위 매도, 7일 보유", "kind": "연율 (비용·펀딩비 후)",
+                 "val": o["net"]["ann"], "trades": o["active_days"], "verdict": res["verdict"]}]
+    if exp_id == "EXP-033":      # the same engine as EXP-030 with another ranking
+        o = res["segments"]["oos"]
+        return [{"market": "바이낸스 USDT 무기한", "rule": "30일 최대 일수익률 상위 매수·하위 매도, 7일 보유", "kind": "연율 (비용·펀딩비 후)",
                  "val": o["net"]["ann"], "trades": o["active_days"], "verdict": res["verdict"]}]
     if exp_id == "EXP-028":      # a prediction study: the sign and the test are in the report, there is no return to show
         return [{"market": c["asset"], "rule": f"선물 베이시스 → {c['horizon']}일 뒤 현물 수익률", "kind": "예측 연구",
@@ -184,6 +191,8 @@ TITLES = {
     "EXP-028": "만기 선물 베이시스와 이후 현물 수익률",
     "EXP-029": "결합 점수를 알트코인 16종목에 적용",
     "EXP-030": "선물 종목 간 모멘텀 매수·매도",
+    "EXP-032": "공포·탐욕 지수 극단 뒤의 수익률 (예측 연구)",
+    "EXP-033": "복권 선호: 최대 일수익률 매수·매도",
 }
 
 
