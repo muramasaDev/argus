@@ -462,6 +462,16 @@ def cmd_exp017(a: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_exp051(a: argparse.Namespace) -> int:
+    from argus.experiments import exp051
+
+    res = exp051.main(Path(a.data), a.out)
+    c = res["cells"][0]
+    print(f"validation days {c['val']['days']}, {c['verdict']}")
+    print(f"report: {a.out / 'report.md'}")
+    return 0
+
+
 def cmd_exp016(a: argparse.Namespace) -> int:
     from argus.experiments import exp016
 
@@ -872,6 +882,9 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--out", type=Path, default=Path("docs/experiments/EXP-017"))
     s.add_argument("--fetch", action="store_true", help="download the monthly funding files first (2020-01 to 2025-12)")
     s.set_defaults(fn=cmd_exp017)
+    s = sub.add_parser("exp051", help="next-day returns after abnormal own-volume days, Upbit KRW daily candles")
+    s.add_argument("--out", type=Path, default=Path("docs/experiments/EXP-051"))
+    s.set_defaults(fn=cmd_exp051)
     s = sub.add_parser("exp016", help="daily reversal and momentum by liquidity group, long only")
     s.add_argument("--out", type=Path, default=Path("docs/experiments/EXP-016"))
     s.set_defaults(fn=cmd_exp016)
