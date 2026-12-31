@@ -146,7 +146,7 @@ async function drawFutures() {
 }
 
 // The carry paper books: lowest funding long, highest short, once a week on Bybit USDT perpetuals. No order is sent.
-// EXP-040 leaves a position that stays as it is; EXP-043 trades it back to equal weight each week.
+// EXP-040 leaves a position that stays as it is; EXP-043 trades it back to equal weight each week; EXP-047 is EXP-043 without Innovation Zone contracts.
 let carryBook = "carry";
 const px = (x) => (x == null ? "--" : x.toLocaleString("en-US", { maximumSignificantDigits: 6 }));
 async function drawCarry() {
@@ -159,7 +159,7 @@ async function drawCarry() {
   if (!d || !d.started) {
     stats.innerHTML = ""; body.replaceChildren();
     note.hidden = false;
-    note.textContent = d && d.start ? `2027-01-04 09:00 KST부터 기록합니다. 주문은 나가지 않습니다. 매주 월요일 7일 펀딩비 하위 10분의 1 롱, 상위 10분의 1 숏${d.equal_weight ? ", 남는 종목도 같은 크기로 맞춤" : ""}. ${d.note && !d.note.includes("시작 대기") ? d.note : ""}` : (d && d.note) || "모의 계좌 실행에서만 기록합니다";
+    note.textContent = d && d.start ? `2027-01-04 09:00 KST부터 기록합니다. 주문은 나가지 않습니다. 매주 월요일 7일 펀딩비 하위 10분의 1 롱, 상위 10분의 1 숏${d.innovation === false ? ", 혁신 구역 종목 제외" : ""}${d.equal_weight ? ", 남는 종목도 같은 크기로 맞춤" : ""}. ${d.note && !d.note.includes("시작 대기") ? d.note : ""}` : (d && d.note) || "모의 계좌 실행에서만 기록합니다";
     return;
   }
   const f = d.last_form, v = d.verdict, bp = d.cost == null ? null : d.cost * 1e4, assumed = d.assumed_cost * 1e4;
@@ -167,7 +167,7 @@ async function drawCarry() {
   note.textContent = d.note || (d.positions.length ? "" : f ? `보유 종목 없음 (편입 ${f.eligible}종목)` : "첫 형성 대기 (월요일 09:05 KST 이후)");
   stats.innerHTML = stat("평가자산", usd(d.equity), pnlClass(d.return), `투자원금 대비 ${fmtPct(d.return)}`) +
     stat("펀딩비 수입", usd(d.funding_income, true), pnlClass(d.funding_income), `보유 ${d.held}종목`) +
-    stat("수수료", usd(d.fees), "", `일반 ${(d.fee * 100).toFixed(3)}%, 혁신 구역 ${(d.fee_innovation * 100).toFixed(2)}%`) +
+    stat("수수료", usd(d.fees), "", d.innovation === false ? `체결 금액의 ${(d.fee * 100).toFixed(3)}%` : `일반 ${(d.fee * 100).toFixed(3)}%, 혁신 구역 ${(d.fee_innovation * 100).toFixed(2)}%`) +
     stat("체결 건수", `${d.fills}건`, "", d.equal_weight ? `크기 맞춤 ${d.resized}건, 건너뜀 ${d.skips}건` : `건너뜀 ${d.skips}건`) +
     stat("평균 편도 비용", bp == null ? "--" : `${bp.toFixed(1)}bp`, bp == null ? "" : bp > assumed ? "loss" : "gain", `가정 ${assumed.toFixed(0)}bp`) +
     stat("판정", v ? v.verdict : "대기", "", f ? `${f.week} 편입 ${f.eligible}종목, 한쪽 ${f.k}종목` : `기록 ${d.days}일`);
@@ -228,7 +228,7 @@ export function mount(el) {
         </div>
         <div class="rv-pane" role="tabpanel" id="rv-pane-carry" data-pane="carry" hidden>
           <div class="sgroup rv-ca-book" role="group" aria-label="장부 구성">
-            <button type="button" data-book="carry" aria-pressed="true">종목 유지</button><button type="button" data-book="carry/equal" aria-pressed="false">동일가중</button></div>
+            <button type="button" data-book="carry" aria-pressed="true">종목 유지</button><button type="button" data-book="carry/equal" aria-pressed="false">동일가중</button><button type="button" data-book="carry/core" aria-pressed="false">혁신 구역 제외</button></div>
           <dl class="rv-stats rv-ca-stats"></dl>
           <div class="mk-scroll"><table class="tbl rv-ca"><thead><tr><th class="l">종목</th><th class="l">방향</th><th title="형성 시점 직전 7일 동안 정산된 펀딩비율의 합">7일 펀딩비</th><th>평균단가</th><th>마크 가격</th><th>평가손익</th><th title="보유 중 받은 펀딩비. 낸 금액은 음수">펀딩비</th></tr></thead><tbody></tbody></table>
             <p class="rv-rows-empty rv-ca-note" hidden></p></div>

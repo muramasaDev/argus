@@ -71,7 +71,7 @@ def test_nothing_happens_and_nothing_is_written_before_the_start(tmp_path):
     led = carry.CarryLedger(tmp_path, ex, CFG)
     led.step(START - 1)
     assert ex.calls == [] and not any(tmp_path.iterdir()) and led.note == "2027-01-04 00:00 UTC 시작 대기"
-    assert led.status(START - 1) == {"id": "EXP-040", "rule": carry.RULE, "equal_weight": False, "start": "2027-01-04", "decide_on": "2027-12-31", "note": led.note,
+    assert led.status(START - 1) == {"id": "EXP-040", "rule": carry.RULE, "equal_weight": False, "innovation": True, "start": "2027-01-04", "decide_on": "2027-12-31", "note": led.note,
                                      "seed": 10_000.0, "fee": 0.00055, "fee_innovation": 0.0011, "assumed_cost": 0.0015, "started": False}
 
 
@@ -406,4 +406,39 @@ def test_a_contract_moved_into_the_zone_pays_the_new_fee_from_the_next_formation
     led.step(SECOND)
     close = next(e for e in events(tmp_path, "close") if e["symbol"] == "S00USDT")
     assert close["fee"] == pytest.approx(close["notional"] * 0.0011)
+
+
+# ---- EXP-047: the equal-weight book without the contracts of the Innovation Zone ----
+
+CORE = carry.CORE_CONFIG
+
+
+def test_the_core_book_is_the_equal_weight_book_with_one_difference():
+    assert {k: v for k, v in CORE.items() if k not in ("id", "crypto_kinds")} == {k: v for k, v in EW.items() if k not in ("id", "crypto_kinds")}
+    assert CORE["id"] == "EXP-047" and CORE["crypto_kinds"] == [""] and EW["crypto_kinds"] == ["", "innovation"]
+
+
+def test_the_core_book_never_ranks_a_contract_of_the_innovation_zone_and_says_so(tmp_path):
+    ex = Exchange()
+    ex.kind.update({"S00USDT": "innovation", "S59USDT": "innovation", "S30USDT": "innovation"})
+    led = carry.CarryLedger(tmp_path, ex, CORE)
+    head = led.status(START - 1)
+    assert head["id"] == "EXP-047" and head["innovation"] is False and head["equal_weight"] is True and head["rule"].endswith("혁신 구역 제외")
+    led.step(FIRST)
+    form = events(tmp_path, "form")[-1]
+    held = set(form["longs"]) | set(form["shorts"])
+    assert form["eligible"] == 57 and not held & {"S00USDT", "S59USDT", "S30USDT"}
+    assert all(e["fee"] == pytest.approx(e["notional"] * 0.00055) for e in events(tmp_path, "open"))
+
+
+def test_a_held_contract_moved_into_the_zone_is_closed_at_the_next_formation_at_the_zone_fee(tmp_path):
+    ex = Exchange()
+    led = carry.CarryLedger(tmp_path, ex, CORE)
+    led.step(FIRST)
+    assert "S00USDT" in events(tmp_path, "form")[-1]["longs"]
+    ex.kind["S00USDT"] = "innovation"                              # its funding still ranks it lowest, but it may no longer be ranked
+    led.step(SECOND)
+    close = next(e for e in events(tmp_path, "close") if e["symbol"] == "S00USDT")
+    assert close["fee"] == pytest.approx(close["notional"] * 0.0011)
+    assert "S00USDT" not in led.book.pos and "S00USDT" not in events(tmp_path, "form")[-1]["longs"]
 

@@ -43,6 +43,7 @@ CONFIG = {
     "settle_s": 300.0,
 }
 EW_CONFIG = {**CONFIG, "id": "EXP-043", "equal_weight": True}
+CORE_CONFIG = {**EW_CONFIG, "id": "EXP-047", "crypto_kinds": [""]}      # the same book without the contracts of the Innovation Zone
 RULE = "7일 펀딩비 하위 10분의 1 롱, 상위 10분의 1 숏, 주 1회"
 RULE_EW = RULE + ", 매주 동일가중"
 
@@ -440,7 +441,8 @@ class CarryLedger:
 
     def _status(self, now_ms: int) -> dict:
         cfg, book = self.cfg, self.book
-        head = {"id": cfg["id"], "rule": RULE_EW if cfg.get("equal_weight") else RULE, "equal_weight": bool(cfg.get("equal_weight")), "start": cfg["start"], "decide_on": cfg["decide_on"], "note": self.note, "seed": cfg["seed"],
+        zone = "innovation" in cfg["crypto_kinds"]
+        head = {"id": cfg["id"], "rule": (RULE_EW if cfg.get("equal_weight") else RULE) + ("" if zone else ", 혁신 구역 제외"), "equal_weight": bool(cfg.get("equal_weight")), "innovation": zone, "start": cfg["start"], "decide_on": cfg["decide_on"], "note": self.note, "seed": cfg["seed"],
                 "fee": cfg["fee"], "fee_innovation": cfg["fee_innovation"], "assumed_cost": cfg["assumed_cost"]}
         if now_ms < _ms(cfg["start"]) and not book.fills and not self.days:
             return {**head, "started": False}
@@ -473,3 +475,8 @@ async def handler(request):
 
 async def handler_ew(request):
     return await _answer(request, "carry_ew", EW_CONFIG)
+
+
+async def handler_core(request):
+    return await _answer(request, "carry_core", CORE_CONFIG)
+
