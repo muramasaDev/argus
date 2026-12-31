@@ -12,7 +12,15 @@ const TOPS = [10, 20, 30];
 const DIR = { bullish: ["상승형", "up"], bearish: ["하락형", "down"], neutral: ["중립", "muted"] };
 // A close through the line: above it is 돌파, below it is 이탈. Channels and triangles say which side; the rest follow their direction.
 const broke = (r) => ((r.breakout_direction || (r.direction === "bearish" ? "down" : "up")) === "up" ? "상향 돌파" : "하향 이탈");
-const statusOf = (r) => (r.status === "breakout" ? broke(r) : "확정");
+// A pattern whose target or stop has been touched since is over: by the closed bars first, then by the price now.
+function overBy(r, now) {
+  if (r.reached || r.direction === "neutral") return r.reached;
+  const s = r.direction === "bearish" ? -1 : 1;
+  if (r.stop != null && s * (now - r.stop) <= 0) return "stop";
+  return r.target != null && s * (now - r.target) >= 0 ? "target" : null;
+}
+const OVER = { target: "목표 도달", stop: "손절 이탈" };
+const statusOf = (r, now) => OVER[overBy(r, now)] || (r.status === "breakout" ? broke(r) : "확정");
 
 let root, state, timer = null, seq = 0, data = null;
 
@@ -42,7 +50,7 @@ function draw() {
     const [dir, dc] = DIR[r.direction] || DIR.neutral;
     const now = live.get(r.market)?.price ?? r.last_close;
     const cells = [
-      [r.market.slice(4), "l wt-sym"], ["", "l wt-name"], [r.name_ko, "l wt-pat"], [dir, "l " + dc], [statusOf(r), "l"],
+      [r.market.slice(4), "l wt-sym"], ["", "l wt-name"], [r.name_ko, "l wt-pat"], [dir, "l " + dc], [statusOf(r, now), "l"],
       [kst(r.event_time), "num l"], [r.bars_ago === 0 ? "직전 봉" : `${r.bars_ago}봉 전`, "num"],
       [fmtPrice(now), "num"], [r.target == null ? "--" : fmtPrice(r.target), "num"], [gap(r.target, now), "num wt-gap"],
       [r.stop == null ? "--" : fmtPrice(r.stop), "num"], [gap(r.stop, now), "num wt-gap"],
@@ -65,6 +73,7 @@ function draw() {
       tag.title = "상장 180일 이내 종목은 과거에 기존 종목보다 약했습니다 (EXP-018, EXP-020)";
       tr.cells[1].append(tag);
     }
+    tr.classList.toggle("muted", !!overBy(r, now));
     tr.title = "차트에서 열기";
     tr.onclick = () => { openAnalysis(r.market, state.unit, state.threshold); go("analysis"); };
     tr.onkeydown = (e) => { if (e.key === "Enter") tr.onclick(); };

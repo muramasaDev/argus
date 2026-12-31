@@ -12,6 +12,7 @@ from collections import deque
 from aiohttp import web
 
 KEEP_S = 1800                                   # snapshots kept per market: 30 minutes at one a second
+KEEP_TRADES = 20_000                            # and no more trades than this in those 30 minutes
 MARKET_RE = re.compile(r"^KRW-[A-Z0-9]{1,15}$")
 
 
@@ -23,6 +24,13 @@ def sample(hist: deque, ts_ms: int, asks: list, bids: list) -> bool:
         return False
     hist.append((sec, asks, bids))
     return True
+
+
+def keep_trade(hist: deque, t: dict) -> None:
+    """Append a trade and drop the ones older than the snapshots, so that the map shows trades over its whole width."""
+    hist.append(t)
+    while hist[0]["ts"] < t["ts"] - KEEP_S * 1000:
+        hist.popleft()
 
 
 def rows_since(hist, since: int, limit: int) -> list[list]:
@@ -60,7 +68,7 @@ async def depth_handler(request: web.Request) -> web.Response:
     if m is None:
         raise web.HTTPNotFound(text="이 터미널이 구독하지 않는 종목입니다")
     body = {"market": market, "rows": rows_since(m.depth_hist, since, limit), "walls": walls(m.asks, m.bids),
-            "trades": [[t["ts"], t["p"], t["v"], t["b"]] for t in m.trades if t["ts"] > since * 1000],
+            "trades": [[t["ts"], t["p"], t["v"], t["b"]] for t in m.trade_hist if t["ts"] > since * 1000],
             "markets": list(request.app["engine"].markets)}
     return web.json_response(body, dumps=lambda o: json.dumps(o, ensure_ascii=False, allow_nan=False))
 

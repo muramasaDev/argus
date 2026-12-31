@@ -156,6 +156,26 @@ def _double_bottom_candles(tail=(94, 98, 101, 103, 102, 103)):
     return [{"time": 3600 * i, "open": c, "high": c + 0.2, "low": c - 0.2, "close": c, "volume": 1.0, "value": c} for i, c in enumerate(path)]
 
 
+def test_a_pattern_says_which_level_was_touched_first():
+    bar = lambda lo, hi: {"low": lo, "high": hi}  # noqa: E731
+    f = m.level_reached
+    assert f([bar(99, 104), bar(98, 106)], "bullish", 105, 95) == "target" and f([bar(94, 101), bar(98, 106)], "bullish", 105, 95) == "stop"
+    assert f([bar(94, 106)], "bullish", 105, 95) == "stop"                                 # both in one bar
+    assert f([bar(94, 101)], "bearish", 95, 105) == "target" and f([bar(99, 105)], "bearish", 95, 105) == "stop"
+    assert f([bar(99, 101)], "bullish", 105, None) is None and f([bar(1, 999)], "neutral", 105, 95) is None and f([], "bullish", 1, 2) is None
+
+
+def test_the_map_keeps_the_trades_of_its_half_hour():
+    from collections import deque
+
+    from argus.live import depth_api
+
+    hist = deque(maxlen=depth_api.KEEP_TRADES)
+    for ts in (0, 1_000, 1_800_000, 1_800_500):
+        depth_api.keep_trade(hist, {"ts": ts})
+    assert [t["ts"] for t in hist] == [1_000, 1_800_000, 1_800_500]
+
+
 def test_pattern_watch_lists_standing_recent_patterns_and_skips_failed_markets():
     from argus.live import market_api as m
 

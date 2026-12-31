@@ -362,6 +362,19 @@ SCAN_RECENT = 12         # a pattern is listed while its confirmation or breakou
 SCAN_TTL_S = 120.0
 
 
+def level_reached(after: list[dict], direction: str, target: float | None, stop: float | None) -> str | None:
+    """Which level the closed bars after the event touched first: "target", "stop" or None. A bar that touches both counts as stop."""
+    if direction not in ("bullish", "bearish"):
+        return None
+    up = direction == "bullish"
+    for r in after:
+        if stop is not None and (r["low"] <= stop if up else r["high"] >= stop):
+            return "stop"
+        if target is not None and (r["high"] >= target if up else r["low"] <= target):
+            return "target"
+    return None
+
+
 def recent_patterns(rows: list[dict], threshold: float, recent: int = SCAN_RECENT) -> list[dict]:
     """Harmonic and classical patterns on closed candles whose latest event is within `recent` bars and that still stand.
 
@@ -379,10 +392,11 @@ def recent_patterns(rows: list[dict], threshold: float, recent: int = SCAN_RECEN
         if ago > recent:
             continue
         conv = x.get("convention") or {}
+        target, stop = conv.get("target", conv.get("target1")), conv.get("stop")
         out.append({"kind": x["kind"], "name": x["name"], "name_ko": x["name_ko"], "direction": x["direction"],
                     "status": "breakout" if x.get("breakout_time") else "confirmed", "event_time": event, "bars_ago": ago,
                     "breakout_direction": x.get("breakout_direction"),
-                    "target": conv.get("target", conv.get("target1")), "stop": conv.get("stop")})
+                    "target": target, "stop": stop, "reached": level_reached(rows[index[event] + 1:], x["direction"], target, stop)})
     return out
 
 

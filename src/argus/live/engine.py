@@ -68,6 +68,7 @@ class Market:
         self.ticker_dirty = False
         self._seen: deque = deque(maxlen=2000)
         self.depth_hist: deque = deque(maxlen=depth_api.KEEP_S)   # one book a second, for the depth heatmap
+        self.trade_hist: deque = deque(maxlen=depth_api.KEEP_TRADES)      # and the trades of the same half hour
 
     def add_trade(self, ts: int, price: float, vol: float, is_buy: bool, seq) -> bool:
         if seq in self._seen:  # the snapshot on (re)connect repeats the last trade
@@ -75,6 +76,7 @@ class Market:
         self._seen.append(seq)
         t = {"ts": ts, "p": price, "v": vol, "b": is_buy}
         self.trades.append(t)
+        depth_api.keep_trade(self.trade_hist, t)
         self.new_trades.append(t)
         minute = ts // 60000 * 60
         c = self.candles[-1] if self.candles else None
