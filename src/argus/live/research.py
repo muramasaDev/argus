@@ -122,6 +122,10 @@ def _rows(exp_id: str, res: dict) -> list[dict]:
         o = res["segments"]["oos"]
         return [{"market": "바이낸스 USDT 무기한", "rule": "7일 펀딩비 하위 매수·상위 매도, 7일 보유", "kind": "연율 (비용·펀딩비 후)",
                  "val": o["net"]["ann"], "trades": o["active_days"], "verdict": res["verdict"]}]
+    if exp_id == "EXP-042":      # EXP-041 with every position reset to equal weight each week
+        o = res["segments"]["oos"]
+        return [{"market": "바이낸스 USDT 무기한", "rule": "주 1회 7일 펀딩비 하위 매수·상위 매도, 매주 동일가중", "kind": "연율 (비용·펀딩비 후)",
+                 "val": o["net"]["ann"], "trades": o["active_days"], "verdict": res["verdict"]}]
     if exp_id == "EXP-041":      # the weekly rule of the EXP-040 paper book, on history
         o = res["segments"]["oos"]
         return [{"market": "바이낸스 USDT 무기한", "rule": "주 1회 7일 펀딩비 하위 매수·상위 매도, 남는 종목 유지", "kind": "연율 (비용·펀딩비 후)",
@@ -213,6 +217,7 @@ TITLES = {
     "EXP-038": "결합 점수 매수·매도와 배율별 강제 청산 (선물 5종목)",
     "EXP-039": "종목 간 펀딩비 캐리 매수·매도",
     "EXP-041": "주 1회 펀딩비 캐리 (남는 종목 유지)",
+    "EXP-042": "주 1회 펀딩비 캐리 (매주 동일가중)",
 }
 
 

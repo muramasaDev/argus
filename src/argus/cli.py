@@ -295,6 +295,15 @@ def cmd_exp041(a: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_exp042(a: argparse.Namespace) -> int:
+    from argus.experiments import exp042
+
+    res = exp042.main(Path(a.data), a.out)
+    print(f"verdict: {res['verdict']}")
+    print(f"report: {a.out / 'report.md'}")
+    return 0
+
+
 def cmd_logos(a: argparse.Namespace) -> int:
     from argus.live import logos, market_api
 
@@ -744,6 +753,9 @@ def main(argv: list[str] | None = None) -> int:
     s = sub.add_parser("exp041", help="the weekly funding-carry rule of EXP-040 on Binance history (files on disk only)")
     s.add_argument("--out", type=Path, default=Path("docs/experiments/EXP-041"))
     s.set_defaults(fn=cmd_exp041)
+    s = sub.add_parser("exp042", help="the weekly funding-carry rule reset to equal weight each week (files on disk only)")
+    s.add_argument("--out", type=Path, default=Path("docs/experiments/EXP-042"))
+    s.set_defaults(fn=cmd_exp042)
     s = sub.add_parser("logos", help="keep the logo of every KRW market on this machine for the terminal")
     s.set_defaults(fn=cmd_logos)
     s = sub.add_parser("exp028", help="does the quarterly futures basis predict the next one and three months of spot returns")

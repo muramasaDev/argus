@@ -57,12 +57,16 @@ def legs(p: dict, t: int, cfg: dict = CONFIG) -> tuple[np.ndarray, np.ndarray, n
 
 
 def simulate(p: dict, cfg: dict = CONFIG, cost: float | None = None) -> dict:
-    """Daily results of one book that starts at 1 and reinvests. Components are fractions of the equity at the day's start."""
+    """Daily results of one book that starts at 1 and reinvests. Components are fractions of the equity at the day's start.
+
+    With `equal_weight` in the config (EXP-042) every position that stays is traded back to this week's size, and the
+    amount traded pays the cost. Without it (EXP-041) a position that stays is left as it is.
+    """
     cost = cfg["cost"] if cost is None else cost
     days, o, c, f = p["days"], p["open"], p["close"], p["funding"]
     n = len(days)
     out = {k: np.zeros(n) for k in ("net", "price", "funding", "cost", "bench")}
-    active = np.zeros(n, dtype=bool)
+    active, top = np.zeros(n, dtype=bool), np.zeros(n)
     equity, pos, group, weeks = 1.0, {}, np.array([], dtype=int), []      # pos: symbol index -> [side, notional, last price]
     for d in range(n):
         start, price, fund, fee = equity, 0.0, 0.0, 0.0
@@ -80,6 +84,10 @@ def simulate(p: dict, cfg: dict = CONFIG, cost: float | None = None) -> dict:
             k, joined = len(longs), 0
             if k:
                 size = (start + price - fee) * 0.5 / k
+                if cfg.get("equal_weight"):
+                    for q in pos.values():
+                        fee += cost * abs(size - q[1])
+                        q[1] = size
                 for j, side in target.items():
                     if j in pos or np.isnan(o[d, j]) or np.isnan(c[d, j]):
                         continue
@@ -98,12 +106,13 @@ def simulate(p: dict, cfg: dict = CONFIG, cost: float | None = None) -> dict:
         out["price"][d], out["funding"][d], out["cost"][d] = price / start, fund / start, fee / start
         out["net"][d] = equity / start - 1
         active[d] = bool(pos)
+        top[d] = max((q[1] for q in pos.values()), default=0.0) / equity if equity > 0 else 0.0
         if d >= 1 and len(group):
             with np.errstate(invalid="ignore"):
                 r = c[d, group] / c[d - 1, group] - 1
             if (~np.isnan(r)).any():
                 out["bench"][d] = float(np.nanmean(r))
-    return {**out, "active": active, "weeks": weeks}
+    return {**out, "active": active, "weeks": weeks, "top_weight": top}
 
 
 def evaluate(p: dict, cfg: dict = CONFIG) -> dict:
@@ -122,6 +131,7 @@ def evaluate(p: dict, cfg: dict = CONFIG) -> dict:
             "price_ann": float(run["price"][s].mean() * 365) if s.stop > s.start else None,
             "funding_ann": float(run["funding"][s].mean() * 365) if s.stop > s.start else None,
             "cost_ann": float(run["cost"][s].mean() * 365) if s.stop > s.start else None,
+            "top_weight_max": float(run["top_weight"][s].max()) if s.stop > s.start else None,
         }
     return {"segments": segments, "verdict": base.verdict(segments, cfg)}
 
