@@ -508,6 +508,15 @@ def cmd_spreads(a: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_liqrates(a: argparse.Namespace) -> int:
+    from argus.experiments import liqrates
+
+    res = liqrates.main(Path(a.data), a.out)
+    print(f"symbols: {res['data']['symbols']}")
+    print(f"report: {a.out}")
+    return 0
+
+
 def cmd_hurdle(a: argparse.Namespace) -> int:
     from argus.experiments import hurdle
 
@@ -887,6 +896,9 @@ def main(argv: list[str] | None = None) -> int:
     s = sub.add_parser("hurdle", help="typical move per holding period next to the round-trip cost")
     s.add_argument("--out", type=Path, default=Path("docs/research/COST_HURDLE.md"))
     s.set_defaults(fn=cmd_hurdle)
+    s = sub.add_parser("liqrates", help="how often a leveraged position was liquidated, by contract size, side, leverage and holding time (files on disk only)")
+    s.add_argument("--out", type=Path, default=Path("docs/research/LIQUIDATION_RATES.md"))
+    s.set_defaults(fn=cmd_liqrates)
     s = sub.add_parser("live", help="paper-trading terminal on live Upbit data (no real orders)")
     s.add_argument("--market", nargs="+", default=["KRW-BTC", "KRW-ETH"])
     s.add_argument("--seed", type=float, default=10_000_000, help="paper cash in KRW for a new ledger")
