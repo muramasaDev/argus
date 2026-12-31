@@ -645,7 +645,10 @@ async def ws_handler(request: web.Request) -> web.WebSocketResponse:
                     cmd = json.loads(msg.data)
                 except ValueError:
                     continue
-                if isinstance(cmd, dict):
+                if isinstance(cmd, dict) and str(cmd.get("cmd", "")).startswith("perp_"):
+                    if request.app.get("perp"):      # the paper account for perpetuals asks the exchange, so it answers in its own task
+                        request.app["perp"].spawn(cmd)
+                elif isinstance(cmd, dict):
                     engine.command(cmd)
     finally:
         engine.clients.discard(ws)
@@ -674,7 +677,7 @@ async def _start(app: web.Application) -> None:
         app["tasks"].append(asyncio.create_task(app["shadow"].keep_running()))
     if app.get("futures"):
         app["tasks"].append(asyncio.create_task(app["futures"].keep_running()))
-    for key in ("carry", "carry_ew", "carry_core", "hedge"):
+    for key in ("carry", "carry_ew", "carry_core", "hedge", "perp"):
         if app.get(key):
             app["tasks"].append(asyncio.create_task(app[key].keep_running()))
     if app.get("census"):
@@ -781,6 +784,9 @@ def make_app(engine: Engine, port: int, account=None, liquidation_dir: Path | No
     from argus.live import hedge
 
     app["hedge"] = hedge.HedgeLedger(Path(carry_dir).with_name("hedge")) if carry_dir else None    # spot bought, perpetual sold, four leverage tiers (EXP-049); no order, no key
+    from argus.live import perp
+
+    app["perp"] = perp.PerpAccount(Path(carry_dir).with_name("perp")) if carry_dir else None    # orders typed on the screen for perpetuals, on paper; no order, no key
     from argus.live import census
 
     app["census"] = census.Census(census_dir) if census_dir else None    # one file a day of every KRW market; no order, no key
@@ -794,6 +800,8 @@ def make_app(engine: Engine, port: int, account=None, liquidation_dir: Path | No
         ("GET", f"{api.PREFIX}/paper/carry/equal", carry.handler_ew),
         ("GET", f"{api.PREFIX}/paper/carry/core", carry.handler_core),
         ("GET", f"{api.PREFIX}/paper/hedge", hedge.handler),
+        ("GET", f"{api.PREFIX}/paper/perp", perp.handler),
+        ("GET", f"{api.PREFIX}/paper/perp/quote", perp.handler_quote),
         ("GET", f"{api.PREFIX}/accounts/upbit", account_handler),
         ("GET", f"{api.PREFIX}/accounts/bybit", bybit_handler),
     ])

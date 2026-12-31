@@ -491,7 +491,7 @@
     }
     $("ready-n").textContent = items.length ? "잠금 " + open : "";
   }
-  const SUBS = { account: "수수료 차감 후", log: "결정과 거절 사유", blotter: "수수료 차감 후", research: "사전 기준 판정", ready: "실주문 잠금", racct: "조회 전용" };
+  const SUBS = { account: "수수료 차감 후", log: "결정과 거절 사유", blotter: "수수료 차감 후", research: "사전 기준 판정", ready: "실주문 잠금", racct: "조회 전용", perp: "USDT 무기한" };
   function showLower(which) {
     for (const k of Object.keys(SUBS)) {
       $("view-" + k).hidden = k !== which;
@@ -501,7 +501,7 @@
     try { localStorage.setItem("argus.lower", which); } catch { /* private mode: the choice lasts for this page only */ }
   }
   $("tab-blotter").onclick = () => showLower("blotter");
-  for (const k of ["account", "log", "racct"]) $("tab-" + k).onclick = () => showLower(k);
+  for (const k of ["account", "log", "racct", "perp"]) $("tab-" + k).onclick = () => showLower(k);
 
   // ---------- order ticket (paper, market orders) ----------
   const T = { side: "buy", share: 1 };
@@ -795,11 +795,14 @@
     drawInd(); drawContext();
     chart.timeScale().scrollToRealTime();
     tabIntoView();
+    dispatchEvent(new CustomEvent("argus:selected", { detail: m }));
   }
 
   // ---------- socket ----------
   let ws, retry = 500;
   const send = (o) => ws && ws.readyState === 1 && ws.send(JSON.stringify(o));
+  // A view outside this file sends its command through here and reads back whether the socket took it.
+  addEventListener("argus:send", (e) => { if (ws && ws.readyState === 1) { ws.send(JSON.stringify(e.detail.msg)); e.detail.sent = true; } });
   function connect() {
     ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws");
     ws.onopen = () => { retry = 500; };

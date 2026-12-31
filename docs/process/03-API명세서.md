@@ -41,6 +41,8 @@
 | `/api/v1/paper/carry/equal` | GET | 없음 | `/api/v1/paper/carry`와 같고, `equal_weight`가 `true`이며 `resized`(크기 맞춤 체결 건수), `resized_value`(그 금액), `top_weight`(가장 큰 포지션의 자산 대비 비율)를 함께 준다 | 동일가중 캐리 관찰 장부(EXP-043, `live/carry.py`). 매주 형성 때 남는 포지션을 그 주의 크기로 되돌리고 차이만 호가에 체결한다. 자료는 `data/paper/carry-ew/`. 주문을 보내지 않고 키를 쓰지 않는다. 2027-01-04 00:00 UTC 전에는 `started`가 `false`. 실주문 실행에서는 `started`가 `false`이고 `note`에 사유가 온다 |
 | `/api/v1/paper/carry/core` | GET | 없음 | `/api/v1/paper/carry/equal`과 같고, `innovation`이 `false`다 | 혁신 구역을 뺀 동일가중 캐리 관찰 장부(EXP-047, `live/carry.py`). 형성 시점에 거래소가 혁신 구역으로 분류한 종목은 줄 세우지 않는다. 주문 없음 |
 | `/api/v1/paper/hedge` | GET | 없음 | `id`, `rule`, `leverages`, `start`, `decide_on`, `note`, `seed`, `fee`, `fee_spot`, `fee_innovation`, `assumed_cost`, `started`. 기록이 시작되면 `days`, `events`, `verdict`와 `books`(배율별 `leverage`, `equity`, `return`, `cash`, `fees`, `funding_income`, `fills`, `cost`, `skips`, `closed`, `resized`, `held`, `liquidations`, `lost`, `max_drawdown`, `weeks`, `last_form`, `positions`)를 함께 준다. `positions`의 한 줄은 `symbol`, `signal`, `spot_qty`, `spot_entry`, `spot_last`, `perp_qty`, `perp_entry`, `mark`, `margin`, `liq`(청산가), `value`, `pnl`, `funding`, `opened_at`, `hedged`(매도 다리가 남아 있는지) | 현물 매수 + 무기한 매도 관찰 장부(EXP-049, `live/hedge.py`). 배율 1·3·5·10배 장부를 따로 적는다. 주문 없음, 키 없음 |
+| `/api/v1/paper/perp` | GET | 없음 | 선물 모의 계좌. `enabled`, `seed`, `equity`, `available`, `margin`, `open_pnl`, `realized`, `fees`, `funding`, `liquidations`, `max_positions`, `leverages`, `note`, `ts`, `last`(마지막 주문의 `ts`, `ok`, `text`), `events`, `positions`(종목별 `symbol`, `side`, `leverage`, `qty`, `entry`, `mark`, `value`, `liquidation`, `distance`, `margin`, `funding`, `pnl`, `roe`, `opened_at`). 실주문 세션에서는 `enabled`가 `false`다 | `perp.handler` |
+| `/api/v1/paper/perp/quote` | GET | `symbol`(예: `BTCUSDT`, 대문자·숫자 뒤에 `USDT`) | 주문 창의 예상값 계산용. `symbol`, `listed`. 거래 중인 USDT 무기한이면 `mark`, `bid`, `ask`, `funding_rate`, `next_funding_ms`, `max_leverage`, `mmr`, `fee`, `zone`, `step`, `min_qty`, `min_notional`. 형식이 틀리면 400, 거래소가 답하지 않으면 502 | `perp.handler_quote` |
 | `/api/v1/analysis/indicator` | GET | 쿼리 `market`, `unit`, `count`, `id`, 그 밖의 키는 지표 매개변수 | 지표 계열 | 형성 중인 마지막 봉을 뺀 뒤 계산. 알 수 없는 지표나 범위를 벗어난 값은 400 |
 | `/api/v1/analysis/patterns` | GET | 쿼리 `market`, `unit`, `count`, `kinds`, 그 밖의 키는 탐지 매개변수 | `patterns`, `note_ko` | 위와 같은 봉으로 탐지. `note_ko`는 예측력을 검증하지 않았다는 안내문 |
 | `/api/v1/analysis/scan` | GET | 쿼리 `unit`(15, 60, 240, D), `top`(5~30), `threshold`(0.005~0.05) | `rows`(종목, 패턴, 방향, 상태, 발생 시각, 경과 봉 수, 관례 목표가·손절가), `scanned`, `failed`, `note_ko` | 거래대금 상위 종목마다 봉 200개를 한 번 조회해 최근 12봉 안의 유효한 패턴만 낸다. 결과는 조건별로 2분 캐시, 탐색은 한 번에 하나만. 시세를 아직 못 받았으면 503 |
@@ -151,8 +153,10 @@
 | `order` | `{"cmd":"order","market":"KRW-XRP","side":"buy","krw":100000}` 또는 `{"cmd":"order","market":"KRW-XRP","side":"sell","share":0.5}` | 모의 계좌의 수동 시장가 주문. 매수는 금액, 매도는 보유 수량의 비율(생략하면 전량). 실주문 세션에서는 거절한다. 비상 정지 중에는 매수를 거절한다. 거절 사유는 판단 기록에 `WARN`으로 남는다 |
 | `watch` | `{"cmd":"watch","market":"KRW-SOL"}` | 감시 종목을 하나 늘린다. 형식(`KRW-` + 대문자·숫자 1~12자)과 거래소 상장 여부를 확인하고, 합계 16개까지만 받는다. 시세 구독을 다시 보내고 모든 화면에 `init`을 새로 보낸다. 전략의 대상 종목은 바뀌지 않는다 |
 | `unwatch` | `{"cmd":"unwatch","market":"KRW-SOL"}` | 화면에서 추가한 종목만 뺀다. 보유 중이거나 미체결 주문이 있으면 거절한다 |
+| `perp_order` | `{"cmd":"perp_order","symbol":"BTCUSDT","side":"long","margin":500,"leverage":5}` | 선물 모의 계좌의 시장가 주문. `side`는 `long` 또는 `short`, `margin`은 격리 증거금(USDT), `leverage`는 1부터 계약 한도까지의 정수. 공개 호가로 체결을 계산하고 수량 단위로 내림한다. 같은 방향·같은 배율이면 기존 포지션에 더하고, 반대 방향이나 다른 배율은 거절한다. 거래소로 가는 주문은 없다 |
+| `perp_close` | `{"cmd":"perp_close","symbol":"BTCUSDT","share":1}` | 선물 모의 포지션을 공개 호가로 청산한다. `share`는 비율(생략하면 전량). 그 전에 마크 가격이 청산가에 닿았으면 강제 청산으로 기록하고 거절한다 |
 
-명령에 대한 응답 메시지는 없다. 결과는 다음 `tick`의 `logs`와 `account.risk`로 확인한다. `watch`와 `unwatch`가 받아들여지면 `init`이 다시 온다.
+명령에 대한 응답 메시지는 없다. 결과는 다음 `tick`의 `logs`와 `account.risk`로 확인한다. `watch`와 `unwatch`가 받아들여지면 `init`이 다시 온다. `perp_order`와 `perp_close`의 결과는 `/api/v1/paper/perp`의 `last`와 `events`로 확인한다.
 
 ## 나. 외부 API 목록
 

@@ -1,0 +1,180 @@
+// Order form and positions of the paper account for perpetual contracts: side, leverage, isolated margin, liquidation price.
+// Nothing here reaches an exchange account. The terminal fills a typed order against the public order book.
+import { getJson } from "./http.js";
+
+const $ = (id) => document.getElementById(id);
+const KEY = "argus.perp.v1";
+const state = { on: false, side: "long", lev: 5, symbol: null, quote: null, acct: null, sentAt: 0 };
+
+const usd = (x, d = 2) => (x == null ? "--" : x.toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d }));
+const signed = (x) => (x == null ? "--" : (x > 0 ? "+" : "") + usd(x));
+const px = (x) => (x == null ? "--" : x >= 100000 ? usd(x, 0) : x.toLocaleString("en-US", { maximumSignificantDigits: 6 }));
+const qty = (x) => (x == null ? "--" : x.toLocaleString("en-US", { maximumSignificantDigits: 8 }));
+const pnl = (x) => (x > 0 ? "gain" : x < 0 ? "loss" : "");
+const num = (v) => Number(String(v).replace(/,/g, "")) || 0;
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ on: state.on, side: state.side, lev: state.lev })); } catch { /* private mode */ } };
+
+// The contract of the market shown on the order screen: KRW-BTC is traded there as BTCUSDT.
+function selected() {
+  const tab = document.querySelector('#tabs [aria-selected="true"]');
+  return tab && tab.dataset.m ? tab.dataset.m.replace(/^KRW-/, "") + "USDT" : null;
+}
+
+function say(text, kind) { const m = $("pp-msg"); m.textContent = text; m.className = "tk-msg" + (kind ? " " + kind : ""); }
+
+// What the order would be if it were filled at the best price. The terminal walks the book, so a large order fills worse.
+function estimate() {
+  const q = state.quote, margin = num($("pp-margin").value), free = state.acct ? state.acct.available : null;
+  if (!q || !q.listed) return { why: q ? "바이비트 무기한 계약 없음" : "" };
+  const price = state.side === "long" ? q.ask : q.bid, sign = state.side === "long" ? 1 : -1;
+  if (!price) return { why: "호가 없음" };
+  const steps = q.step > 0 ? Math.floor((margin * state.lev) / price / q.step + 1e-9) : 0;
+  const size = q.step > 0 ? steps * q.step : (margin * state.lev) / price;
+  const out = { price, size, value: size * price, fee: size * price * q.fee, liq: price * (1 - sign * (1 / state.lev - q.mmr)) };
+  if (state.lev > q.max_leverage) out.why = `배율 한도 ${q.max_leverage}x`;
+  else if (!margin) out.why = "";
+  else if (size < q.min_qty || out.value < q.min_notional) out.why = "최소 주문 수량 미만";
+  else if (free != null && margin * (1 + state.lev * q.fee) > free + 1e-9) out.why = "가용 증거금 부족";
+  else out.ok = true;
+  return out;
+}
+
+function drawForm() {
+  const q = state.quote, e = estimate(), long = state.side === "long";
+  $("pp-long").setAttribute("aria-pressed", String(long));
+  $("pp-short").setAttribute("aria-pressed", String(!long));
+  $("pp-symbol").textContent = state.symbol || "--";
+  $("pp-avail").textContent = state.acct && state.acct.enabled ? `가용 ${usd(state.acct.available)} USDT` : "";
+  const levs = ((state.acct && state.acct.leverages) || [1, 3, 5, 10, 20]).filter((l) => !q || !q.listed || l <= q.max_leverage);
+  if (levs.length && !levs.includes(state.lev)) state.lev = levs.filter((l) => l <= state.lev).pop() || levs[0];
+  if ($("pp-levs").dataset.set !== levs.join()) {
+    $("pp-levs").dataset.set = levs.join();
+    $("pp-levs").replaceChildren(...levs.map((l) => {
+      const b = document.createElement("button");
+      b.type = "button"; b.className = "chip"; b.dataset.l = l; b.textContent = l + "x";
+      return b;
+    }));
+  }
+  for (const b of $("pp-levs").children) b.setAttribute("aria-pressed", String(Number(b.dataset.l) === state.lev));
+  $("pp-lev-note").textContent = q && q.listed ? `격리 증거금, 한도 ${q.max_leverage}x` : "격리 증거금";
+  $("pp-px").textContent = px(e.price);
+  $("pp-size").textContent = e.size ? `${qty(e.size)} (${usd(e.value)} USDT)` : "--";
+  $("pp-liq").textContent = e.size ? px(e.liq) : "--";
+  $("pp-fee").textContent = e.size ? `${usd(e.fee)} USDT` : q && q.listed ? `${(q.fee * 100).toFixed(3)}%` : "--";
+  const b = $("pp-send");
+  b.textContent = long ? "모의 롱" : "모의 숏";
+  b.classList.toggle("short", !long);
+  b.disabled = !e.ok || !(state.acct && state.acct.enabled);
+  if (e.why != null && Date.now() - state.sentAt > 4000) say(e.why, e.why ? "err" : "");
+}
+
+function drawAccount() {
+  const a = state.acct;
+  if (!a || !a.enabled) { $("tab-perp").hidden = true; return; }
+  $("perp-n").textContent = a.positions.length || "";
+  $("pp-equity").textContent = usd(a.equity);
+  $("pp-free").textContent = usd(a.available);
+  $("pp-used").textContent = usd(a.margin);
+  // Realized is shown after fees, as an exchange shows it: equity less the seed is this, the open result and the funding.
+  for (const [id, v] of [["pp-open", a.open_pnl], ["pp-real", a.realized - a.fees], ["pp-fund", a.funding]]) { $(id).textContent = signed(v); $(id).className = "num " + pnl(v); }
+  $("pp-real").title = `가격 손익 ${signed(a.realized)}, 수수료 -${usd(a.fees)}`;
+  $("pp-empty").hidden = a.positions.length > 0;
+  $("pp-empty").textContent = a.note || "보유 포지션 없음";
+  document.querySelector(".pp-table").hidden = !a.positions.length;
+  const sure = $("pp-rows").querySelector(".pp-close.sure"), keep = sure && sure.dataset.s, focus = document.activeElement && document.activeElement.dataset && document.activeElement.dataset.s;
+  $("pp-rows").replaceChildren(...a.positions.map((p) => {
+    const tr = document.createElement("tr"), cell = (text, cls) => { const td = document.createElement("td"); td.textContent = text; td.className = "num" + (cls ? " " + cls : ""); tr.append(td); return td; };
+    const first = cell(p.symbol), side = document.createElement("span");
+    first.className = "";
+    side.className = "pp-side " + (p.side === "long" ? "up" : "down"); side.textContent = `${p.side === "long" ? "롱" : "숏"} ${p.leverage}x`;
+    first.append(side);
+    cell(qty(p.qty)); cell(px(p.entry)); cell(px(p.mark));
+    cell(px(p.liquidation)).title = p.distance == null ? "" : `청산 거리 ${(p.distance * 100).toFixed(1)}%`;
+    cell(usd(p.margin));
+    cell(`${signed(p.pnl)} (${p.roe == null ? "--" : (p.roe > 0 ? "+" : "") + (p.roe * 100).toFixed(1) + "%"})`, pnl(p.pnl));
+    cell(signed(p.funding), pnl(p.funding));
+    const td = document.createElement("td"), b = document.createElement("button");
+    b.type = "button"; b.className = "pp-close"; b.dataset.s = p.symbol; b.textContent = "청산";
+    b.setAttribute("aria-label", `${p.symbol} 청산`);
+    if (keep === p.symbol) { b.classList.add("sure"); b.textContent = "확인"; }
+    td.append(b); tr.append(td);
+    tr.title = `증거금 ${usd(p.margin)} USDT, 펀딩비 ${signed(p.funding)} USDT`;      // the two columns a narrow panel leaves out
+    return tr;
+  }));
+  if (focus) { const again = $("pp-rows").querySelector(`[data-s="${CSS.escape(focus)}"]`); if (again) again.focus(); }
+  if (a.last && a.last.ts >= state.sentAt - 2000 && state.sentAt && Date.now() - state.sentAt < 8000) say(a.last.text, a.last.ok ? "done" : "err");
+}
+
+async function loadAccount() {
+  try { state.acct = await getJson("/paper/perp"); } catch { return; }
+  drawAccount(); drawForm();
+}
+async function loadQuote() {
+  const s = selected();
+  if (s !== state.symbol) { state.symbol = s; state.quote = null; drawForm(); }
+  if (!s || !state.on) return;
+  try { const q = await getJson("/paper/perp/quote", { symbol: s }); if (q.symbol === state.symbol) state.quote = q; }
+  catch { if (s === state.symbol) state.quote = null; }
+  drawForm();
+}
+
+function send(msg) {
+  const detail = { msg, sent: false };
+  dispatchEvent(new CustomEvent("argus:send", { detail }));
+  state.sentAt = Date.now();
+  if (!detail.sent) return say("터미널과 연결이 끊겨 주문을 보내지 못했습니다.", "err");
+  say("주문을 보냈습니다.", "done");
+  setTimeout(loadAccount, 700); setTimeout(loadAccount, 2000);
+}
+
+function show(on) {
+  state.on = on;
+  $("tk-spot").setAttribute("aria-pressed", String(!on));
+  $("tk-perp").setAttribute("aria-pressed", String(on));
+  $("view-order").hidden = on;
+  $("pp-form").hidden = !on;
+  $("acct-fee").hidden = on;      // the spot fee; the perpetual's rate is in the form
+  save();
+  if (on) { loadQuote(); loadAccount(); }
+}
+
+export function init() {
+  try { const s = JSON.parse(localStorage.getItem(KEY)); if (s) Object.assign(state, { on: !!s.on, side: s.side === "short" ? "short" : "long", lev: Number(s.lev) || 5 }); } catch { /* first run */ }
+  $("tk-spot").onclick = () => show(false);
+  $("tk-perp").onclick = () => show(true);
+  $("pp-long").onclick = () => { state.side = "long"; save(); drawForm(); };
+  $("pp-short").onclick = () => { state.side = "short"; save(); drawForm(); };
+  $("pp-levs").addEventListener("click", (e) => { const l = e.target.dataset && e.target.dataset.l; if (l) { state.lev = Number(l); save(); drawForm(); } });
+  $("pp-margin").addEventListener("input", (e) => { e.target.value = e.target.value.replace(/[^0-9.]/g, "").replace(/(\..*)\./g, "$1"); drawForm(); });
+  $("pp-fracs").addEventListener("click", (e) => {
+    const f = e.target.dataset && e.target.dataset.f, q = state.quote;
+    if (!f || !state.acct || !state.acct.enabled) return;
+    const most = state.acct.available / (1 + state.lev * (q && q.listed ? q.fee : 0.0011));      // the fee comes out of the same balance
+    $("pp-margin").value = (Math.floor(most * Number(f) * 100) / 100).toFixed(2);
+    drawForm();
+  });
+  $("pp-form").addEventListener("submit", (e) => {
+    e.preventDefault();
+    if ($("pp-send").disabled || !state.symbol) return;
+    send({ cmd: "perp_order", symbol: state.symbol, side: state.side, margin: num($("pp-margin").value), leverage: state.lev });
+    $("pp-margin").value = "";
+    drawForm();
+  });
+  // Closing takes two presses of the same button, the second within three seconds.
+  $("pp-rows").addEventListener("click", (e) => {
+    const b = e.target.closest(".pp-close");
+    if (!b) return;
+    if (!b.classList.contains("sure")) {
+      b.classList.add("sure"); b.textContent = "확인";
+      setTimeout(() => { const now = $("pp-rows").querySelector(`.pp-close.sure[data-s="${CSS.escape(b.dataset.s)}"]`); if (now) { now.classList.remove("sure"); now.textContent = "청산"; } }, 3000);
+      return;
+    }
+    b.classList.remove("sure"); b.textContent = "청산";
+    send({ cmd: "perp_close", symbol: b.dataset.s, share: 1 });
+  });
+  addEventListener("argus:selected", () => setTimeout(loadQuote, 0));
+  show(state.on);
+  loadAccount();
+  setInterval(() => { if (document.body.dataset.view === "trade" && !document.hidden) loadAccount(); }, 5000);
+  setInterval(() => { if (document.body.dataset.view === "trade" && !document.hidden) loadQuote(); }, 3000);
+}

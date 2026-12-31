@@ -11,7 +11,7 @@
 <link rel="apple-touch-icon" href="/static/brand/web/app-dark.png">
 <link rel="manifest" href="/static/brand/manifest.webmanifest">
 <meta name="theme-color" content="#000000">
-<link rel="stylesheet" href="/static/style.css?v=80">
+<link rel="stylesheet" href="/static/style.css?v=83">
 </head>
 <body>
 <header class="top">
@@ -125,6 +125,10 @@
   <aside class="side">
     <section class="panel order" aria-label="주문">
       <div class="ph"><h2 class="ttl">주문</h2> <span class="sub">모의 시장가</span><span class="right sub" id="acct-fee"></span></div>
+      <div class="tk-prod" role="group" aria-label="상품">
+        <button type="button" id="tk-spot" aria-pressed="true">현물</button>
+        <button type="button" id="tk-perp" aria-pressed="false">선물</button>
+      </div>
       <form class="ticket" id="view-order" autocomplete="off">
         <div class="tk-seg" role="group" aria-label="주문 방향">
           <button type="button" id="tk-buy" aria-pressed="true">매수</button>
@@ -150,6 +154,31 @@
         </dl>
         <button type="submit" class="btn" id="tk-send">모의 매수</button>
         <span class="tk-msg" id="tk-msg" role="status"></span>
+      </form>
+      <form class="ticket" id="pp-form" autocomplete="off" hidden>
+        <div class="tk-seg" role="group" aria-label="포지션 방향">
+          <button type="button" id="pp-long" aria-pressed="true">롱</button>
+          <button type="button" id="pp-short" aria-pressed="false">숏</button>
+        </div>
+        <div class="tk-line"><span class="tk-mkt" id="pp-symbol">--</span><span class="sub" id="pp-avail"></span></div>
+        <div class="tk-block">
+          <div class="tk-line"><span class="tk-label" id="pp-lev-ttl">배율</span><span class="sub" id="pp-lev-note">격리 증거금</span></div>
+          <span class="tk-quick pp-levs" role="group" aria-labelledby="pp-lev-ttl" id="pp-levs"></span>
+        </div>
+        <div class="tk-block">
+          <label class="tk-field"><span>증거금</span><input class="num" id="pp-margin" inputmode="decimal" placeholder="0" aria-describedby="pp-msg"><span>USDT</span></label>
+          <span class="tk-quick" role="group" aria-label="가용 증거금 대비 비율" id="pp-fracs">
+          <button type="button" class="chip" data-f="0.1">10%</button><button type="button" class="chip" data-f="0.25">25%</button><button type="button" class="chip" data-f="0.5">50%</button><button type="button" class="chip" data-f="1">전액</button>
+        </span>
+        </div>
+        <dl class="kv tk-est">
+          <div><dt>예상 체결가</dt><dd class="num" id="pp-px">--</dd></div>
+          <div><dt>포지션 규모</dt><dd class="num" id="pp-size">--</dd></div>
+          <div><dt>예상 청산가</dt><dd class="num" id="pp-liq">--</dd></div>
+          <div><dt>수수료</dt><dd class="num" id="pp-fee">--</dd></div>
+        </dl>
+        <button type="submit" class="btn" id="pp-send" disabled>모의 롱</button>
+        <span class="tk-msg" id="pp-msg" role="status"></span>
       </form>
     </section>
 
@@ -188,6 +217,7 @@
       <button class="segb" id="tab-account" role="tab" aria-selected="true" aria-controls="view-account"><span id="acct-ttl">모의 계좌</span></button>
       <button class="segb" id="tab-log" role="tab" aria-selected="false" aria-controls="view-log">판단 기록</button>
       <button class="segb" id="tab-blotter" role="tab" aria-selected="false" aria-controls="view-blotter">거래 내역</button>
+      <button class="segb" id="tab-perp" role="tab" aria-selected="false" aria-controls="view-perp">선물 <span class="num" id="perp-n"></span></button>
       <button class="segb" id="tab-research" role="tab" aria-selected="false" aria-controls="view-research">검증 <span class="num" id="research-n"></span></button>
       <button class="segb" id="tab-ready" role="tab" aria-selected="false" aria-controls="view-ready">실거래 <span class="num" id="ready-n"></span></button>
       <button class="segb" id="tab-racct" role="tab" aria-selected="false" aria-controls="view-racct" hidden>실계좌</button>
@@ -230,6 +260,21 @@
         <tbody id="blotter"></tbody>
       </table>
       <p class="empty" id="blotter-empty">아직 청산된 거래가 없습니다. 전략이 진입 조건을 만족해 매수하고 청산하면, 거래마다 수수료를 뺀 손익과 수익률이 여기에 쌓입니다.</p>
+    </div>
+    <div class="scroll" id="view-perp" role="tabpanel" hidden>
+      <dl class="kv pp-sum">
+        <div><dt>평가자산</dt><dd class="num" id="pp-equity">--</dd></div>
+        <div><dt>가용 증거금</dt><dd class="num" id="pp-free">--</dd></div>
+        <div><dt>사용 증거금</dt><dd class="num" id="pp-used">--</dd></div>
+        <div><dt>평가손익</dt><dd class="num" id="pp-open">--</dd></div>
+        <div><dt>실현손익</dt><dd class="num" id="pp-real">--</dd></div>
+        <div><dt>펀딩비</dt><dd class="num" id="pp-fund">--</dd></div>
+      </dl>
+      <table class="tbl dense pp-table">
+        <thead><tr><th>종목</th><th>수량</th><th>진입가</th><th>마크 가격</th><th>청산가</th><th>증거금</th><th>평가손익</th><th>펀딩비</th><th aria-label="청산"></th></tr></thead>
+        <tbody id="pp-rows"></tbody>
+      </table>
+      <p class="empty" id="pp-empty">보유 포지션 없음</p>
     </div>
     <div class="scroll" id="view-racct" role="tabpanel" hidden>
       <div class="racct" id="racct" hidden>
@@ -298,7 +343,7 @@
 
 <script src="/static/vendor/lightweight-charts.js"></script>
 <script src="/static/position.js?v=4"></script>
-<script src="/static/app.js?v=56"></script>
+<script src="/static/app.js?v=58"></script>
 <!-- No version query here: the views import this module by its plain address, and a second address would load it twice. The server sends no-cache for every static file. -->
 <script type="module" src="/static/shell.js"></script>
 </body>

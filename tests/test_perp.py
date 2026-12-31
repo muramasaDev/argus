@@ -1,0 +1,312 @@
+"""The paper account for perpetuals that takes typed orders: fills, isolated margin, funding and liquidation against a fake exchange."""
+import asyncio
+import json
+from types import SimpleNamespace
+
+import pytest
+from aiohttp import web
+
+from argus.live import carry, perp
+
+M, H = perp.MINUTE_MS, perp.HOUR_MS
+DAY = carry._ms("2027-02-01")
+T0 = DAY + 10 * M + 30_000            # half a minute into 00:10 UTC
+FEE, MMR = perp.CONFIG["fee"], 0.005
+
+
+class Exchange:
+    """Three contracts. The book holds one level on each side, half a spread away from the mark price."""
+
+    def __init__(self):
+        self.mark = {"BTCUSDT": 100.0, "ETHUSDT": 50.0, "NEWUSDT": 1.0}
+        self.kind = {"NEWUSDT": "innovation"}
+        self.max_leverage = {"BTCUSDT": "100", "ETHUSDT": "50", "NEWUSDT": "10"}
+        self.step = {"BTCUSDT": "0.01", "ETHUSDT": "0.1", "NEWUSDT": "1"}
+        self.min_qty = dict(self.step)
+        self.status = {s: "Trading" for s in self.mark}
+        self.depth = {s: 1e6 for s in self.mark}
+        self.rate = {s: 0.0001 for s in self.mark}
+        self.bars: dict[str, dict[int, tuple[float, float]]] = {}      # symbol -> bar start -> (high, low) that differ from the mark
+        self.spread, self.down, self.calls = 0.0004, False, []
+
+    def __call__(self, path, params):
+        s = params.get("symbol")
+        self.calls.append((path, s))
+        if self.down:
+            raise OSError("down")
+        if path == "instruments-info":
+            return {"list": [{"symbol": x, "status": self.status[x], "contractType": "LinearPerpetual", "quoteCoin": "USDT", "baseCoin": x[:-4],
+                              "symbolType": self.kind.get(x, ""), "leverageFilter": {"maxLeverage": self.max_leverage[x]},
+                              "lotSizeFilter": {"qtyStep": self.step[x], "minOrderQty": self.min_qty[x]}} for x in self.mark], "nextPageCursor": ""}
+        if path == "tickers":
+            m = self.mark[s]
+            return {"list": [{"symbol": s, "markPrice": str(m), "bid1Price": str(m * (1 - self.spread / 2)), "ask1Price": str(m * (1 + self.spread / 2)),
+                              "fundingRate": str(self.rate[s]), "nextFundingTime": ""}]}
+        if path == "orderbook":
+            m = self.mark[s]
+            return {"a": [[str(m * (1 + self.spread / 2)), str(self.depth[s])]], "b": [[str(m * (1 - self.spread / 2)), str(self.depth[s])]]}
+        if path == "risk-limit":
+            return {"list": [{"isLowestRisk": 1, "maintenanceMargin": str(MMR)}]}
+        if path == "funding/history":
+            first = -(-params["startTime"] // (8 * H)) * 8 * H
+            return {"list": [{"fundingRateTimestamp": str(t), "fundingRate": str(self.rate[s])} for t in range(first, params["endTime"] + 1, 8 * H)][::-1]}
+        if path == "mark-price-kline":
+            size, m = (H if params["interval"] == "60" else M), self.mark[s]
+            first = -(-params["start"] // size) * size
+            rows = []
+            for t in range(first, params["end"] + 1, size):
+                hi, lo = self.bars.get(s, {}).get(t, (m, m))
+                rows.append([str(t), str(m), str(hi), str(lo), str(m)])
+            return {"list": rows[::-1][:params["limit"]]}
+        raise AssertionError(path)
+
+
+@pytest.fixture
+def ex():
+    return Exchange()
+
+
+@pytest.fixture
+def acct(tmp_path, ex):
+    return perp.PerpAccount(tmp_path / "perp", get=ex)
+
+
+def reopen(acct, ex):
+    return perp.PerpAccount(acct.root, get=ex)
+
+
+def balanced(a):
+    """Everything the account gained or lost is in one of four sums."""
+    st = a.status(0)
+    return st["equity"] - st["open_pnl"] == pytest.approx(st["seed"] + st["realized"] - st["fees"] + st["funding"])
+
+
+def test_liquidation_price_and_quantity_step():
+    assert perp.liquidation_price(1, 100.0, 10.0, 100.0, 0.005) == pytest.approx(90.5)        # a long at 10x
+    assert perp.liquidation_price(-1, 100.0, 10.0, 100.0, 0.005) == pytest.approx(109.5)      # a short at 10x
+    assert perp.liquidation_price(-1, 100.0, 10.0, 1000.0, 0.005) == pytest.approx(199.5)     # 1x: the price has to double
+    assert perp.round_down(99.98004, 0.01) == pytest.approx(99.98)
+    assert perp.round_down(0.3, 0.1) == pytest.approx(0.3)                                    # a multiple stays where it is
+    assert perp.round_down(5.5, 0) == 5.5
+
+
+def test_long_order_posts_margin_and_pays_the_taker_fee(acct, ex):
+    done, text = acct.order("BTCUSDT", "long", 1000, 10, T0)
+    assert done and "롱 10배" in text
+    p = acct.pos["BTCUSDT"]
+    assert p["qty"] == pytest.approx(99.98) and p["entry"] == pytest.approx(100.02)          # 10,000 USDT at the ask, down to the step
+    value = 99.98 * 100.02
+    assert p["margin"] == pytest.approx(value / 10)
+    assert acct.cash == pytest.approx(10_000 - value / 10 - value * FEE)
+    st = acct.status(T0)
+    row = st["positions"][0]
+    assert row["side"] == "long" and row["liquidation"] == pytest.approx(100.02 * (1 - 0.1 + MMR))
+    assert st["margin"] == pytest.approx(value / 10) and st["available"] == pytest.approx(acct.cash)
+    assert st["last"] == {"ts": T0, "ok": True, "text": text}
+    assert balanced(acct)
+
+
+def test_short_order_is_liquidated_above_the_entry(acct):
+    assert acct.order("BTCUSDT", "short", 500, 5, T0)[0]
+    p = acct.pos["BTCUSDT"]
+    assert p["side"] == -1 and p["entry"] == pytest.approx(99.98)                            # sold at the bid
+    assert acct.status(T0)["positions"][0]["liquidation"] == pytest.approx(99.98 * (1 + 0.2 - MMR))
+
+
+@pytest.mark.parametrize("args, why", [
+    (("XYZUSDT", "long", 100, 5), "무기한 계약이 아닙니다"),
+    (("btcusdt", "long", 100, 5), "무기한 계약이 아닙니다"),
+    (("BTCUSDT", "up", 100, 5), "입력하세요"),
+    (("BTCUSDT", "long", 0, 5), "입력하세요"),
+    (("BTCUSDT", "long", "abc", 5), "입력하세요"),
+    (("BTCUSDT", "long", float("nan"), 5), "입력하세요"),
+    (("BTCUSDT", "long", 100, 101), "100배까지"),
+    (("BTCUSDT", "long", 100, 0), "100배까지"),
+    (("BTCUSDT", "long", 100, 2.5), "정수"),
+    (("BTCUSDT", "long", 9_999, 10), "가용 증거금"),                # the margin fits, the fee on ten times that does not
+    (("ETHUSDT", "long", 0.4, 10), "최소 주문 수량"),               # 4 USDT of a contract that trades in tenths
+])
+def test_order_refused_writes_nothing(acct, args, why):
+    done, text = acct.order(*args, T0)
+    assert not done and why in text
+    assert not acct.path.exists() and acct.cash == 10_000 and acct.status(T0)["last"]["ok"] is False
+
+
+def test_thin_book_and_closed_contract_are_refused(acct, ex):
+    ex.depth["BTCUSDT"] = 1.0
+    ex.status["ETHUSDT"] = "Closed"
+    assert "호가 잔량" in acct.order("BTCUSDT", "long", 100, 10, T0)[1]
+    assert "무기한 계약이 아닙니다" in acct.order("ETHUSDT", "long", 100, 10, T0)[1]
+    assert not acct.pos
+
+
+def test_same_side_adds_at_the_average_and_other_orders_are_refused(acct, ex):
+    acct.order("BTCUSDT", "long", 1000, 10, T0)
+    assert "반대 방향" in acct.order("BTCUSDT", "short", 100, 10, T0 + 1000)[1]
+    assert "10배로 열려" in acct.order("BTCUSDT", "long", 100, 5, T0 + 1000)[1]
+    ex.mark["BTCUSDT"] = 110.0
+    assert acct.order("BTCUSDT", "long", 1100, 10, T0 + 2000)[0]
+    p = acct.pos["BTCUSDT"]
+    assert p["qty"] == pytest.approx(99.98 + 99.98)                                         # 11,000 USDT at 110.022 is 99.98 again
+    assert p["entry"] == pytest.approx((100.02 + 110.022) / 2)
+    assert p["margin"] == pytest.approx(99.98 * (100.02 + 110.022) / 10)
+    assert len(acct.status(T0)["positions"]) == 1 and balanced(acct)
+
+
+def test_no_more_positions_than_the_limit(tmp_path, ex):
+    a = perp.PerpAccount(tmp_path / "p", get=ex, cfg={**perp.CONFIG, "max_positions": 1})
+    assert a.order("BTCUSDT", "long", 100, 2, T0)[0]
+    assert "1개까지" in a.order("ETHUSDT", "long", 100, 2, T0)[1]
+    assert a.order("BTCUSDT", "long", 100, 2, T0 + 1000)[0]                                  # adding to the open one is not a new position
+
+
+def test_close_returns_margin_and_price_gain_less_the_fee(acct, ex):
+    acct.order("BTCUSDT", "long", 1000, 10, T0)
+    opened = 99.98 * 100.02
+    ex.mark["BTCUSDT"] = 110.0
+    done, text = acct.close("BTCUSDT", 1, T0 + 2 * M)
+    bid = 110.0 * 0.9998
+    gain, fee = (bid - 100.02) * 99.98, 99.98 * bid * FEE
+    assert done and "손익" in text and not acct.pos
+    assert acct.cash == pytest.approx(10_000 - opened * FEE + gain - fee)
+    assert acct.realized == pytest.approx(gain) and acct.fees == pytest.approx(opened * FEE + fee)
+    assert balanced(acct)
+    assert "청산할 포지션이 없습니다" in acct.close("BTCUSDT", 1, T0 + 3 * M)[1]
+
+
+def test_partial_close_keeps_the_rest_at_the_same_entry(acct, ex):
+    acct.order("BTCUSDT", "short", 1000, 10, T0)
+    before = dict(acct.pos["BTCUSDT"])
+    assert acct.close("BTCUSDT", 0.5, T0 + 2 * M)[0]
+    p = acct.pos["BTCUSDT"]
+    assert p["qty"] == pytest.approx(before["qty"] - perp.round_down(before["qty"] / 2, 0.01))
+    assert p["entry"] == before["entry"] and p["margin"] == pytest.approx(before["margin"] * p["qty"] / before["qty"])
+    assert acct.status(T0)["positions"][0]["liquidation"] == pytest.approx(before["entry"] * (1 + 0.1 - MMR))      # per unit nothing changed
+    assert balanced(acct)
+
+
+def test_close_never_takes_more_than_the_margin(acct, ex):
+    acct.order("BTCUSDT", "long", 1000, 10, T0)
+    margin, fee = acct.pos["BTCUSDT"]["margin"], acct.fees
+    acct.pos["BTCUSDT"]["mmr"] = -1.0          # pretend the mark never reached the liquidation price while the book fell through it
+    ex.mark["BTCUSDT"] = 50.0
+    assert acct.close("BTCUSDT", 1, T0 + 2 * M)[0]
+    assert acct.cash == pytest.approx(10_000 - margin - fee) and balanced(acct)
+
+
+def test_mark_price_at_the_liquidation_price_takes_the_margin(acct, ex):
+    acct.order("BTCUSDT", "long", 1000, 10, T0)
+    margin, cash = acct.pos["BTCUSDT"]["margin"], acct.cash
+    ex.mark["BTCUSDT"] = 91.0
+    acct.step(T0 + 15_000)
+    assert "BTCUSDT" in acct.pos                                                            # 90.52 not reached
+    ex.mark["BTCUSDT"] = 90.5
+    acct.step(T0 + 30_000)
+    assert not acct.pos and acct.cash == cash and acct.realized == pytest.approx(-margin) and acct.liquidations == 1
+    assert acct.status(0)["events"][-1]["kind"] == "LIQ" and balanced(acct)
+    assert "청산할 포지션이 없습니다" in acct.close("BTCUSDT", 1, T0 + 60_000)[1]
+
+
+def test_a_minute_bar_between_two_passes_liquidates_but_the_bar_of_the_order_does_not(acct, ex):
+    acct.order("BTCUSDT", "short", 1000, 10, T0)
+    ex.bars["BTCUSDT"] = {DAY + 10 * M: (120.0, 100.0)}          # the minute the order came in: its high may be from before the order
+    acct.step(T0 + 2 * M)
+    assert "BTCUSDT" in acct.pos
+    ex.bars["BTCUSDT"][DAY + 13 * M] = (109.5, 100.0)            # liquidation price is 99.98 x 1.095 = 109.48
+    acct.step(T0 + 4 * M)
+    assert not acct.pos
+    ev = [json.loads(x) for x in acct.path.read_text(encoding="utf-8").splitlines()][-1]
+    assert ev["kind"] == "liquidation" and ev["ts"] == DAY + 14 * M and ev["price"] == pytest.approx(99.98 * 1.095)
+
+
+def test_closing_a_position_the_mark_already_took_is_refused(acct, ex):
+    acct.order("BTCUSDT", "long", 1000, 10, T0)
+    ex.bars["BTCUSDT"] = {DAY + 12 * M: (100.0, 80.0)}
+    done, text = acct.close("BTCUSDT", 1, T0 + 5 * M)
+    assert not done and "강제 청산" in text and acct.liquidations == 1
+
+
+def test_funding_moves_the_margin_once_and_with_it_the_liquidation_price(acct, ex):
+    acct.order("BTCUSDT", "long", 1000, 10, T0)
+    margin = acct.pos["BTCUSDT"]["margin"]
+    acct.step(DAY + 8 * H + M)
+    paid = -99.98 * 100.0 * 0.0001                                                          # a long pays a positive rate on its value at the mark
+    p = acct.pos["BTCUSDT"]
+    assert p["margin"] == pytest.approx(margin + paid) and p["funding"] == pytest.approx(paid) and acct.funding == pytest.approx(paid)
+    assert acct.status(0)["positions"][0]["liquidation"] == pytest.approx(100.02 * (1 - 0.1 + MMR) - paid / 99.98)
+    acct.step(DAY + 8 * H + 2 * M)
+    acct.step(DAY + 9 * H)
+    assert acct.funding == pytest.approx(paid) and balanced(acct)
+
+
+def test_short_receives_a_positive_rate_and_a_long_gap_is_read_in_hours(acct, ex):
+    acct.order("ETHUSDT", "short", 500, 5, T0)
+    qty = acct.pos["ETHUSDT"]["qty"]
+    ex.calls.clear()
+    acct.step(DAY + 3 * 24 * H + M)
+    assert acct.funding == pytest.approx(9 * qty * 50.0 * 0.0001)                           # nine settlements in three days
+    assert ("mark-price-kline", "ETHUSDT") in ex.calls and "ETHUSDT" in acct.pos
+
+
+def test_an_added_order_settles_what_came_before_it(acct, ex):
+    acct.order("BTCUSDT", "long", 1000, 10, T0)
+    first = acct.pos["BTCUSDT"]["qty"]
+    assert acct.order("BTCUSDT", "long", 1000, 10, DAY + 8 * H + M)[0]
+    assert acct.funding == pytest.approx(-first * 100.0 * 0.0001)                           # the settlement is charged on the quantity held then
+
+
+def test_innovation_zone_contract_pays_its_own_rate(acct):
+    acct.order("NEWUSDT", "long", 100, 10, T0)
+    p = acct.pos["NEWUSDT"]
+    assert p["zone"] == "innovation" and acct.fees == pytest.approx(p["qty"] * p["entry"] * perp.CONFIG["fee_innovation"])
+    assert acct.quote("NEWUSDT")["fee"] == perp.CONFIG["fee_innovation"]
+
+
+def test_quote_gives_what_the_form_needs(acct):
+    q = acct.quote("BTCUSDT")
+    assert q["listed"] and q["max_leverage"] == 100 and q["mmr"] == MMR and q["fee"] == FEE and q["step"] == 0.01 and q["min_qty"] == 0.01
+    assert q["ask"] == pytest.approx(100.02) and q["bid"] == pytest.approx(99.98) and q["mark"] == 100.0
+    assert acct.quote("XYZUSDT") == {"symbol": "XYZUSDT", "listed": False}
+
+
+def test_account_is_rebuilt_from_its_ledger(acct, ex):
+    acct.order("BTCUSDT", "long", 1000, 10, T0)
+    acct.order("ETHUSDT", "short", 500, 5, T0)
+    acct.step(DAY + 8 * H + M)
+    acct.close("ETHUSDT", 0.5, DAY + 9 * H)
+    again = reopen(acct, ex)
+    again.marks = dict(acct.marks)
+    a, b = acct.status(0), again.status(0)
+    for key in ("equity", "available", "margin", "realized", "fees", "funding", "liquidations"):
+        assert b[key] == pytest.approx(a[key]), key
+    assert [(r["symbol"], r["qty"], r["liquidation"]) for r in b["positions"]] == [(r["symbol"], r["qty"], r["liquidation"]) for r in a["positions"]]
+    again.step(DAY + 9 * H + M)                                                             # the settlement of 08:00 is not charged again
+    assert again.funding == pytest.approx(acct.funding)
+
+
+def test_exchange_outage_is_reported_and_nothing_is_written(acct, ex):
+    ex.down = True
+    asyncio.run(acct.command({"cmd": "perp_order", "symbol": "BTCUSDT", "side": "long", "margin": 100, "leverage": 5}))
+    st = acct.status(0)
+    assert st["last"]["ok"] is False and "거래소 조회 실패" in st["last"]["text"] and not acct.path.exists()
+    ex.down = False
+    asyncio.run(acct.command({"cmd": "perp_order", "symbol": "BTCUSDT", "side": "long", "margin": 100, "leverage": 5}))
+    asyncio.run(acct.command({"cmd": "perp_close", "symbol": "BTCUSDT"}))
+    asyncio.run(acct.command({"cmd": "perp_other"}))
+    assert acct.status(0)["last"]["ok"] is True and not acct.pos and len(acct.path.read_text(encoding="utf-8").splitlines()) == 2
+
+
+def test_idle_account_asks_the_exchange_nothing(acct, ex):
+    acct.step(T0)
+    assert ex.calls == []
+
+
+def test_handlers_answer_status_and_refuse_a_malformed_symbol(acct):
+    acct.order("BTCUSDT", "long", 1000, 10, T0)
+    body = json.loads(asyncio.run(perp.handler(SimpleNamespace(app={"perp": acct}))).text)
+    assert body["enabled"] and body["positions"][0]["symbol"] == "BTCUSDT" and body["leverages"] == [1, 3, 5, 10, 20]
+    assert json.loads(asyncio.run(perp.handler(SimpleNamespace(app={}))).text)["enabled"] is False
+    quote = json.loads(asyncio.run(perp.handler_quote(SimpleNamespace(app={"perp": acct}, query={"symbol": "ETHUSDT"}))).text)
+    assert quote["listed"] and quote["max_leverage"] == 50
+    with pytest.raises(web.HTTPBadRequest):
+        asyncio.run(perp.handler_quote(SimpleNamespace(app={"perp": acct}, query={"symbol": "eth/usdt"})))
