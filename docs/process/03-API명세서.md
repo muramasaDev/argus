@@ -34,6 +34,7 @@
 | `/api/v1/accounts/bybit` | GET | 없음 | 바이비트 실계좌 지갑 스냅샷 | 키 없이 시작했으면 `{"linked": false}`. 조회 전용 키만 쓴다 |
 | `/api/v1/market/tickers` | GET | 없음 | 전 KRW 종목 시세 스냅샷 | 서버가 5초마다 받아 둔 값을 그대로 준다 |
 | `/api/v1/market/candles` | GET | 쿼리 `market`, `unit`, `count` | 봉 배열 | 요청 시 거래소에서 받는다. 같은 요청은 2초 동안 캐시 |
+| `/api/v1/market/lift` | GET | 쿼리 `market` | `market`, `time`(직전에 닫힌 15분 봉의 시작, UTC 초), `ratio`(그 봉의 거래대금 ÷ 앞선 23개 봉 자리의 평균, 거래가 없었으면 null), `ret`(봉 수익률), `lift`(EXP-056의 전조 봉이면 true), `in_universe`(그날 거래량 표의 대상 종목인지, 표가 없으면 null) | 표시용. 최근 봉 200개를 거래소에서 받아 메모리에서만 계산한다. 종목마다 15분 봉 하나에 한 번 묻는다. 과거 빈도이고 예측이 아니다 |
 | `/api/v1/paper/trades` | GET | 없음 | `seed`, `stats`, `trades` | 모의 원장의 청산 거래 최근 500건과 요약 수치(`live/perf.py`). 계산할 수 없는 비율은 `null` |
 | `/api/v1/paper/shadow` | GET | 없음 | `id`, `rule`, `rule_status`, `started`, `note`와, 시작 뒤에는 `equity`, `ret`, `benchmark_ret`, `markets`, `curve`, `events`, `verdict` | 알트코인 관찰 장부(EXP-036, `live/shadow.py`). 본 모의 계좌와 현금·포지션을 공유하지 않는다. 2027-01-01 00:00 UTC 전에는 종목도 고르지 않는다. `verdict`는 2027-12-31 전에는 `null`. 실주문 실행에서는 404 |
 | `/api/v1/paper/futures` | GET | 없음 | `id`, `rule`, `rule_status`, `started`, `note`, `seed`, `fee`와, 시작 뒤에는 `signals`(종목별 점수·방향·마크 가격), `books`(배율별 `equity`, `return`, `fees`, `funding`, `liquidations`, `max_drawdown`, `positions`), `days`, `events`, `verdict` | 선물 모의 장부(EXP-037, `live/futures.py`). 바이비트 USDT 무기한 5종목을 배율 1·3·5·10배 장부 네 권에 기록한다. 주문을 보내지 않고 키를 쓰지 않는다. 금액 단위는 USDT. 2027-01-01 00:00 UTC 전에는 `started`가 `false`. `verdict`는 2027-12-31 전에는 `null`. 실주문 세션에서는 기록하지 않는다 |

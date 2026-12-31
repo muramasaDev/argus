@@ -364,3 +364,50 @@ def test_market_data_builds_the_volume_marks_once_a_day_and_drops_them_when_the_
     md2 = m.MarketData(get, clock=lambda: 0.0, now=lambda: next(turns))
     assert md2.build_surge(pause=lambda s: None) is None and md2.surge is None       # the day turned during the pass
 
+
+def _quarter(now_s, back, o=100.0, c=100.0, value=10.0):
+    t = (now_s // 900 - back) * 900
+    return {"time": t, "open": o, "high": max(o, c), "low": min(o, c), "close": c, "volume": 1.0, "value": value}
+
+
+def test_lift_mark_reads_the_bar_that_closed_last_by_the_experiments_definition():
+    from argus.experiments import exp056
+    from argus.live import lift
+
+    now = 1_900_000_000 + 400                                          # 400 s into a quarter hour
+    rows = [_quarter(now, k) for k in range(150, 1, -1)] + [_quarter(now, 1, c=101.0, value=30.0), _quarter(now, 0, c=120.0, value=9e9)]
+    m = lift.mark(rows, now)
+    assert m == {"time": (now // 900 - 1) * 900, "ratio": 3.0, "ret": pytest.approx(0.01), "lift": True}      # the forming bar is not read
+    rows[-2] = _quarter(now, 1, c=99.0, value=30.0)
+    assert lift.mark(rows, now)["lift"] is False and lift.mark(rows, now)["ratio"] == 3.0                    # a lift on a falling bar is not the precursor
+    rows[-2] = _quarter(now, 1, c=101.0, value=30.0)
+    rows[60] = _quarter(now, 150 - 60, c=106.0)                         # a surge bar within the day before
+    assert lift.mark(rows, now)["lift"] is False
+    assert lift.mark(rows[:-2] + rows[-1:], now) == {"time": (now // 900 - 1) * 900, "ratio": None, "ret": None, "lift": False}      # no trade in that slot
+    assert lift.mark([], now)["ratio"] is None and exp056.CONFIG["min_value_ratio"] == 2.4
+
+
+def test_market_data_asks_for_the_lift_once_per_bar_and_market():
+    from datetime import datetime, timezone
+
+    clock = [datetime(2030, 3, 10, 0, 20, tzinfo=timezone.utc)]
+    asked = []
+
+    def get(path, params):
+        asked.append((path, params["market"]))
+        now_s = int(clock[0].timestamp())
+        return [{"candle_date_time_utc": datetime.fromtimestamp((now_s // 900 - k) * 900, timezone.utc).strftime("%Y-%m-%dT%H:%M:%S"), "opening_price": 100.0,
+                 "high_price": 101.0, "low_price": 100.0, "trade_price": 101.0 if k == 1 else 100.0, "candle_acc_trade_volume": 1.0,
+                 "candle_acc_trade_price": 50.0 if k == 1 else 10.0} for k in range(150)]
+
+    md = m.MarketData(get=get, now=lambda: clock[0])
+    a = md.lift("KRW-AAA")
+    assert a["lift"] is True and a["ratio"] == 5.0 and a["in_universe"] is None and a["market"] == "KRW-AAA"
+    md.lift("KRW-AAA")
+    assert asked == [("candles/minutes/15", "KRW-AAA")]
+    md.surge = {"day": "2030-03-10", "z": {"KRW-AAA": 0.1}, "top": []}
+    assert md.lift("KRW-AAA")["in_universe"] is True and md.lift("KRW-BBB")["in_universe"] is False
+    clock[0] = datetime(2030, 3, 10, 0, 31, tzinfo=timezone.utc)        # the next quarter hour: asked again, the old slot dropped
+    md.lift("KRW-AAA")
+    assert len(asked) == 3 and all(k[1] == int(clock[0].timestamp()) // 900 for k in md._lift)
+

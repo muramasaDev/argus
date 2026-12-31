@@ -90,6 +90,7 @@ class MarketData:
         self._day_candles: dict[str, int] = {}       # market -> daily candles seen, asked for at most YOUNG_DAYS + 1
         self._day_candles_at: dict[str, float] = {}
         self.surge: dict | None = None               # EXP-051's sort on the latest daily candles; None until the first pass ends
+        self._lift: dict[tuple, dict] = {}           # (market, quarter-hour slot) -> the mark of the bar that closed last
 
     def listing(self) -> dict[str, dict]:
         if self._clock() - self._names_at > LISTING_TTL_S:
@@ -197,6 +198,20 @@ class MarketData:
                 self.error = f"{type(e).__name__}: {e}"[:200]
             await asyncio.sleep(TICKER_POLL_S)
 
+    def lift(self, market: str) -> dict:
+        """The last closed quarter-hour bar against the hours before it (EXP-056), asked once per bar and market."""
+        from argus.live import lift
+
+        now_s = int(self._now().timestamp())
+        key = (market, now_s // lift.BAR_S)
+        if key not in self._lift:
+            for k in [k for k in self._lift if k[1] != key[1]]:
+                del self._lift[k]
+            self._lift[key] = lift.mark(fetch_candles(market, "15", lift.BARS, self._get), now_s)
+        t = self.surge
+        known = bool(t) and t["day"] == self._now().strftime("%Y-%m-%d")
+        return {"market": market, **self._lift[key], "in_universe": market in t["z"] if known else None}
+
     def candles(self, market: str, unit: str, count: int) -> list[dict]:
         key, now = (market, unit, count), self._clock()
         hit = self._candles.get(key)
@@ -243,6 +258,17 @@ async def candles_handler(request: web.Request) -> web.Response:
     return _json({"market": market, "unit": unit, "candles": rows})
 
 
+async def lift_handler(request: web.Request) -> web.Response:
+    market = request.query.get("market", "")
+    if not MARKET_RE.match(market):
+        raise web.HTTPBadRequest(text="market은 KRW-BTC 형식이어야 합니다")
+    md: MarketData = request.app["market_data"]
+    try:
+        return _json(await asyncio.to_thread(md.lift, market))
+    except Exception as e:
+        raise web.HTTPBadGateway(text=f"거래소 조회 실패: {type(e).__name__}") from None
+
+
 async def logo_handler(request: web.Request) -> web.Response:
     from argus.live import logos
 
@@ -261,7 +287,7 @@ async def logo_handler(request: web.Request) -> web.Response:
 
 def routes() -> list[tuple[str, str, object]]:
     return [("GET", "/api/v1/market/tickers", markets_handler), ("GET", "/api/v1/market/candles", candles_handler),
-            ("GET", "/api/v1/market/logo", logo_handler)]
+            ("GET", "/api/v1/market/logo", logo_handler), ("GET", "/api/v1/market/lift", lift_handler)]
 
 
 # ---- indicators and patterns on exchange candles at the requested timeframe ----

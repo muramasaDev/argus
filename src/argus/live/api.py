@@ -25,6 +25,7 @@ PREFIX = "/api/v1"
 DOC: dict[str, tuple[str, str]] = {
     "/market/tickers": ("market", "전 KRW 종목 시세 스냅샷"),
     "/market/candles": ("market", "거래소 봉 (종목, 주기, 개수)"),
+    "/market/lift": ("market", "직전 15분 봉의 거래대금 배수와 급증 여부 (EXP-056의 정의, 표시용)"),
     "/market/depth": ("market", "이 터미널이 기록한 호가 잔량 스냅샷"),
     "/market/logo": ("market", "종목 로고 이미지 (PNG, 이 PC에 보관)"),
     "/analysis/catalog": ("analysis", "지표와 패턴의 매개변수 목록"),

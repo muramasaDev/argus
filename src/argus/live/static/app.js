@@ -458,6 +458,21 @@
   $("tab-blotter").onclick = () => showLower("blotter");
   for (const k of ["account", "log", "racct", "perp"]) $("tab-" + k).onclick = () => showLower(k);
 
+  // ---------- traded value of the last closed quarter-hour bar against the hours before (EXP-056): shown, never acted on ----------
+  const LIFT_NOTE = "거래대금이 2.4배 이상으로 늘며 오른 봉입니다. 2024~2025년에 이런 봉 뒤 60분은 다른 봉보다 평균 0.10% 낮았습니다 (EXP-056). 과거 빈도이고 예측이 아닙니다";
+  const LIFT_BASE = "직전에 닫힌 15분 봉의 거래대금을 그 앞 6시간 평균으로 나눈 값";
+  async function drawLift() {
+    const market = S.sel, o = $("tk-lift");
+    if (!market) return;
+    let d = null;
+    try { const r = await fetch(`${API}/market/lift?${new URLSearchParams({ market })}`); d = r.ok ? await r.json() : null; } catch { d = null; }
+    if (market !== S.sel) return;
+    o.textContent = !d || d.ratio == null ? "--" : d.ratio.toFixed(1) + "배" + (d.lift ? " 급증" : "");
+    o.className = "num" + (d && d.lift ? " warn" : "");
+    $("tk-lift-row").title = d && d.lift ? LIFT_NOTE : LIFT_BASE;
+  }
+  setInterval(() => { if (document.body.dataset.view === "trade") drawLift(); }, 60000);
+
   // ---------- order ticket (paper, market orders) ----------
   const T = { side: "buy", share: 1 };
   const num = (v) => Number(String(v).replace(/[^0-9.]/g, "")) || 0;
@@ -759,6 +774,7 @@
     delete S.lastPx[m];
     drawHeader(); drawBook(); drawTape(); drawChart(); drawFlow(); drawStatus(); drawPosition(); drawTicket();
     drawInd(); drawContext();
+    $("tk-lift").textContent = "--"; $("tk-lift").className = "num"; drawLift();
     chart.timeScale().scrollToRealTime();
     tabIntoView();
     dispatchEvent(new CustomEvent("argus:selected", { detail: m }));
