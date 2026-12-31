@@ -304,6 +304,15 @@ def cmd_exp042(a: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_exp048(a: argparse.Namespace) -> int:
+    from argus.experiments import exp048
+
+    res = exp048.main(Path(a.data), a.out)
+    print(f"verdict: {res['verdict']}")
+    print(f"report: {a.out / 'report.md'}")
+    return 0
+
+
 def cmd_exp046(a: argparse.Namespace) -> int:
     from argus.experiments import exp046
 
@@ -800,6 +809,9 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--fetch", action="store_true", help="download the spot daily bars of every perpetual on disk that has a spot pair, delisted ones included")
     s.add_argument("--out", type=Path, default=Path("docs/experiments/EXP-046"))
     s.set_defaults(fn=cmd_exp046)
+    s = sub.add_parser("exp048", help="the spot-perpetual pair held while its funding stays positive (files on disk only)")
+    s.add_argument("--out", type=Path, default=Path("docs/experiments/EXP-048"))
+    s.set_defaults(fn=cmd_exp048)
     s = sub.add_parser("logos", help="keep the logo of every KRW market on this machine for the terminal")
     s.set_defaults(fn=cmd_logos)
     s = sub.add_parser("exp028", help="does the quarterly futures basis predict the next one and three months of spot returns")

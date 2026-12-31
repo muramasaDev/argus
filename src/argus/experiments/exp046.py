@@ -88,7 +88,7 @@ def squeezes(p: dict, cfg: dict = CONFIG) -> list[dict]:
     out, held = [], np.array([], dtype=int)
     for d in range(1, len(p["days"])):
         if exp041.is_monday(p["days"][d]):
-            held = top_funding(p, d - 1, cfg)[2]
+            held = exp041.FORMERS[cfg["former"]](p, d - 1, cfg)[2]
         for j in held:
             a, b = p["close"][d - 1, j], p["close"][d, j]
             if not np.isnan(a) and not np.isnan(b) and b / a - 1 > cfg["squeeze"]:
