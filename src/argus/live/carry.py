@@ -4,6 +4,9 @@ Once a week the book ranks the contracts by the funding of the last seven days, 
 highest tenth short, and fills every change against the public order book. Rule, sizing and verdict were fixed in
 docs/research/EXPERIMENTS.md section 53 before the record began. Nothing here can send an order and no key is used.
 The verdict is about the cost assumption of EXP-039 (15 basis points one way), not about the return.
+
+EXP-043 is a second book with one more step: at each formation a position that stays is traded back to this
+week's size, and only the difference is filled (section 56). The two books do not read each other.
 """
 from __future__ import annotations
 
@@ -37,7 +40,9 @@ CONFIG = {
     "every_s": 600.0,
     "settle_s": 300.0,
 }
+EW_CONFIG = {**CONFIG, "id": "EXP-043", "equal_weight": True}
 RULE = "7일 펀딩비 하위 10분의 1 롱, 상위 10분의 1 숏, 주 1회"
+RULE_EW = RULE + ", 매주 동일가중"
 
 
 def week_start(ms: int) -> int:
@@ -115,7 +120,8 @@ class Book:
         self.path, self.seed, self.fee = Path(path), seed, fee
         self.cash, self.pos = seed, {}
         self.fees = self.funding = 0.0
-        self.closed = self.skips = 0
+        self.closed = self.skips = self.resized = 0
+        self.resized_value = 0.0
         self.fills: list[tuple[int, float, float]] = []      # (time, notional, one-way cost as a share of the notional)
         self.formed: dict[str, dict] = {}                    # Monday (UTC day) -> the formation of that week
         self.target: dict[str, int] = {}
@@ -146,6 +152,16 @@ class Book:
             self._fill(ev)
             self.cash += p["side"] * p["qty"] * (ev["price"] - p["entry"])
             self.closed += 1
+        elif k == "resize":      # dqty above zero adds at the fill price, below zero closes that much and realises its result
+            p = self.pos[s]
+            self._fill(ev)
+            if ev["dqty"] > 0:
+                p["entry"] = (p["entry"] * p["qty"] + ev["price"] * ev["dqty"]) / (p["qty"] + ev["dqty"])
+            else:
+                self.cash += p["side"] * -ev["dqty"] * (ev["price"] - p["entry"])
+            p["qty"] += ev["dqty"]
+            self.resized += 1
+            self.resized_value += ev["notional"]
         elif k == "funding":
             p = self.pos[s]
             self.cash -= ev["paid"]
@@ -245,8 +261,9 @@ class CarryLedger:
             except Exception as e:      # tried again at the next pass; a position whose funding is unknown is not closed
                 self._say(now_ms, "WARN", s, f"펀딩비 정산을 미룸 ({type(e).__name__})")
         joining = [s for s in target if s not in book.pos or s in leaving] if plan else []
+        staying = [s for s in target if s in book.pos and s not in leaving] if plan and cfg.get("equal_weight") else []
         books = {}
-        for s in dict.fromkeys([x for x in leaving if x in due] + joining):
+        for s in dict.fromkeys([x for x in leaving if x in due] + joining + staying):
             try:
                 books[s] = futures.order_book(self._get, s)
             except Exception:
@@ -271,18 +288,24 @@ class CarryLedger:
     def _form(self, plan: dict, books: dict, closed: int, now_ms: int) -> None:
         book, k = self.book, plan["k"]
         kept = sum(1 for s, side in plan["target"].items() if s in book.pos and book.pos[s]["side"] == side)
-        opened = 0
+        opened = resized = 0
         if not k:
             book.write({"kind": "skip", "symbol": None, "ts": now_ms, "reason": f"편입 종목 {plan['eligible']}개 ({self.cfg['min_symbols']}개 미만)"})
             self._say(now_ms, "SKIP", "", f"편입 종목 {plan['eligible']}개: 이번 주는 열지 않음")
         else:
             notional = book.equity(self.marks) * 0.5 / k      # one size for every position opened this week
+            if self.cfg.get("equal_weight"):
+                for s, side in plan["target"].items():
+                    if s in book.pos and book.pos[s]["side"] == side:
+                        resized += self._resize(s, notional, books.get(s), now_ms)
             for s, side in plan["target"].items():
                 if s not in book.pos:
                     opened += self._open(s, side, notional, plan["signals"][s], books.get(s), now_ms)
         book.write({"kind": "form", "ts": now_ms, "week": _day(week_start(now_ms)), "instruments": plan["instruments"], "candidates": plan["candidates"],
-                    "eligible": plan["eligible"], "k": k, "longs": plan["longs"], "shorts": plan["shorts"], "kept": kept, "opened": opened, "closed": closed})
-        self._say(now_ms, "FORM", "", f"편입 {plan['eligible']}종목, 한쪽 {k}종목, 유지 {kept}, 신규 {opened}, 청산 {closed}")
+                    "eligible": plan["eligible"], "k": k, "longs": plan["longs"], "shorts": plan["shorts"], "kept": kept, "opened": opened, "closed": closed,
+                    **({"resized": resized} if self.cfg.get("equal_weight") else {})})
+        self._say(now_ms, "FORM", "", f"편입 {plan['eligible']}종목, 한쪽 {k}종목, 유지 {kept}, 신규 {opened}, 청산 {closed}"
+                  + (f", 크기 맞춤 {resized}" if self.cfg.get("equal_weight") else ""))
 
     @staticmethod
     def _quote(ob) -> tuple[float, float, float] | None:
@@ -304,6 +327,34 @@ class CarryLedger:
                          "notional": notional, "fee": notional * self.cfg["fee"], "signal": signal})
         self._say(now_ms, "ENTRY", s, f"{'롱' if side > 0 else '숏'} {notional:,.0f} USDT, 7일 펀딩비 {signal * 100:+.3f}%")
         return 1
+
+    def _resize(self, s: str, notional: float, ob, now_ms: int) -> int:
+        """Trade a position that stays back to this week's size at the order book. Only the difference is filled."""
+        p, q = self.book.pos[s], self._quote(ob)
+        diff = notional - p["qty"] * q[0] if q else 0.0
+        if q and abs(diff) <= 1e-9 * notional:
+            return 0
+        dqty = price = None
+        if q and diff > 0:
+            got = futures.take_value(ob[0] if p["side"] > 0 else ob[1], diff)
+            dqty, price = got if got else (None, None)
+        elif q:
+            dqty = -min(-diff / q[0], p["qty"])
+            price = futures.take_qty(ob[1] if p["side"] > 0 else ob[0], -dqty)
+        if price is None:
+            self.book.write({"kind": "skip", "symbol": s, "ts": now_ms, "side": p["side"] if diff >= 0 else -p["side"], "notional": abs(diff),
+                             "reason": "크기 맞춤 호가 없음" if q is None else "크기 맞춤 호가 부족"})
+            self._say(now_ms, "SKIP", s, "호가가 모자라 크기를 맞추지 못함")
+            return 0
+        value = abs(dqty) * price
+        self.book.write({"kind": "resize", "symbol": s, "ts": now_ms, "side": p["side"], "dqty": dqty, "price": price, "mid": q[0], "bid": q[1], "ask": q[2],
+                         "notional": value, "fee": value * self.cfg["fee"], "target": notional})
+        return 1
+
+    def _top_weight(self, equity: float) -> float:
+        """The largest position as a share of the equity, at the marks."""
+        sizes = [p["qty"] * (self.marks.get(s) or p["entry"]) for s, p in self.book.pos.items()]
+        return max(sizes) / equity if sizes and equity > 0 else 0.0
 
     def _close(self, s: str, ob, now_ms: int, reason: str) -> int:
         p = self.book.pos[s]
@@ -327,7 +378,8 @@ class CarryLedger:
         day = _day(now_ms - DAY_MS)
         if day < self.cfg["start"] or any(d["day"] == day for d in self.days):
             return
-        rec = {"day": day, "ts": now_ms, "equity": self.book.equity(self.marks), "cash": self.book.cash, "held": len(self.book.pos)}
+        eq = self.book.equity(self.marks)
+        rec = {"day": day, "ts": now_ms, "equity": eq, "cash": self.book.cash, "held": len(self.book.pos), "top_weight": self._top_weight(eq)}
         self.days.append(rec)
         self.root.mkdir(parents=True, exist_ok=True)
         with open(self.root / "days.jsonl", "a", encoding="utf-8") as f:
@@ -364,7 +416,8 @@ class CarryLedger:
         days = [d for d in self.days if d["day"] <= self.cfg["decide_on"]]
         forms = [f for f in self.book.formed.values() if f["k"]]
         out.update(equity=days[-1]["equity"] if days else self.cfg["seed"], days=len(days), funding_income=-self.book.funding, fees=self.book.fees,
-                   max_drawdown=self._drawdown(), weeks=len(self.book.formed),
+                   max_drawdown=self._drawdown(), weeks=len(self.book.formed), resized=self.book.resized, resized_value=self.book.resized_value,
+                   top_weight_max=max((d.get("top_weight", 0.0) for d in days), default=0.0),
                    turnover=(sum(f["opened"] for f in forms) / sum(2 * f["k"] for f in forms)) if forms else None)
         out["return"] = out["equity"] / self.cfg["seed"] - 1
         self.root.mkdir(parents=True, exist_ok=True)
@@ -377,7 +430,7 @@ class CarryLedger:
 
     def _status(self, now_ms: int) -> dict:
         cfg, book = self.cfg, self.book
-        head = {"id": cfg["id"], "rule": RULE, "start": cfg["start"], "decide_on": cfg["decide_on"], "note": self.note, "seed": cfg["seed"],
+        head = {"id": cfg["id"], "rule": RULE_EW if cfg.get("equal_weight") else RULE, "equal_weight": bool(cfg.get("equal_weight")), "start": cfg["start"], "decide_on": cfg["decide_on"], "note": self.note, "seed": cfg["seed"],
                 "fee": cfg["fee"], "assumed_cost": cfg["assumed_cost"]}
         if now_ms < _ms(cfg["start"]) and not book.fills and not self.days:
             return {**head, "started": False}
@@ -389,15 +442,24 @@ class CarryLedger:
                for s, p in sorted(book.pos.items(), key=lambda x: (-x[1]["side"], x[0]))]
         return {**head, "started": True, "equity": eq, "return": eq / book.seed - 1, "cash": book.cash, "fees": book.fees, "funding_income": -book.funding,
                 "fills": n, "cost": cost, "skips": book.skips, "closed": book.closed, "held": len(book.pos), "max_drawdown": self._drawdown(eq),
+                "resized": book.resized, "resized_value": book.resized_value, "top_weight": self._top_weight(eq),
                 "weeks": len(book.formed), "days": len(self.days), "positions": pos,
                 "last_form": None if last is None else {x: last[x] for x in ("week", "ts", "instruments", "candidates", "eligible", "k", "kept", "opened", "closed")},
                 "events": list(self.events)[-50:], "verdict": self.verdict(now_ms) if (self.root / "verdict.json").exists() else None}
 
 
-async def handler(request):
+async def _answer(request, key: str, cfg: dict):
     from aiohttp import web
 
-    book = request.app.get("carry")
+    book = request.app.get(key)
     if book is None:
-        return web.json_response({"id": CONFIG["id"], "started": False, "note": "실주문 세션에서는 기록하지 않습니다"}, dumps=lambda o: json.dumps(o, ensure_ascii=False))
+        return web.json_response({"id": cfg["id"], "started": False, "note": "실주문 세션에서는 기록하지 않습니다"}, dumps=lambda o: json.dumps(o, ensure_ascii=False))
     return web.json_response(await asyncio.to_thread(book.status, int(time.time() * 1000)), dumps=lambda o: json.dumps(o, ensure_ascii=False))
+
+
+async def handler(request):
+    return await _answer(request, "carry", CONFIG)
+
+
+async def handler_ew(request):
+    return await _answer(request, "carry_ew", EW_CONFIG)

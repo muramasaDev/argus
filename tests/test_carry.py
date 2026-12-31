@@ -70,7 +70,7 @@ def test_nothing_happens_and_nothing_is_written_before_the_start(tmp_path):
     led = carry.CarryLedger(tmp_path, ex, CFG)
     led.step(START - 1)
     assert ex.calls == [] and not any(tmp_path.iterdir()) and led.note == "2027-01-04 00:00 UTC 시작 대기"
-    assert led.status(START - 1) == {"id": "EXP-040", "rule": carry.RULE, "start": "2027-01-04", "decide_on": "2027-12-31", "note": led.note,
+    assert led.status(START - 1) == {"id": "EXP-040", "rule": carry.RULE, "equal_weight": False, "start": "2027-01-04", "decide_on": "2027-12-31", "note": led.note,
                                      "seed": 10_000.0, "fee": 0.00055, "assumed_cost": 0.0015, "started": False}
 
 
@@ -282,3 +282,83 @@ def test_funding_history_is_paged_past_two_hundred_rows():
     ex = Exchange()
     rows = carry.fundings(ex, "S00USDT", START, START + 250 * 8 * H)
     assert len(rows) == 250 and rows[0][0] == START + 8 * H and rows[-1][0] == START + 250 * 8 * H and len({t for t, _ in rows}) == 250
+
+
+# ---- EXP-043: the same book traded back to equal weight at each formation ----
+
+EW = carry.EW_CONFIG
+FIRST, SECOND = START + 5 * 60_000, START + W + 5 * 60_000
+
+
+def test_the_equal_weight_config_differs_in_two_keys_and_its_book_is_its_own(tmp_path):
+    assert {k: v for k, v in EW.items() if k not in ("id", "equal_weight")} == {k: v for k, v in CFG.items() if k != "id"}
+    assert EW["id"] == "EXP-043" and EW["equal_weight"] is True and "equal_weight" not in CFG
+    a, b = carry.CarryLedger(tmp_path / "carry", Exchange(), CFG), carry.CarryLedger(tmp_path / "carry-ew", Exchange(), EW)
+    a.step(FIRST), b.step(FIRST)
+    first = [events(tmp_path / x) for x in ("carry", "carry-ew")]
+    assert first[1][-1].pop("resized") == 0 and first[0] == first[1]      # with nothing held yet the first week is the same book
+    assert a.status(FIRST)["equal_weight"] is False and b.status(FIRST)["equal_weight"] is True and "동일가중" in b.status(FIRST)["rule"]
+
+
+def test_a_stayer_that_grew_is_cut_back_and_one_that_shrank_is_topped_up_by_the_difference_only(tmp_path):
+    ex = Exchange()
+    led = carry.CarryLedger(tmp_path, ex, EW)
+    led.step(FIRST)
+    q0 = {s: p["qty"] for s, p in led.book.pos.items()}
+    ex.mark["S01USDT"], ex.mark["S02USDT"] = 150.0, 80.0          # two longs: one grew by half, one lost a fifth
+    led.step(SECOND)
+    form = events(tmp_path, "form")[-1]
+    assert (form["kept"], form["opened"], form["closed"], form["resized"]) == (12, 0, 0, 12)
+    size = {e["symbol"]: e for e in events(tmp_path, "resize")}
+    target = size["S01USDT"]["target"]
+    assert len({e["target"] for e in size.values()}) == 1
+    for s, p in led.book.pos.items():
+        assert p["qty"] * ex.mark[s] == pytest.approx(target, rel=1e-4)                      # this week's size; a top-up is bought at the ask
+    cut, add = size["S01USDT"], size["S02USDT"]
+    assert cut["dqty"] < 0 and cut["price"] == pytest.approx(150 * (1 - 0.0002)) and cut["notional"] == pytest.approx(q0["S01USDT"] * 150 - target, rel=1e-3)
+    assert add["dqty"] > 0 and add["price"] == pytest.approx(80 * (1 + 0.0002)) and add["notional"] == pytest.approx(target - q0["S02USDT"] * 80, rel=1e-6)
+    assert cut["fee"] == pytest.approx(cut["notional"] * 0.00055) and add["fee"] == pytest.approx(add["notional"] * 0.00055)
+    assert led.book.pos["S01USDT"]["entry"] == pytest.approx(100 * 1.0002)                   # a cut keeps the entry and realises its share
+    first = 100 * 1.0002
+    assert led.book.pos["S02USDT"]["entry"] == pytest.approx((first * q0["S02USDT"] + add["price"] * add["dqty"]) / (q0["S02USDT"] + add["dqty"]))
+    assert led.book.resized == 12 and led.book.resized_value == pytest.approx(sum(e["notional"] for e in size.values()))
+
+
+def test_resizing_moves_the_equity_by_its_fee_and_its_distance_from_the_mid_only(tmp_path):
+    ex = Exchange()
+    a, b = carry.CarryLedger(tmp_path / "a", ex, CFG), carry.CarryLedger(tmp_path / "b", ex, EW)
+    a.step(FIRST), b.step(FIRST)
+    ex.mark["S01USDT"], ex.mark["S58USDT"] = 150.0, 60.0
+    a.step(SECOND), b.step(SECOND)
+    rows = [json.loads(x) for x in (tmp_path / "b" / "ledger.jsonl").read_text(encoding="utf-8").splitlines()]
+    paid = sum(e["fee"] + e["notional"] * 0.0002 for e in rows if e["kind"] == "resize")
+    assert a.book.equity(a.marks) - b.book.equity(b.marks) == pytest.approx(paid, rel=1e-3)
+    assert not [e for e in events(tmp_path / "a") if e["kind"] == "resize"] and a.book.resized == 0
+
+
+def test_a_resize_that_finds_no_depth_is_written_down_and_the_position_is_left(tmp_path):
+    ex = Exchange()
+    led = carry.CarryLedger(tmp_path, ex, EW)
+    led.step(FIRST)
+    before = led.book.pos["S02USDT"]["qty"]
+    ex.mark["S02USDT"], ex.depth["S02USDT"] = 50.0, 0.001          # it must be topped up and the book cannot carry it
+    led.step(SECOND)
+    skip = [e for e in events(tmp_path, "skip") if e["symbol"] == "S02USDT"]
+    assert len(skip) == 1 and skip[0]["reason"] == "크기 맞춤 호가 부족" and skip[0]["side"] == 1
+    assert led.book.pos["S02USDT"]["qty"] == before and events(tmp_path, "form")[-1]["resized"] == 11
+
+
+def test_the_equal_weight_book_restores_from_its_ledger_and_reports_what_it_resized(tmp_path):
+    ex = Exchange()
+    led = carry.CarryLedger(tmp_path, ex, EW)
+    led.step(FIRST)
+    ex.mark["S01USDT"], ex.mark["S57USDT"] = 130.0, 120.0
+    led.step(SECOND)
+    led.step(SECOND + D)                                           # the day record carries the largest weight
+    again = carry.CarryLedger(tmp_path, ex, EW)
+    assert again.book.cash == pytest.approx(led.book.cash) and again.book.resized == led.book.resized
+    assert {s: (p["qty"], p["entry"]) for s, p in again.book.pos.items()} == {s: (p["qty"], p["entry"]) for s, p in led.book.pos.items()}
+    st = led.status(SECOND + D)
+    assert st["resized"] == 12 and st["resized_value"] > 0 and 0.07 < st["top_weight"] < 0.10
+    assert led.days and 0.07 < led.days[-1]["top_weight"] < 0.10
+

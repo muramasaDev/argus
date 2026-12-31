@@ -674,8 +674,9 @@ async def _start(app: web.Application) -> None:
         app["tasks"].append(asyncio.create_task(app["shadow"].keep_running()))
     if app.get("futures"):
         app["tasks"].append(asyncio.create_task(app["futures"].keep_running()))
-    if app.get("carry"):
-        app["tasks"].append(asyncio.create_task(app["carry"].keep_running()))
+    for key in ("carry", "carry_ew"):
+        if app.get(key):
+            app["tasks"].append(asyncio.create_task(app[key].keep_running()))
     if app.get("census"):
         app["tasks"].append(asyncio.create_task(app["census"].keep_running()))
 
@@ -775,6 +776,7 @@ def make_app(engine: Engine, port: int, account=None, liquidation_dir: Path | No
     from argus.live import carry
 
     app["carry"] = carry.CarryLedger(carry_dir) if carry_dir else None    # a funding-carry paper book on Bybit perpetuals (EXP-040); no order, no key
+    app["carry_ew"] = carry.CarryLedger(Path(carry_dir).with_name("carry-ew"), cfg=carry.EW_CONFIG) if carry_dir else None    # the same book reset to equal weight each week (EXP-043)
     from argus.live import census
 
     app["census"] = census.Census(census_dir) if census_dir else None    # one file a day of every KRW market; no order, no key
@@ -785,6 +787,7 @@ def make_app(engine: Engine, port: int, account=None, liquidation_dir: Path | No
         ("GET", f"{api.PREFIX}/paper/shadow", shadow.handler),
         ("GET", f"{api.PREFIX}/paper/futures", futures.handler),
         ("GET", f"{api.PREFIX}/paper/carry", carry.handler),
+        ("GET", f"{api.PREFIX}/paper/carry/equal", carry.handler_ew),
         ("GET", f"{api.PREFIX}/accounts/upbit", account_handler),
         ("GET", f"{api.PREFIX}/accounts/bybit", bybit_handler),
     ])
