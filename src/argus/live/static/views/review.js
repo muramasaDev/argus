@@ -113,18 +113,24 @@ async function drawShadow() {
   }));
 }
 
-// The futures paper books (EXP-037): one signal, four leverage tiers, on Bybit USDT perpetuals. No order is sent.
+// The futures paper books on Bybit USDT perpetuals. No order is sent.
+// EXP-037: one signal, five contracts, four leverage tiers. EXP-055: the same signal with volume, funding and listing-age conditions, thirty contracts, 1x and 10x.
+let futuresBook = "futures";
+const FU_START = { "futures": "같은 신호를 레버리지 1, 3, 5, 10배 장부에 따로 적습니다.",
+  "futures/tenfold": "30종목, 포지션 최대 10개, 하나당 증거금은 자산의 2%. 1배와 10배 장부에 따로 적습니다. 조건을 합친 규칙은 과거 자료로 시험한 적이 없습니다." };
 const usd = (x, sign = false) => (x == null ? "--" : (sign && x > 0 ? "+" : "") + x.toLocaleString("en-US", { maximumFractionDigits: Math.abs(x) < 100 ? 2 : 0 }) + " USDT");
 async function drawFutures() {
   let d;
-  try { d = await getJson("/paper/futures"); } catch { d = null; }
+  const asked = futuresBook, wide = asked === "futures/tenfold";
+  try { d = await getJson("/paper/" + asked); } catch { d = null; }
+  if (asked !== futuresBook) return;
   const note = root.querySelector(".rv-fu-note"), stats = root.querySelector(".rv-fu-stats"), table = root.querySelector(".rv-fu");
   root.querySelector(".rv-period").textContent = d && d.rule_status ? `${d.id}, ${d.rule_status}, 판정 ${d.decide_on}` : "";
   table.hidden = !d || !d.started;
   if (!d || !d.started) {
     stats.innerHTML = ""; table.tHead.replaceChildren(); table.tBodies[0].replaceChildren();
     note.hidden = false;
-    note.textContent = d && d.start ? `2027-01-01 09:00 KST부터 기록합니다. 주문은 나가지 않습니다. 같은 신호를 레버리지 1, 3, 5, 10배 장부에 따로 적습니다. ${d.note && !d.note.includes("시작 대기") ? d.note : ""}` : (d && d.note) || "모의 계좌 실행에서만 기록합니다";
+    note.textContent = d && d.start ? `2027-01-01 09:00 KST부터 기록합니다. 주문은 나가지 않습니다. ${FU_START[asked]} ${d.note && !d.note.includes("시작 대기") ? d.note : ""}` : (d && d.note) || "모의 계좌 실행에서만 기록합니다";
     return;
   }
   note.hidden = !d.note; note.textContent = d.note || "";
@@ -132,13 +138,15 @@ async function drawFutures() {
   stats.innerHTML = d.books.map((b) => stat(`${b.leverage}배 자산`, usd(b.equity), pnlClass(b.return),
     `${fmtPct(b.return)}, 강제 청산 ${b.liquidations}회, 낙폭 ${(b.max_drawdown * 100).toFixed(1)}%`)).join("") +
     stat("판정", v ? v.verdict : "대기", "", "1배 장부 기준") + stat("기록", `${d.days}일`, "", `수수료 ${(d.fee * 100).toFixed(3)}%`);
-  table.tHead.innerHTML = `<tr><th class="l">종목</th><th>결합 점수</th><th class="l">방향</th><th>마크 가격</th>${d.books.map((b) =>
+  table.tHead.innerHTML = `<tr><th class="l">종목</th><th>결합 점수</th><th class="l">방향</th>${wide ? '<th class="l" title="전일 업비트 거래량이 평소보다 크게 늘었으면 매수하지 않습니다 (EXP-051)">거래량</th><th title="음수면 매도 쪽이 냅니다. 그때는 매도하지 않습니다 (EXP-054)">펀딩비</th>' : ""}<th>마크 가격</th>${d.books.map((b) =>
     `<th title="평가손익과, 마크 가격에서 강제 청산가까지의 거리">${b.leverage}배 손익 (청산 거리)</th>`).join("")}</tr>`;
   table.tBodies[0].replaceChildren(...d.signals.map((g) => {
     const tr = document.createElement("tr");
     const side = g.side == null ? "신호 없음" : g.side > 0 ? "매수" : g.side < 0 ? "매도" : "없음";
     const cells = [[g.symbol.replace("USDT", ""), "l"], [g.score == null ? "--" : (g.score > 0 ? "+" : "") + g.score.toFixed(2), "num " + pnlClass(g.score)],
-      [side, "l " + (g.side > 0 ? "gain" : g.side < 0 ? "loss" : "muted")], [g.mark == null ? "--" : g.mark.toLocaleString("en-US", { maximumSignificantDigits: 6 }), "num"]];
+      [side, "l " + (g.side > 0 ? "gain" : g.side < 0 ? "loss" : "muted")],
+      ...(wide ? [[g.surge ? "급증" : "--", "l " + (g.surge ? "" : "muted")], [g.funding == null ? "--" : (g.funding > 0 ? "+" : "") + (g.funding * 100).toFixed(4) + "%", "num " + pnlClass(g.funding)]] : []),
+      [g.mark == null ? "--" : g.mark.toLocaleString("en-US", { maximumSignificantDigits: 6 }), "num"]];
     for (const b of d.books) {
       const p = b.positions.find((x) => x.symbol === g.symbol);
       const gap = p && p.mark ? Math.abs(p.liq / p.mark - 1) * 100 : null;
@@ -273,6 +281,8 @@ export function mount(el) {
             <p class="rv-rows-empty rv-sh-note" hidden></p></div>
         </div>
         <div class="rv-pane" role="tabpanel" id="rv-pane-futures" data-pane="futures" hidden>
+          <div class="sgroup rv-fu-book" role="group" aria-label="장부 구성">
+            <button type="button" data-book="futures" aria-pressed="true" title="5종목, 조건 없음, 1·3·5·10배 (EXP-037)">5종목</button><button type="button" data-book="futures/tenfold" aria-pressed="false" title="30종목, 거래량·펀딩비·상장 조건, 1·10배 (EXP-055)">30종목 10배</button></div>
           <dl class="rv-stats rv-fu-stats"></dl>
           <div class="mk-scroll"><table class="tbl rv-fu"><thead></thead><tbody></tbody></table>
             <p class="rv-rows-empty rv-fu-note" hidden></p></div>
@@ -301,6 +311,11 @@ export function mount(el) {
     carryBook = b.dataset.book;
     for (const x of el.querySelectorAll(".rv-ca-book button")) x.setAttribute("aria-pressed", x === b);
     drawCarry();
+  };
+  for (const b of el.querySelectorAll(".rv-fu-book button")) b.onclick = () => {
+    futuresBook = b.dataset.book;
+    for (const x of el.querySelectorAll(".rv-fu-book button")) x.setAttribute("aria-pressed", x === b);
+    drawFutures();
   };
 }
 export function show() { load(); drawTab(); timer = setInterval(() => { drawPaper(); if (tab === "shadow") drawShadow(); if (tab === "futures") drawFutures(); if (tab === "carry") drawCarry(); if (tab === "hedge") drawHedge(); }, 5000); }

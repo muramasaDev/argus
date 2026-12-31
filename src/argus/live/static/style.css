@@ -448,8 +448,8 @@ section.view { display: flex; flex-direction: column; }
 .rv-paper { grid-column: 1 / -1; }
 .rv-pane { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .rv-pane[hidden] { display: none; }
-.rv-ca-book { align-self: flex-start; margin: 8px 12px; }
-.rv-ca-book button { height: 28px; padding: 0 12px; }
+.rv-ca-book, .rv-fu-book { align-self: flex-start; margin: 8px 12px; }
+.rv-ca-book button, .rv-fu-book button { height: 28px; padding: 0 12px; }
 .rv-he-lev[hidden] { display: none; }
 .rv-exps tbody tr { cursor: pointer; }
 /* the long text column takes what is left and cuts there; the full text is in its title */
