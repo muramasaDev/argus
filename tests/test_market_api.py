@@ -193,8 +193,10 @@ def test_pattern_watch_lists_standing_recent_patterns_and_skips_failed_markets()
     MD.outcomes = outcomes.load(Path("docs/experiments/EXP-015/results.json"))
     past = {r["name"]: r["past"] for r in m.scan(MD(), "60", 2, 0.02)["rows"]}
     assert past["double_bottom"]["cell"] == "D" and past["double_bottom"]["timeframe"] == "60m" and past["double_bottom"]["trades"] == 2446
-    assert all(r["past"] is None for r in m.scan(MD(), "240", 2, 0.02)["rows"])                           # not measured on 4-hour bars
-    assert all(r["past"] is None for r in m.scan(MD(), "60", 2, 0.03)["rows"])                            # nor at another swing threshold
+    for unit, threshold in (("240", 0.02), ("60", 0.03)):                                                 # not measured on 4-hour bars, nor at another swing threshold
+        other = m.scan(MD(), unit, 2, threshold)["rows"]
+        assert [r["name"] for r in other] == ["double_bottom"] and other[0]["past"] is None
+    assert past["double_bottom"] is not None and m.scan(MD(), "60", 2, 0.02)["rows"][0]["breakout_direction"] is None
 
 
 def test_pattern_watch_query_is_validated():

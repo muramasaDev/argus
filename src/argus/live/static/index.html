@@ -11,7 +11,7 @@
 <link rel="apple-touch-icon" href="/static/brand/web/app-dark.png">
 <link rel="manifest" href="/static/brand/manifest.webmanifest">
 <meta name="theme-color" content="#000000">
-<link rel="stylesheet" href="/static/style.css?v=96">
+<link rel="stylesheet" href="/static/style.css?v=97">
 </head>
 <body>
 <header class="top">
@@ -29,7 +29,7 @@
   <dl class="feed" id="feed">
     <div><dt>시세</dt><dd id="st-conn"><span class="dot"></span><span id="st-conn-t">연결 중</span></dd></div>
     <div class="minor" title="거래소 시각과 이 PC 수신 시각의 차이입니다. PC 시계 오차가 포함됩니다."><dt>지연</dt><dd id="st-lag" class="num">--</dd></div>
-    <div class="minor"><dt>메시지</dt><dd id="st-rate" class="num">--</dd></div>
+    <div class="minor"><dt>수신</dt><dd id="st-rate" class="num">--</dd></div>
     <div class="minor"><dt>기록</dt><dd id="st-rec">--</dd></div>
     <div class="minor"><dt>KST</dt><dd id="st-kst" class="num">--</dd></div>
     <div class="minor"><dt>UTC</dt><dd id="st-utc" class="num">--</dd></div>
@@ -163,7 +163,7 @@
         </div>
         <div class="tk-line"><span class="tk-mkt" id="pp-symbol">--</span><span class="sub" id="pp-avail"></span></div>
         <div class="tk-block">
-          <div class="tk-line"><span class="tk-label" id="pp-lev-ttl">배율</span><span class="sub" id="pp-lev-note">격리 증거금</span></div>
+          <div class="tk-line"><span class="tk-label" id="pp-lev-ttl">레버리지</span><span class="sub" id="pp-lev-note">격리 증거금</span></div>
           <span class="tk-quick pp-levs" role="group" aria-labelledby="pp-lev-ttl" id="pp-levs"></span>
         </div>
         <div class="tk-block">
@@ -206,7 +206,7 @@
         <div title="Bybit USDT 무기한의 최근 8시간 펀딩비. 양수면 매수 쪽이 매도 쪽에 낸다. 극단값 뒤의 현물 수익률은 EXP-017에서 근거 부족"><dt>펀딩비 (8시간)</dt><dd class="num" id="cx-fund">--</dd></div>
         <div title="Bybit 미결제약정(달러)과 24시간 전 대비 변화. 수익률 예측을 확인한 연구 없음"><dt>미결제약정</dt><dd class="num" id="cx-oi">--</dd></div>
         <div title="Bybit에서 순매수 포지션인 계정의 비율(1시간 단위). 수익률 예측을 확인한 연구 없음"><dt>롱 계정 비율</dt><dd class="num" id="cx-ratio">--</dd></div>
-        <div title="이 터미널이 수신을 시작한 뒤 Bybit에서 강제 청산된 금액. 매수 포지션 청산 / 매도 포지션 청산"><dt>청산 (롱 / 숏)</dt><dd class="num" id="cx-liq">--</dd></div>
+        <div title="이 터미널이 수신을 시작한 뒤 Bybit에서 강제 청산된 금액. 매수 포지션 청산 / 매도 포지션 청산"><dt>강제 청산 (롱 / 숏)</dt><dd class="num" id="cx-liq">--</dd></div>
         <div title="업비트 원화 가격과 Bybit 달러 가격 × 업비트 USDT 가격의 차이. 극단값 뒤의 수익률은 EXP-019에서 근거 부족"><dt>업비트 프리미엄</dt><dd class="num" id="cx-gap">--</dd></div>
       </dl>
       <h3>위험 한도</h3>

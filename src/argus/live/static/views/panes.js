@@ -32,6 +32,7 @@ function close(cell) {
   state.panes.splice(i, 1);
   cell.el.remove();
   cell.close();
+  if (!cells.length) state.wide = false;      // the last extra pane is gone: back to the order book and the ticket, as "clear" does
   save(); layout();
 }
 

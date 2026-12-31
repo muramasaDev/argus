@@ -65,9 +65,11 @@ async function drawPane(my) {
   root.querySelector(".an-sub-name").textContent = meta(state.pane).name_ko;
 }
 
+// A close through the line: above it is 돌파, below it is 이탈. Channels and triangles say which side; the rest follow their direction.
+const broke = (p) => ((p.breakout_direction || (p.direction === "bearish" ? "down" : "up")) === "up" ? "상향 돌파" : "하향 이탈");
 function statusOf(p) {
   if (p.invalidated_time) return ["무효", "muted"];
-  if (p.breakout_time) return ["이탈 확인", ""];
+  if (p.breakout_time) return [broke(p), ""];
   return ["확정", ""];
 }
 const DIR = { bullish: ["상승형", "up"], bearish: ["하락형", "down"], neutral: ["중립", "muted"] };
@@ -126,7 +128,7 @@ function drawPicked() {
   }
   if (p.max_error != null) rows.push(["비율 최대 오차", (p.max_error * 100).toFixed(1) + "%"]);
   for (const [k, v] of Object.entries(p.ratios || {})) rows.push([`비율 ${k}`, v.toFixed(3)]);
-  if (p.breakout_time) rows.push(["이탈 확인", kst(p.breakout_time) + " KST"]);
+  if (p.breakout_time) rows.push([broke(p), kst(p.breakout_time) + " KST"]);
   if (p.invalidated_time) rows.push(["무효 처리", kst(p.invalidated_time) + " KST"]);
   if (p.past) {      // EXP-015: what followed the same pattern in the later segment, after costs
     const pc = (x) => (x * 100).toFixed(1) + "%";
@@ -146,7 +148,7 @@ async function drawPatterns(my) {
   const keep = found[picked];
   found = state.kinds.length ? d.patterns : [];
   picked = keep ? found.findIndex((p) => p.name === keep.name && p.confirmed_time === keep.confirmed_time) : -1;
-  const note = root.querySelector(".an-note"); note.textContent = "과거 실측 포함, 비용 뒤 손실 (EXP-015 기각)"; note.title = d.note_ko;
+  const note = root.querySelector(".an-note"); note.textContent = "과거 실측, 비용 차감 후 손실 (EXP-015 기각)"; note.title = d.note_ko;
   drawList(); drawPicked();
 }
 
@@ -237,7 +239,7 @@ export async function mount(el) {
         <div class="ph"><h2 class="ttl">패턴 탐지</h2><span class="sub an-count"></span></div>
         <div class="an-filters">
           <div class="sgroup an-kinds" role="group" aria-label="패턴 종류">${KINDS.map(([k, l]) => `<button data-k="${k}">${l}</button>`).join("")}</div>
-          <div class="an-sens-row"><span title="직전 고점·저점에서 이만큼 되돌려야 전환점으로 셉니다. 낮출수록 작은 패턴까지 잡습니다">전환 폭</span><div class="sgroup an-sens" role="group" aria-label="전환 기준 폭">${SENS.map(([t, l]) => `<button data-t="${t}">${l}</button>`).join("")}</div></div>
+          <div class="an-sens-row"><span title="직전 고점·저점에서 이만큼 되돌려야 전환점으로 셉니다. 낮출수록 작은 패턴까지 잡습니다">전환 폭</span><div class="sgroup an-sens" role="group" aria-label="전환 폭">${SENS.map(([t, l]) => `<button data-t="${t}">${l}</button>`).join("")}</div></div>
         </div>
         <p class="an-note"></p>
         <div class="mk-scroll"><table class="tbl an-list"><thead><tr><th class="l">확정</th><th class="l">패턴</th><th class="l">방향</th><th class="l">상태</th></tr></thead><tbody></tbody></table>

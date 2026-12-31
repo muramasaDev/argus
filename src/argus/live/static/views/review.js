@@ -122,7 +122,7 @@ async function drawFutures() {
   if (!d || !d.started) {
     stats.innerHTML = ""; table.tHead.replaceChildren(); table.tBodies[0].replaceChildren();
     note.hidden = false;
-    note.textContent = d && d.start ? `2027-01-01 09:00 KST부터 기록합니다. 주문은 나가지 않습니다. 같은 신호를 배율 1, 3, 5, 10배 장부에 따로 적습니다. ${d.note && !d.note.includes("시작 대기") ? d.note : ""}` : (d && d.note) || "모의 계좌 실행에서만 기록합니다";
+    note.textContent = d && d.start ? `2027-01-01 09:00 KST부터 기록합니다. 주문은 나가지 않습니다. 같은 신호를 레버리지 1, 3, 5, 10배 장부에 따로 적습니다. ${d.note && !d.note.includes("시작 대기") ? d.note : ""}` : (d && d.note) || "모의 계좌 실행에서만 기록합니다";
     return;
   }
   note.hidden = !d.note; note.textContent = d.note || "";
@@ -197,7 +197,7 @@ async function drawHedge() {
   if (!d || !d.started) {
     stats.innerHTML = ""; body.replaceChildren();
     note.hidden = false;
-    note.textContent = d && d.start ? `2027-01-04 09:00 KST부터 기록합니다. 주문은 나가지 않습니다. 매주 월요일 7일 펀딩비 상위 10분의 1을 현물 매수 + 무기한 매도로 들고, 펀딩비가 양수인 동안 둡니다. 배율 ${d.leverages.join(", ")}배 장부를 따로 적습니다. ${d.note && !d.note.includes("시작 대기") ? d.note : ""}` : (d && d.note) || "모의 계좌 실행에서만 기록합니다";
+    note.textContent = d && d.start ? `2027-01-04 09:00 KST부터 기록합니다. 주문은 나가지 않습니다. 매주 월요일 7일 펀딩비 상위 10분의 1을 현물 매수 + 무기한 매도로 들고, 펀딩비가 양수인 동안 둡니다. 레버리지 ${d.leverages.join(", ")}배 장부를 따로 적습니다. ${d.note && !d.note.includes("시작 대기") ? d.note : ""}` : (d && d.note) || "모의 계좌 실행에서만 기록합니다";
     return;
   }
   if (!d.books.some((b) => b.leverage === hedgeLev)) hedgeLev = d.books[0].leverage;
@@ -283,9 +283,9 @@ export function mount(el) {
             <p class="rv-rows-empty rv-ca-note" hidden></p></div>
         </div>
         <div class="rv-pane" role="tabpanel" id="rv-pane-hedge" data-pane="hedge" hidden>
-          <div class="sgroup rv-ca-book rv-he-lev" role="group" aria-label="배율" hidden></div>
+          <div class="sgroup rv-ca-book rv-he-lev" role="group" aria-label="레버리지" hidden></div>
           <dl class="rv-stats rv-he-stats"></dl>
-          <div class="mk-scroll"><table class="tbl rv-he"><thead><tr><th class="l">종목</th><th class="l" title="무기한 매도 다리의 증거금 방식과 배율">증거금</th><th title="들어갈 때 직전 7일 동안 정산된 펀딩비율의 합">7일 펀딩비</th><th>현물 평가액</th><th>매도 평균단가</th><th>마크 가격</th><th title="마크 가격이 여기에 닿으면 매도 다리의 증거금을 모두 잃습니다">청산가</th><th title="마크 가격에서 청산가까지">청산 거리</th><th>증거금</th><th>받은 펀딩비</th><th title="현물과 무기한을 합친 평가손익. 받은 펀딩비는 따로 적습니다">평가손익</th></tr></thead><tbody></tbody></table>
+          <div class="mk-scroll"><table class="tbl rv-he"><thead><tr><th class="l">종목</th><th class="l" title="무기한 매도 쪽의 증거금 방식과 레버리지">증거금</th><th title="들어갈 때 직전 7일 동안 정산된 펀딩비율의 합">7일 펀딩비</th><th>현물 평가액</th><th>매도 평균단가</th><th>마크 가격</th><th title="마크 가격이 여기에 닿으면 매도 다리의 증거금을 모두 잃습니다">청산가</th><th title="마크 가격에서 청산가까지">청산 거리</th><th>증거금</th><th>받은 펀딩비</th><th title="현물과 무기한을 합친 평가손익. 받은 펀딩비는 따로 적습니다">평가손익</th></tr></thead><tbody></tbody></table>
             <p class="rv-rows-empty rv-he-note" hidden></p></div>
         </div>
         <div class="rv-pane" role="tabpanel" id="rv-pane-main" data-pane="main">

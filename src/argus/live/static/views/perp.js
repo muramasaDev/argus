@@ -34,7 +34,7 @@ function estimate() {
   const steps = q.step > 0 ? Math.floor((margin * state.lev) / price / q.step + 1e-9) : 0;
   const size = q.step > 0 ? steps * q.step : (margin * state.lev) / price;
   const out = { price, size, value: size * price, fee: size * price * q.fee, liq: price * (1 - sign * (1 / state.lev - q.mmr)) };
-  if (state.lev > q.max_leverage) out.why = `배율 한도 ${q.max_leverage}x`;
+  if (state.lev > q.max_leverage) out.why = `레버리지 한도 ${q.max_leverage}배`;
   else if (!margin) out.why = "";
   else if (size < q.min_qty || out.value < q.min_notional) out.why = "최소 주문 수량 미만";
   else if (free != null && margin * (1 + state.lev * q.fee) > free + 1e-9) out.why = "가용 증거금 부족";

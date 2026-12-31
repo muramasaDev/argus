@@ -308,6 +308,7 @@ def recent_patterns(rows: list[dict], threshold: float, recent: int = SCAN_RECEN
         conv = x.get("convention") or {}
         out.append({"kind": x["kind"], "name": x["name"], "name_ko": x["name_ko"], "direction": x["direction"],
                     "status": "breakout" if x.get("breakout_time") else "confirmed", "event_time": event, "bars_ago": ago,
+                    "breakout_direction": x.get("breakout_direction"),
                     "target": conv.get("target", conv.get("target1")), "stop": conv.get("stop")})
     return out
 

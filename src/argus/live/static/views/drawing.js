@@ -63,7 +63,7 @@ export function attach(kit, onChange) {
 
   return {
     // market + timeframe decide which stored drawings are shown; trend lines and Fibonacci anchors depend on bar times.
-    use(market, unit) { slot = `${market}|${unit}`; items = loadAll()[slot] || []; tool = null; first = null; render(); },
+    use(market, unit) { slot = `${market}|${unit}`; items = loadAll()[slot] || []; tool = null; first = null; render(); onChange?.({ tool: null, step: 0 }); },
     start(name) { tool = tool === name ? null : name; first = null; onChange?.({ tool, step: tool ? 1 : 0 }); },
     clear() { items = []; persist(); render(); },
     count: () => items.length,

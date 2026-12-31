@@ -10,7 +10,9 @@ const UNITS = [["15", "15분"], ["60", "60분"], ["240", "4시간"], ["D", "일"
 const SENS = [[0.01, "1%"], [0.02, "2%"], [0.03, "3%"]];
 const TOPS = [10, 20, 30];
 const DIR = { bullish: ["상승형", "up"], bearish: ["하락형", "down"], neutral: ["중립", "muted"] };
-const STATUS = { breakout: "이탈 확인", confirmed: "확정" };
+// A close through the line: above it is 돌파, below it is 이탈. Channels and triangles say which side; the rest follow their direction.
+const broke = (r) => ((r.breakout_direction || (r.direction === "bearish" ? "down" : "up")) === "up" ? "상향 돌파" : "하향 이탈");
+const statusOf = (r) => (r.status === "breakout" ? broke(r) : "확정");
 
 let root, state, timer = null, seq = 0, data = null;
 
@@ -40,7 +42,7 @@ function draw() {
     const [dir, dc] = DIR[r.direction] || DIR.neutral;
     const now = live.get(r.market)?.price ?? r.last_close;
     const cells = [
-      [r.market.slice(4), "l wt-sym"], ["", "l wt-name"], [r.name_ko, "l wt-pat"], [dir, "l " + dc], [STATUS[r.status], "l"],
+      [r.market.slice(4), "l wt-sym"], ["", "l wt-name"], [r.name_ko, "l wt-pat"], [dir, "l " + dc], [statusOf(r), "l"],
       [kst(r.event_time), "num l"], [r.bars_ago === 0 ? "직전 봉" : `${r.bars_ago}봉 전`, "num"],
       [fmtPrice(now), "num"], [r.target == null ? "--" : fmtPrice(r.target), "num"], [gap(r.target, now), "num wt-gap"],
       [r.stop == null ? "--" : fmtPrice(r.stop), "num"], [gap(r.stop, now), "num wt-gap"],
@@ -69,25 +71,25 @@ function draw() {
   empty.hidden = rows.length > 0 || !data;
   if (data) {
     const failed = data.failed.length ? `, 조회 실패 ${data.failed.length}종목` : "";
-    root.querySelector(".wt-count").textContent = `${rows.length}건, ${data.scanned}종목 탐색${failed}`;
+    root.querySelector(".wt-count").textContent = `${rows.length}건, ${data.scanned}종목 조회${failed}`;
     const age = root.querySelector(".wt-age");
     age.textContent = `${new Date(data.ts + KST * 1000).toISOString().slice(11, 16)} 기준`;
-    age.title = `종목마다 최근 확정 봉 ${data.bars}개를 탐색했습니다. 최근 ${data.recent}봉 안에 확정되거나 이탈한 패턴만 보입니다`;
-    const note = root.querySelector(".wt-note"); note.textContent = "과거 실측 포함, 비용 뒤 손실 (EXP-015 기각)"; note.title = data.note_ko;
+    age.title = `종목마다 최근 확정 봉 ${data.bars}개를 조회했습니다. 최근 ${data.recent}봉 안에 확정되었거나 선을 넘은 패턴만 보입니다`;
+    const note = root.querySelector(".wt-note"); note.textContent = "과거 실측, 비용 차감 후 손실 (EXP-015 기각)"; note.title = data.note_ko;
   }
 }
 
 async function refresh() {
   const my = ++seq;
   const msg = root.querySelector(".wt-msg");
-  if (!data) { msg.hidden = false; msg.classList.add("wt-busy"); msg.textContent = "탐색 중 (종목마다 봉을 한 번씩 조회합니다)"; }
+  if (!data) { msg.hidden = false; msg.classList.add("wt-busy"); msg.textContent = "조회 중 (종목마다 봉을 한 번씩 받습니다)"; }
   try {
     const body = await getJson("/analysis/scan", { unit: state.unit, top: state.top, threshold: state.threshold });
     if (my !== seq) return;
     data = body; msg.hidden = true;
   } catch (e) {
     if (my !== seq) return;
-    msg.hidden = false; msg.classList.remove("wt-busy"); msg.textContent = "탐색 실패: " + e.message;
+    msg.hidden = false; msg.classList.remove("wt-busy"); msg.textContent = "조회 실패: " + e.message;
   }
   draw();
 }
@@ -100,8 +102,8 @@ export function mount(el) {
     <header class="view-bar">
       <h1>패턴 감시</h1>
       ${group("wt-units", "봉 주기", UNITS, "u")}
-      <span class="wt-lbl">전환 폭</span>${group("wt-sens", "전환 기준 폭", SENS, "t")}
-      <span class="wt-lbl">거래대금 상위</span>${group("wt-tops", "탐색 종목 수", TOPS.map((n) => [n, n]), "n")}
+      <span class="wt-lbl">전환 폭</span>${group("wt-sens", "전환 폭", SENS, "t")}
+      <span class="wt-lbl">거래대금 상위</span>${group("wt-tops", "조회 종목 수", TOPS.map((n) => [n, n]), "n")}
       ${group("wt-dirs", "방향", [["all", "전체"], ["bullish", "상승형"], ["bearish", "하락형"]], "d")}
       <span class="view-note wt-age"></span>
     </header>

@@ -39,7 +39,7 @@ function draw() {
     if (watched.has(m.market)) name.append(cell("감시", "pr-on"));
     const act = document.createElement("button");
     act.type = "button"; act.className = "pr-act";
-    if (added.has(m.market)) { act.dataset.act = "unwatch"; act.textContent = "해제"; act.title = "감시 목록에서 뺍니다"; }
+    if (added.has(m.market)) { act.dataset.act = "unwatch"; act.textContent = "해제"; act.title = "감시 종목에서 뺍니다"; }
     else { act.dataset.act = "pane"; act.textContent = "차트"; act.title = "차트 창으로 엽니다"; }
     li.append(name, cell(fmtPrice(m.price), "num " + signClass(m.change)), cell(fmtPct(m.change), "num " + signClass(m.change)), cell(fmtValue(m.value_24h), "num"), act);
     return li;

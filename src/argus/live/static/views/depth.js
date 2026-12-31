@@ -122,7 +122,7 @@ function draw() {
   view = { vis, x, lo, hi, H, W, end, tick };
 
   const first = vis[0][0];
-  root.querySelector(".dp-age").textContent = `${clock(first)} ~ ${clock(end)} KST, 스냅샷 ${vis.length.toLocaleString("ko-KR")}개, 밝기 기준 ${fmtValue(Math.expm1(ref))}`;
+  root.querySelector(".dp-age").textContent = `${clock(first)} ~ ${clock(end)} KST, 호가 ${vis.length.toLocaleString("ko-KR")}건, 밝기 기준 ${fmtValue(Math.expm1(ref))}`;
 }
 
 function drawWalls() {
