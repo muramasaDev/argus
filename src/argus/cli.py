@@ -462,6 +462,15 @@ def cmd_exp017(a: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_exp057(a: argparse.Namespace) -> int:
+    from argus.experiments import exp057
+
+    res = exp057.main(Path(a.data), a.out)
+    print(f"{res['verdict']}: val {res['segments']['val']['tested']['ann']:+.4f} a year, p {res['segments']['val']['tested']['p']:.3f}")
+    print(f"report: {a.out / 'report.md'}")
+    return 0
+
+
 def cmd_exp056(a: argparse.Namespace) -> int:
     from argus.experiments import exp056
 
@@ -931,6 +940,9 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--out", type=Path, default=Path("docs/experiments/EXP-017"))
     s.add_argument("--fetch", action="store_true", help="download the monthly funding files first (2020-01 to 2025-12)")
     s.set_defaults(fn=cmd_exp017)
+    s = sub.add_parser("exp057", help="the tenfold paper book's rules (EXP-055) on 2021-2025 perpetual bars, at 1x and 10x")
+    s.add_argument("--out", type=Path, default=Path("docs/experiments/EXP-057"))
+    s.set_defaults(fn=cmd_exp057)
     s = sub.add_parser("exp056", help="after a quarter-hour bar whose traded value lifted: the surge rate and the next hour (a prediction study)")
     s.add_argument("--out", type=Path, default=Path("docs/experiments/EXP-056"))
     s.set_defaults(fn=cmd_exp056)

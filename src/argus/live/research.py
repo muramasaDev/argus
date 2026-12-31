@@ -166,6 +166,10 @@ def _rows(exp_id: str, res: dict) -> list[dict]:
         v = res["segments"]["val"]["both"]
         return [{"market": "바이낸스 USDT 무기한 5종목", "rule": "결합 점수 매수·매도 (일봉, 1배)", "kind": "연율 (비용·펀딩비 후)",
                  "val": v["ann"], "trades": v.get("days"), "verdict": res["verdict"]}]
+    if exp_id == "EXP-057":      # the tested 1x book only; the tenfold book is in the report
+        v = res["segments"]["val"]["tested"]
+        return [{"market": "바이낸스 USDT 무기한 30종목", "rule": "결합 점수 + 거래량·펀딩비·상장 조건 (일봉, 1배)", "kind": "연율 (비용·펀딩비 후)",
+                 "val": v["ann"], "trades": v.get("days"), "verdict": res["verdict"]}]
     if exp_id == "EXP-054":      # a one-day long-short on perpetuals, sorted by the Upbit volume signal
         o = res["segments"]["oos"]
         return [{"market": "업비트 신호, 바이낸스 무기한", "rule": "거래량 상위 5분의 1 매도·나머지 매수, 하루 보유", "kind": "연율 (비용·펀딩비 후)",
@@ -264,6 +268,7 @@ TITLES = {
     "EXP-053": "업비트 거래량 신호로 본 같은 코인의 선물 수익률 (예측 연구)",
     "EXP-054": "거래량이 튄 코인 하루 매도·나머지 매수 (비용·펀딩비 포함)",
     "EXP-056": "거래대금이 먼저 늘어난 15분 봉 뒤의 급등 비율과 다음 60분 (예측 연구)",
+    "EXP-057": "선물 10배 모의 장부 규칙의 과거 시험 (30종목, 1배와 10배)",
 }
 
 
