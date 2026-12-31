@@ -462,6 +462,16 @@ def cmd_exp017(a: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_exp056(a: argparse.Namespace) -> int:
+    from argus.experiments import exp056
+
+    res = exp056.main(Path(a.data), a.out)
+    c = res["cells"][0]
+    print(f"{c['verdict']}: val D4 {c['val']['d4'].get('mean')}, dev D4 {c['dev']['d4'].get('mean')}, markets {res['markets']}")
+    print(f"report: {a.out / 'report.md'}")
+    return 0
+
+
 def cmd_presurge(a: argparse.Namespace) -> int:
     from argus.experiments import presurge
 
@@ -921,6 +931,9 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--out", type=Path, default=Path("docs/experiments/EXP-017"))
     s.add_argument("--fetch", action="store_true", help="download the monthly funding files first (2020-01 to 2025-12)")
     s.set_defaults(fn=cmd_exp017)
+    s = sub.add_parser("exp056", help="after a quarter-hour bar whose traded value lifted: the surge rate and the next hour (a prediction study)")
+    s.add_argument("--out", type=Path, default=Path("docs/experiments/EXP-056"))
+    s.set_defaults(fn=cmd_exp056)
     s = sub.add_parser("presurge", help="the minutes before a 5% quarter-hour bar against the same market a week earlier (a measurement)")
     s.add_argument("--out", type=Path, default=Path("docs/research/presurge"))
     s.add_argument("--no-download", action="store_true", help="use only the minute windows already on disk")
