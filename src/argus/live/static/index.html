@@ -11,7 +11,7 @@
 <link rel="apple-touch-icon" href="/static/brand/web/app-dark.png">
 <link rel="manifest" href="/static/brand/manifest.webmanifest">
 <meta name="theme-color" content="#000000">
-<link rel="stylesheet" href="/static/style.css?v=84">
+<link rel="stylesheet" href="/static/style.css?v=85">
 </head>
 <body>
 <header class="top">
@@ -92,10 +92,10 @@
   <section class="panel chart" aria-label="차트">
     <div class="ph"><button type="button" class="pair-btn" id="pair-open" aria-haspopup="dialog" aria-expanded="false" aria-controls="pairs" title="종목 검색"><img class="coin" id="ch-logo" src="/api/v1/market/logo?symbol=BTC" alt="" width="20" height="20"><span class="ttl" id="ch-code"></span><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg></button>
       <div class="pairs" id="pairs" role="dialog" aria-label="종목 검색" hidden>
-        <input class="pairs-q" id="pairs-q" type="search" placeholder="종목 검색" aria-label="종목 검색" autocomplete="off" spellcheck="false">
+        <input class="pairs-q" id="pairs-q" type="search" role="combobox" aria-expanded="true" aria-controls="pairs-list" aria-autocomplete="list" placeholder="종목 검색" aria-label="종목 검색" autocomplete="off" spellcheck="false">
         <div class="pairs-head" id="pairs-head"><button type="button" data-k="market">종목</button><button type="button" data-k="price">현재가</button><button type="button" data-k="change">등락</button><button type="button" data-k="value_24h">거래대금</button><span></span></div>
         <ul class="pairs-list" id="pairs-list" role="listbox" aria-label="종목"></ul>
-        <p class="pairs-empty" id="pairs-empty" hidden></p>
+        <p class="pairs-empty" id="pairs-empty" role="status" hidden></p>
       </div>
       <span class="px num" id="ch-px">--</span> <span class="num" id="ch-chg">--</span>
       <span class="right sub" id="ch-stats" title="고가, 저가, 24시간 거래대금"></span>

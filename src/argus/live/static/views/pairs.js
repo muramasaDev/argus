@@ -7,6 +7,7 @@ import { logo } from "./http.js";
 
 const $ = (id) => document.getElementById(id);
 const COLS = [["market", "종목"], ["price", "현재가"], ["change", "등락"], ["value_24h", "거래대금"]];
+const STEP = { ArrowDown: 1, ArrowUp: -1, PageDown: 10, PageUp: -10 };
 let sort = { key: "value_24h", dir: -1 }, watched = new Set(), added = new Set(), cursor = 0, rows = [];
 
 function matches(m, q) {
@@ -20,12 +21,17 @@ function draw() {
   const { key, dir } = sort;
   rows.sort((x, y) => (key === "market" ? x.market.localeCompare(y.market) : (x[key] ?? -Infinity) - (y[key] ?? -Infinity)) * dir);
   cursor = Math.min(cursor, Math.max(0, rows.length - 1));
-  for (const th of $("pairs-head").children) th.setAttribute("aria-sort", th.dataset.k === key ? (dir > 0 ? "ascending" : "descending") : "none");
+  for (const th of $("pairs-head").children) {
+    const on = th.dataset.k === key;
+    th.setAttribute("aria-sort", on ? (dir > 0 ? "ascending" : "descending") : "none");
+    if (on) th.setAttribute("aria-label", `${th.textContent} ${dir > 0 ? "오름차순" : "내림차순"}`);      // a button does not announce aria-sort
+    else th.removeAttribute("aria-label");
+  }
   $("pairs-empty").hidden = rows.length > 0;
   $("pairs-empty").textContent = markets().length ? "맞는 종목이 없습니다" : "종목 목록을 받는 중입니다";
   $("pairs-list").replaceChildren(...rows.map((m, i) => {
     const li = document.createElement("li");
-    li.setAttribute("role", "option"); li.setAttribute("aria-selected", String(i === cursor)); li.dataset.m = m.market;
+    li.setAttribute("role", "option"); li.setAttribute("aria-selected", String(i === cursor)); li.dataset.m = m.market; li.id = `pairs-o-${i}`;
     const cell = (text, cls) => { const s = document.createElement("span"); s.textContent = text; if (cls) s.className = cls; return s; };
     const name = document.createElement("span");
     name.className = "pr-name";
@@ -38,6 +44,13 @@ function draw() {
     li.append(name, cell(fmtPrice(m.price), "num " + signClass(m.change)), cell(fmtPct(m.change), "num " + signClass(m.change)), cell(fmtValue(m.value_24h), "num"), act);
     return li;
   }));
+  point();
+}
+
+// The search box keeps the focus; this tells a screen reader which row the arrow keys are on.
+function point() {
+  if (rows.length) $("pairs-q").setAttribute("aria-activedescendant", `pairs-o-${cursor}`);
+  else $("pairs-q").removeAttribute("aria-activedescendant");
 }
 
 function show(on) {
@@ -71,12 +84,13 @@ export function init() {
   };
   $("pairs").onkeydown = (e) => {
     if (e.key === "Escape") { show(false); $("pair-open").focus(); }
-    else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    else if (e.key in STEP) {
       e.preventDefault();
-      cursor = Math.max(0, Math.min(rows.length - 1, cursor + (e.key === "ArrowDown" ? 1 : -1)));
+      cursor = Math.max(0, Math.min(rows.length - 1, cursor + STEP[e.key]));
       const items = $("pairs-list").children;
       for (let i = 0; i < items.length; i++) items[i].setAttribute("aria-selected", String(i === cursor));
       items[cursor]?.scrollIntoView({ block: "nearest" });
+      point();
     } else if (e.key === "Enter" && e.target === $("pairs-q") && rows[cursor]) choose(rows[cursor].market);
   };
   addEventListener("click", (e) => { if (!$("pairs").hidden && !$("pairs").contains(e.target)) show(false); });
