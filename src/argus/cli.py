@@ -462,6 +462,16 @@ def cmd_exp017(a: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_exp052(a: argparse.Namespace) -> int:
+    from argus.experiments import exp052
+
+    res = exp052.main(Path(a.data), a.out)
+    c = res["cells"][0]
+    print(f"validation days {c['val']['days']}, {c['verdict']}")
+    print(f"report: {a.out / 'report.md'}")
+    return 0
+
+
 def cmd_exp051(a: argparse.Namespace) -> int:
     from argus.experiments import exp051
 
@@ -882,6 +892,9 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--out", type=Path, default=Path("docs/experiments/EXP-017"))
     s.add_argument("--fetch", action="store_true", help="download the monthly funding files first (2020-01 to 2025-12)")
     s.set_defaults(fn=cmd_exp017)
+    s = sub.add_parser("exp052", help="the EXP-051 sort on Binance USDT perpetuals (bars already on disk)")
+    s.add_argument("--out", type=Path, default=Path("docs/experiments/EXP-052"))
+    s.set_defaults(fn=cmd_exp052)
     s = sub.add_parser("exp051", help="next-day returns after abnormal own-volume days, Upbit KRW daily candles")
     s.add_argument("--out", type=Path, default=Path("docs/experiments/EXP-051"))
     s.set_defaults(fn=cmd_exp051)

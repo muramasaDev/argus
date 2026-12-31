@@ -89,8 +89,9 @@ def matched_difference(p: dict, d: int, members: np.ndarray, sig: np.ndarray, cf
     return float(np.mean(diffs))
 
 
-def day_row(p: dict, d: int, cfg: dict = CONFIG) -> dict | None:
-    members, sig = signal(p, d, universe(p, d, cfg), cfg)
+def day_row(p: dict, d: int, cfg: dict = CONFIG, pool=None) -> dict | None:
+    """One day's groups and returns. `pool` gives another market's eligible names (EXP-052); the default is this one's."""
+    members, sig = signal(p, d, (pool or universe)(p, d, cfg), cfg)
     if len(members) < cfg["min_names"]:
         return None
     groups = fifths(members, sig, cfg)
