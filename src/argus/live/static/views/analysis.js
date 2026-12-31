@@ -13,7 +13,7 @@ const KINDS = [["harmonic", "하모닉"], ["classical", "고전 패턴"], ["cand
 const SENS = [[0.005, "0.5%"], [0.01, "1%"], [0.02, "2%"], [0.03, "3%"]];
 const COUNT = 500;
 
-let root, kit, sub, state, catalog = [], found = [], picked = -1, timer = null, seq = 0, draw = null, drawnFor = "";
+let root, kit, sub, state, catalog = [], found = [], picked = -1, timer = null, priceTimer = null, seq = 0, draw = null, drawnFor = "";
 let overlays = [], subSeries = [], patternMarks = [];
 
 function load() {
@@ -45,6 +45,22 @@ async function drawIndicators(my) {
   }
 }
 
+// The lower pane shows the same bars as the price chart. Its series hold a slot for every candle, so bar numbers agree,
+// and its price scale is as wide as the one above, so a bar stands at the same place in both.
+let times = [];
+const onBars = (rows) => {
+  const at = new Map(rows.map(([t, v]) => [t + KST, v]));
+  return times.map((time) => (at.has(time) ? { time, value: at.get(time) } : { time }));
+};
+function follow() {
+  if (!subSeries.length || !times.length) return;
+  const ts = kit.chart.timeScale(), r = ts.getVisibleLogicalRange(), x = ts.timeToCoordinate(times[0]);
+  if (!r) return;
+  sub.applyOptions({ rightPriceScale: { minimumWidth: kit.chart.priceScale("right").width() } });
+  const first = x == null ? 0 : ts.coordinateToLogical(x) ?? 0;      // an overlay drawn back in time puts bars before the first candle
+  sub.timeScale().setVisibleLogicalRange({ from: r.from - first, to: r.to - first });
+}
+
 async function drawPane(my) {
   const box = root.querySelector(".an-sub");
   box.hidden = !state.pane;
@@ -59,7 +75,7 @@ async function drawPane(my) {
     const s = o.name === "hist"
       ? sub.addHistogramSeries({ color: INK.faint, priceLineVisible: false, lastValueVisible: false })
       : sub.addLineSeries({ color: LINE[n++ % LINE.length], lineWidth: 1, priceLineVisible: false, lastValueVisible: true });
-    s.setData(points(d.outputs[o.name]));
+    s.setData(onBars(d.outputs[o.name]));
     subSeries.push(s);
   }
   root.querySelector(".an-sub-name").textContent = meta(state.pane).name_ko;
@@ -159,11 +175,20 @@ async function refresh(fit) {
     const rows = await getCandles(state.market, state.unit, COUNT);
     if (my !== seq) return;
     kit.setData(rows, fit);
+    times = rows.map((c) => c.time + KST);
     msg.hidden = true;
     const slot = `${state.market}|${state.unit}`;      // drawings belong to a market and a timeframe
     if (draw && drawnFor !== slot) { drawnFor = slot; draw.use(state.market, state.unit); }
   } catch (e) { msg.hidden = false; msg.textContent = "봉 조회 실패: " + e.message; return; }
   await Promise.all([drawIndicators(my), drawPane(my), drawPatterns(my)]);
+  requestAnimationFrame(follow);      // after the price scale has taken its width
+}
+
+function drawPrice() {
+  const m = markets().find((x) => x.market === state.market);
+  const px = root.querySelector(".an-px"), chg = root.querySelector(".an-chg");
+  px.textContent = m ? fmtPrice(m.price) : ""; px.className = "num mc-px an-px " + (m ? signClass(m.change) : "");
+  chg.textContent = m ? fmtPct(m.change) : ""; chg.className = "num mc-chg an-chg " + (m ? signClass(m.change) : "");
 }
 
 function controls() {
@@ -177,10 +202,7 @@ function controls() {
   press(".an-units", (b) => b.dataset.u === state.unit);
   press(".an-kinds", (b) => state.kinds.includes(b.dataset.k));
   press(".an-sens", (b) => Number(b.dataset.t) === state.threshold);
-  const m = list.find((x) => x.market === state.market);
-  const px = root.querySelector(".an-px"), chg = root.querySelector(".an-chg");
-  px.textContent = m ? fmtPrice(m.price) : ""; px.className = "num mc-px an-px " + (m ? signClass(m.change) : "");
-  chg.textContent = m ? fmtPct(m.change) : ""; chg.className = "num mc-chg an-chg " + (m ? signClass(m.change) : "");
+  drawPrice();
   const chips = root.querySelector(".an-active");
   let line = 0;      // the same order drawIndicators gives the lines their colours in
   chips.replaceChildren(...state.indicators.map((id) => {
@@ -259,7 +281,7 @@ export async function mount(el) {
   sub = base.chart;
   sub.applyOptions({ timeScale: { visible: false }, rightPriceScale: { minimumWidth: 80 } });
   kit.chart.applyOptions({ rightPriceScale: { minimumWidth: 80 } });
-  kit.chart.timeScale().subscribeVisibleTimeRangeChange((r) => { if (r && subSeries.length) try { sub.timeScale().setVisibleRange(r); } catch { /* the lower pane has no data in that range yet */ } });
+  kit.chart.timeScale().subscribeVisibleLogicalRangeChange(follow);
   try { catalog = (await getJson("/analysis/catalog")).indicators.filter((c) => c.kind === "series"); } catch { catalog = []; }
   const group = (sel, test) => {
     for (const g of [...new Set(catalog.map((c) => c.group))]) {
@@ -275,7 +297,7 @@ export async function mount(el) {
   if (state.pane && !meta(state.pane)) state.pane = "";
   add.onchange = () => { if (add.value && !state.indicators.includes(add.value)) state.indicators.push(add.value); add.value = ""; save(); controls(); refresh(false); };
   pane.onchange = () => { state.pane = pane.value; save(); refresh(false); };
-  el.querySelector(".an-market").onchange = (e) => { state.market = e.target.value; picked = -1; save(); refresh(true); };
+  el.querySelector(".an-market").onchange = (e) => { state.market = e.target.value; picked = -1; save(); drawPrice(); refresh(true); };
   el.querySelectorAll(".an-units button").forEach((b) => (b.onclick = () => { state.unit = b.dataset.u; picked = -1; save(); controls(); refresh(true); }));
   el.querySelectorAll(".an-kinds button").forEach((b) => (b.onclick = () => {
     state.kinds = state.kinds.includes(b.dataset.k) ? state.kinds.filter((k) => k !== b.dataset.k) : [...state.kinds, b.dataset.k];
@@ -285,5 +307,5 @@ export async function mount(el) {
   controls();
   await refresh(true);
 }
-export function show() { if (kit) { controls(); refresh(false); } timer = setInterval(() => { controls(); if (picked < 0) refresh(false); }, 30000); }
-export function hide() { clearInterval(timer); }
+export function show() { if (kit) { controls(); refresh(false); } timer = setInterval(() => { controls(); if (picked < 0) refresh(false); }, 30000); priceTimer = setInterval(drawPrice, 5000); }
+export function hide() { clearInterval(timer); clearInterval(priceTimer); }
