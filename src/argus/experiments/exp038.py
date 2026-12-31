@@ -33,10 +33,10 @@ SEGMENT_KO = {"dev": "개발 (2021~2023)", "val": "검증 (2024~2025)"}
 SERIES_KO = {"both": "매수·매도", "long": "매수만", "short": "매도만", "hold": "그대로 보유"}
 
 
-def read_ohlcv(root: Path, symbol: str) -> dict[str, tuple[float, float, float, float, float]]:
+def read_ohlcv(root: Path, symbol: str, folder: Path | None = None) -> dict[str, tuple[float, float, float, float, float]]:
     """day -> (open, high, low, close, base volume) from the monthly files on disk. Days from 2026 on are never read."""
     out: dict[str, tuple] = {}
-    folder = binance.um_daily_path(root, symbol, "2020-01").parent
+    folder = folder or binance.um_daily_path(root, symbol, "2020-01").parent
     for p in sorted(folder.glob(f"{symbol}-1d-*.zip")) if folder.exists() else []:
         if p.name[-11:-4] >= CUTOFF[:7]:
             continue

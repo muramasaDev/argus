@@ -73,6 +73,15 @@ def test_a_touch_of_the_liquidation_price_costs_the_margin_and_the_day():
     assert e.book(_g([(100, 107.4, 100, 100)]), {0: [(0, -1)]}, 0, 0, 10, 0.0, CFG)["liquidations"] == 0
 
 
+def test_the_mark_price_decides_a_liquidation_where_there_is_one():
+    g = {**_g([(100, 108, 100, 100), (100, 108, 100, 100)]), "days": ["2025-01-01", "2025-01-02"]}
+    plan = {0: [(0, -1)], 1: [(0, -1)]}
+    assert e.book(g, plan, 0, 1, 10, 0.0, CFG)["liquidations"] == 2
+    m = e.with_mark(g, {0: {"2025-01-01": (100, 107, 100, 100, 0)}})    # the second day has no mark price: the traded high still counts
+    b = e.book(m, plan, 0, 1, 10, 0.0, CFG)
+    assert b["liquidations"] == 1 and b["opens"] == 1 and m["mark_seen"][:, 0].tolist() == [True, False]
+
+
 def test_a_held_side_stays_and_a_contract_without_a_bar_is_closed_at_its_last_close():
     nan = np.nan
     g = _g([(100, 100, 100, 100), (110, 120, 110, 120), (nan, nan, nan, nan)])

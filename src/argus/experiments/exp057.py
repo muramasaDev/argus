@@ -7,6 +7,7 @@ and 2026 is never read. The rules of EXP-055 are not changed by what comes out h
 from __future__ import annotations
 
 import json
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -102,7 +103,8 @@ def book(g: dict, plan: dict[int, list], lo: int, hi: int, leverage: float, fee:
         legs[q["side"]] += back(q, px) - paid - q["paid_in"]
 
     for t in range(lo, hi + 1):
-        o, h, l, c = (g[k][t] for k in ("open", "high", "low", "close"))
+        o, c = g["open"][t], g["close"][t]
+        high, low = g.get("liq_high", g["high"])[t], g.get("liq_low", g["low"])[t]      # traded prices unless told otherwise
         want = dict(plan.get(t, []))
         for j in list(pos):
             if np.isnan(o[j]):
@@ -127,7 +129,7 @@ def book(g: dict, plan: dict[int, list], lo: int, hi: int, leverage: float, fee:
                       "liq": exp038.liquidation_price(side, o[j], leverage, mmr)}
         for j in list(pos):
             q = pos[j]
-            if (l[j] <= q["liq"]) if q["side"] > 0 else (h[j] >= q["liq"]):
+            if (low[j] <= q["liq"]) if q["side"] > 0 else (high[j] >= q["liq"]):
                 hits += 1
                 legs[q["side"]] -= q["paid_in"]
                 del pos[j]
@@ -176,8 +178,7 @@ def evaluate(p: dict, g: dict, cfg: dict = CONFIG) -> dict:
     return out
 
 
-def run(data: Path) -> dict:
-    cfg = CONFIG
+def load(data: Path, cfg: dict = CONFIG) -> tuple[dict, dict, dict]:
     p = exp009.load_panel(Path(data) / "raw" / "upbit" / "daily")              # ends before 2026
     folder = exp030.binance.um_daily_path(data, "X", "2020-01").parent.parent
     symbols = {d.name for d in folder.iterdir() if d.is_dir() and exp030.in_universe(d.name, cfg)} if folder.exists() else set()
@@ -186,8 +187,62 @@ def run(data: Path) -> dict:
     quote = {s: {d: x[2] for d, x in exp030.read_bars(data, s).items()} for s in bars}
     days = [x.strftime("%Y-%m-%d") for x in p["dates"]]
     fund = {s: exp054.funding_by_day(*exp030.read_funding(data, s), days) for s in bars}
-    return {"experiment": cfg["id"], "generated_at": datetime.now(UTC).isoformat(timespec="seconds"), "config": cfg,
-            "data": {"markets": len(p["markets"]), "matched": len(bars), "last_day": days[-1]}, **evaluate(p, grid(p, bars, quote, fund, cfg), cfg)}
+    return p, grid(p, bars, quote, fund, cfg), {"markets": len(p["markets"]), "matched": len(bars), "last_day": days[-1]}
+
+
+def run(data: Path) -> dict:
+    cfg = CONFIG
+    p, g, facts = load(data, cfg)
+    return {"experiment": cfg["id"], "generated_at": datetime.now(UTC).isoformat(timespec="seconds"), "config": cfg, "data": facts, **evaluate(p, g, cfg)}
+
+
+# ---- after the run: the same books with liquidation judged on the mark price (section 72, no verdict) ----
+
+def fetch_mark(data: Path, workers: int = 4) -> dict:
+    """Mark-price daily bars for the months whose traded bars are on disk, 2021 to 2025."""
+    folder = exp030.binance.um_daily_path(data, "X", "2020-01").parent.parent
+    symbols = {d.name for d in folder.iterdir() if d.is_dir() and exp030.in_universe(d.name, CONFIG)}
+    markets = exp009.load_panel(Path(data) / "raw" / "upbit" / "daily")["markets"]
+    wanted = sorted({s for m in markets if (s := exp053.contract(m, symbols, CONFIG))})
+
+    def one(s: str) -> dict:
+        months = sorted(x for f in (folder / s).glob(f"{s}-1d-*.zip") if "2021" <= (x := f.name[-11:-4]) < "2026")
+        return exp030.binance.fetch_um_daily(data, s, months, 0.02, exp030.binance.MARK_BASE, exp030.binance.mark_daily_path)
+
+    with ThreadPoolExecutor(workers) as pool:
+        got = list(pool.map(one, wanted))
+    return {k: sum(x[k] for x in got) for k in ("downloaded", "already_there", "missing")}
+
+
+def with_mark(g: dict, mark: dict[int, dict]) -> dict:
+    """The grid with liquidation judged on the mark price's high and low; a day without one keeps the traded price."""
+    row = {d: i for i, d in enumerate(g["days"])}
+    high, low = g["high"].copy(), g["low"].copy()
+    seen = np.zeros(high.shape, dtype=bool)
+    for j, bars in mark.items():
+        for day, x in bars.items():
+            if day in row:
+                high[row[day], j], low[row[day], j], seen[row[day], j] = x[1], x[2], True
+    return {**g, "liq_high": high, "liq_low": low, "mark_seen": seen}
+
+
+def mark_check(data: Path, cfg: dict = CONFIG) -> dict:
+    p, g, _ = load(data, cfg)
+    folder = exp030.binance.mark_daily_path(data, "X", "2021-01").parent.parent
+    symbols = {d.name for d in folder.iterdir() if d.is_dir()}
+    marks = {j: exp038.read_ohlcv(data, s, folder / s) for j, m in enumerate(p["markets"]) if (s := exp053.contract(m, symbols, cfg))}
+    gm = with_mark(g, marks)
+    out = {"generated_at": datetime.now(UTC).isoformat(timespec="seconds"), "segments": {}}
+    for name, seg in cfg["segments"].items():
+        s = exp030._slice(g["days"], seg)
+        lo, hi = s.start, s.stop - 1
+        plan = {d: decide(p, g, d, True, cfg) for d in range(lo, hi + 1)}
+        bar = np.isfinite(g["close"][s])
+        out["segments"][name] = {"mark_share": float(gm["mark_seen"][s][bar].mean())}
+        for label, grid_ in (("traded", g), ("mark", gm)):
+            out["segments"][name][label] = [{**{k: b[k] for k in ("leverage", "final", "liquidations", "opens")}, "max_drawdown": exp030.measure(b["returns"])["max_drawdown"]}
+                                            for lev in cfg["leverages"] for b in [book(grid_, plan, lo, hi, lev, cfg["fee"], cfg)]]
+    return out
 
 
 def _pc(x, d: int = 1) -> str:

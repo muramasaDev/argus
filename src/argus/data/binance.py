@@ -266,19 +266,29 @@ def um_daily_path(root: Path, symbol: str, month: str) -> Path:
     return Path(root) / "external" / "binance" / "um_daily" / symbol / f"{symbol}-1d-{month}.zip"
 
 
-def fetch_um_daily(root: Path, symbol: str, months: list[str], pause_s: float = 0.05) -> dict:
-    """Download monthly daily-bar files of one futures symbol. A month the site does not have is marked and not asked again."""
+MARK_BASE = "https://data.binance.vision/data/futures/um/monthly/markPriceKlines"
+
+
+def mark_daily_path(root: Path, symbol: str, month: str) -> Path:
+    return Path(root) / "raw" / "binance_um_mark" / symbol / f"{symbol}-1d-{month}.zip"
+
+
+def fetch_um_daily(root: Path, symbol: str, months: list[str], pause_s: float = 0.05, base: str = UM_BASE, where=None) -> dict:
+    """Download monthly daily-bar files of one futures symbol. A month the site does not have is marked and not asked again.
+
+    The mark-price bars have the same shape: base=MARK_BASE, where=mark_daily_path.
+    """
     got = had = missing = 0
     for month in months:
         if month[:4] == "2026":
             raise ValueError("2026 is the untouched final segment; it is not fetched")
-        p = um_daily_path(root, symbol, month)
+        p = (where or um_daily_path)(root, symbol, month)
         if p.exists() or p.with_suffix(".missing").exists():
             had += 1
             continue
         p.parent.mkdir(parents=True, exist_ok=True)
         try:
-            with _open(f"{UM_BASE}/{symbol}/1d/{p.name}", timeout=60) as r:
+            with _open(f"{base}/{symbol}/1d/{p.name}", timeout=60) as r:
                 p.write_bytes(r.read())
             got += 1
         except urllib.error.HTTPError as e:

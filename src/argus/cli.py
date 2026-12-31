@@ -465,6 +465,12 @@ def cmd_exp017(a: argparse.Namespace) -> int:
 def cmd_exp057(a: argparse.Namespace) -> int:
     from argus.experiments import exp057
 
+    if a.mark:
+        print("mark price files:", exp057.fetch_mark(Path(a.data)), flush=True)
+        res = exp057.mark_check(Path(a.data))
+        (a.out / "mark.json").write_text(json.dumps(res, ensure_ascii=False, indent=1), encoding="utf-8")
+        print(json.dumps(res["segments"], indent=1))
+        return 0
     res = exp057.main(Path(a.data), a.out)
     print(f"{res['verdict']}: val {res['segments']['val']['tested']['ann']:+.4f} a year, p {res['segments']['val']['tested']['p']:.3f}")
     print(f"report: {a.out / 'report.md'}")
@@ -942,6 +948,7 @@ def main(argv: list[str] | None = None) -> int:
     s.set_defaults(fn=cmd_exp017)
     s = sub.add_parser("exp057", help="the tenfold paper book's rules (EXP-055) on 2021-2025 perpetual bars, at 1x and 10x")
     s.add_argument("--out", type=Path, default=Path("docs/experiments/EXP-057"))
+    s.add_argument("--mark", action="store_true", help="only the check after the run: liquidation judged on the mark price (downloads its bars)")
     s.set_defaults(fn=cmd_exp057)
     s = sub.add_parser("exp056", help="after a quarter-hour bar whose traded value lifted: the surge rate and the next hour (a prediction study)")
     s.add_argument("--out", type=Path, default=Path("docs/experiments/EXP-056"))
