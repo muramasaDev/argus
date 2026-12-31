@@ -54,6 +54,7 @@ body {
   display: flex; flex-direction: column; height: 100vh;
   min-width: 1280px; overflow: clip;
 }
+b, strong { font-weight: 500; }      /* emphasis is one step, never the browser's 700 */
 :root { color-scheme: dark; }
 ::selection { background: var(--ink); color: var(--black); }
 * { scrollbar-width: thin; scrollbar-color: var(--line) var(--black); }
@@ -708,7 +709,7 @@ section.view { display: flex; flex-direction: column; }
 .ra-head { margin: 8px 12px 0; }
 .ticket { padding: 12px; gap: 12px; }
 .tk-seg { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; height: 32px; padding: 2px; background: var(--raise); border-radius: 4px; }
-.tk-seg button { border: 0; border-radius: 2px; background: none; color: var(--muted); font: 500 14px var(--sans); cursor: pointer; }
+.tk-seg button { padding: 0 8px; border: 0; border-radius: 2px; background: none; color: var(--muted); font: 500 14px var(--sans); cursor: pointer; }
 .tk-seg button:hover { color: var(--ink); }
 .tk-seg button:focus-visible { outline: 1px solid var(--ink); outline-offset: 1px; }
 .tk-seg #tk-buy[aria-pressed="true"] { background: var(--up); color: var(--black); }
@@ -956,7 +957,7 @@ section.view { display: flex; flex-direction: column; }
 .pp-table[hidden] { display: none; }
 @media (max-width: 1500px) {      /* the record panel is about 530px wide: margin and funding move to the row's tooltip */
   .pp-table th:nth-child(6), .pp-table td:nth-child(6), .pp-table th:nth-child(8), .pp-table td:nth-child(8) { display: none; }
-  .lower .seg .segb { padding: 0 6px; }      /* seven tabs in that width */
+  #view-blotter th:nth-child(6), #view-blotter td:nth-child(6), #view-blotter th:nth-child(7), #view-blotter td:nth-child(7) { display: none; }   /* holding time and fee move to the row's title */
 }
 #lower-sub { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pp-last { margin: 0; padding: 4px 12px 8px; color: var(--muted); font-variant-numeric: tabular-nums; }

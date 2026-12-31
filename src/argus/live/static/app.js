@@ -593,6 +593,7 @@
     r.lastChild.textContent = t.exit_reason;
     r.lastChild.title = t.exit_reason;      // the cell is cut to the panel's width; the full reason is one hover away
     r.lastChild.classList.add("why");
+    r.title = `보유 ${holdText(hold)}, 수수료 ${krw(t.fees)}원`;      // the two columns a narrow panel leaves out
     return r;
   }
   function addTrades(ts, reset) {
