@@ -118,7 +118,12 @@ async function drawShadow() {
 let futuresBook = "futures";
 const FU_START = { "futures": "같은 신호를 레버리지 1, 3, 5, 10배 장부에 따로 적습니다.",
   "futures/tenfold": "30종목, 포지션 최대 10개, 하나당 증거금은 자산의 2%. 1배와 10배 장부에 따로 적습니다. 과거 시험(2021~2025)에서 1배는 근거 부족이었고 10배는 두 구간 모두 자산의 98% 이상을 잃었습니다 (EXP-057)." };
-const usd = (x, sign = false) => (x == null ? "--" : (sign && x > 0 ? "+" : "") + x.toLocaleString("en-US", { maximumFractionDigits: Math.abs(x) < 100 ? 2 : 0 }) + " USDT");
+const cents = (x) => Math.round(x * 100) / 100 || 0;      // what the screen shows: no "-0", and zero takes no colour
+function usd(x, sign = false) {
+  if (x == null) return "--";
+  const v = cents(x), digits = Math.abs(v) < 100 ? 2 : 0;
+  return (sign && v > 0 ? "+" : "") + v.toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits }) + " USDT";
+}
 async function drawFutures() {
   let d;
   const asked = futuresBook, wide = asked === "futures/tenfold";
@@ -140,7 +145,8 @@ async function drawFutures() {
     stat("판정", v ? v.verdict : "대기", "", "1배 장부 기준") + stat("기록", `${d.days}일`, "", `수수료 ${(d.fee * 100).toFixed(3)}%`);
   table.tHead.innerHTML = `<tr><th class="l">종목</th><th>결합 점수</th><th class="l">방향</th>${wide ? '<th class="l" title="전일 업비트 거래량이 평소보다 크게 늘었으면 매수하지 않습니다 (EXP-051)">거래량</th><th title="음수면 매도 쪽이 냅니다. 그때는 매도하지 않습니다 (EXP-054)">펀딩비</th>' : ""}<th>마크 가격</th>${d.books.map((b) =>
     `<th title="평가손익과, 마크 가격에서 강제 청산가까지의 거리">${b.leverage}배 손익 (청산 거리)</th>`).join("")}</tr>`;
-  table.tBodies[0].replaceChildren(...d.signals.map((g) => {
+  const held = (g) => d.books.some((b) => b.positions.some((p) => p.symbol === g.symbol));      // positions first, the rest in the server's order
+  table.tBodies[0].replaceChildren(...[...d.signals].sort((a, b) => held(b) - held(a)).map((g) => {
     const tr = document.createElement("tr");
     const side = g.side == null ? "신호 없음" : g.side > 0 ? "매수" : g.side < 0 ? "매도" : "없음";
     const cells = [[g.symbol.replace("USDT", ""), "l"], [g.score == null ? "--" : (g.score > 0 ? "+" : "") + g.score.toFixed(2), "num " + pnlClass(g.score)],
@@ -150,7 +156,7 @@ async function drawFutures() {
     for (const b of d.books) {
       const p = b.positions.find((x) => x.symbol === g.symbol);
       const gap = p && p.mark ? Math.abs(p.liq / p.mark - 1) * 100 : null;
-      cells.push([p ? `${usd(p.pnl, true)} (${gap == null ? "--" : gap.toFixed(1) + "%"})` : "--", "num " + (p ? pnlClass(p.pnl) : "")]);
+      cells.push([p ? `${usd(p.pnl, true)} (${gap == null ? "--" : gap.toFixed(1) + "%"})` : "--", "num " + (p ? pnlClass(cents(p.pnl)) : "")]);
     }
     for (const [text, cls] of cells) { const td = tr.insertCell(); td.textContent = text; td.className = cls; }
     return tr;
@@ -188,7 +194,7 @@ async function drawCarry() {
     const tr = document.createElement("tr");
     for (const [text, cls] of [[p.symbol.replace("USDT", ""), "l"], [p.side > 0 ? "롱" : "숏", "l " + (p.side > 0 ? "gain" : "loss")],
       [p.signal == null ? "--" : (p.signal > 0 ? "+" : "") + (p.signal * 100).toFixed(3) + "%", "num"], [px(p.entry), "num"], [px(p.mark), "num"],
-      [usd(p.pnl, true), "num " + pnlClass(p.pnl)], [usd(-p.funding, true), "num " + pnlClass(-p.funding)]]) {
+      [usd(p.pnl, true), "num " + pnlClass(cents(p.pnl))], [usd(-p.funding, true), "num " + pnlClass(cents(-p.funding))]]) {
       const td = tr.insertCell(); td.textContent = text; td.className = cls;
     }
     return tr;
@@ -233,7 +239,7 @@ async function drawHedge() {
       [p.signal == null ? "--" : (p.signal > 0 ? "+" : "") + (p.signal * 100).toFixed(3) + "%", "num"], [usd(p.value), "num"],
       [p.hedged ? px(p.perp_entry) : "--", "num"], [px(p.mark), "num"], [p.hedged ? px(p.liq) : "--", "num"],
       [gap == null ? "--" : `+${gap.toFixed(1)}%`, "num " + (gap != null && gap < 5 ? "loss" : "")], [p.hedged ? usd(p.margin) : "--", "num"],
-      [usd(-p.funding, true), "num " + pnlClass(-p.funding)], [usd(p.pnl, true), "num " + pnlClass(p.pnl)]]) {
+      [usd(-p.funding, true), "num " + pnlClass(cents(-p.funding))], [usd(p.pnl, true), "num " + pnlClass(cents(p.pnl))]]) {
       const td = tr.insertCell(); td.textContent = text; td.className = cls;
     }
     return tr;
