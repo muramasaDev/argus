@@ -19,7 +19,8 @@ class Exchange:
         self.calls.append(path)
         s = params.get("symbol")
         if path == "instruments-info":
-            return {"list": [{"symbol": k, "status": "Trading", "quoteCoin": "USDT", "contractType": "LinearPerpetual", "launchTime": str(v[3])} for k, v in self.rows.items()]
+            return {"list": [{"symbol": k, "status": "Trading", "quoteCoin": "USDT", "contractType": "LinearPerpetual", "launchTime": str(v[3]),
+                              "leverageFilter": {"maxLeverage": str(v[4] if len(v) > 4 else 75)}} for k, v in self.rows.items()]
                     + [{"symbol": "ZZZUSDC", "status": "Trading", "quoteCoin": "USDC", "contractType": "LinearPerpetual", "launchTime": "0"},
                        {"symbol": "HALTUSDT", "status": "Closed", "quoteCoin": "USDT", "contractType": "LinearPerpetual", "launchTime": "0"}], "nextPageCursor": ""}
         if path == "tickers":
@@ -139,3 +140,31 @@ def test_a_position_is_closed_when_its_condition_ends_or_the_contract_leaves(tmp
     assert not led.books[10].pos and not led.books[1].pos
     said = [e["text"] for e in led.events if e["kind"] == "EXIT"]
     assert any("대상에서 빠짐" in t for t in said) and any("펀딩비 -0.0200%" in t for t in said)
+
+
+def test_tiers_config_is_the_registered_one():
+    c, base = tenx.TIERS, tenx.CONFIG
+    changed = {k for k in c if c[k] != base.get(k)}
+    assert changed == {"id", "start", "leverages", "obey_max_leverage", "judged"}                     # everything else is EXP-055's rule
+    assert c["id"] == "EXP-058" and c["start"] == "2027-01-02" and c["leverages"] == [1, 3, 5, 10, 20] and c["judged"] is False
+
+
+def test_a_tier_above_the_contract_maximum_stays_out_and_its_place_goes_to_the_next(tmp_path):
+    rows = {"LOWUSDT": (100, 0.0, 9e6, OLD, 10), "HIGHUSDT": (100, 0.0, 8e6, OLD, 20)}
+    later = NOW + D
+    led, _ = book(tmp_path, rows, ["KRW-LOW", "KRW-HIGH"], [], {"LOWUSDT": 0.9, "HIGHUSDT": 0.2}, later, {**tenx.TIERS, "max_positions": 1})
+    led.step(later)
+    assert {lev: set(b.pos) for lev, b in led.books.items()} == {1: {"LOWUSDT"}, 3: {"LOWUSDT"}, 5: {"LOWUSDT"}, 10: {"LOWUSDT"}, 20: {"HIGHUSDT"}}
+    low = book(tmp_path / "old", rows, ["KRW-LOW", "KRW-HIGH"], [], {"LOWUSDT": 0.9, "HIGHUSDT": 0.2}, later, {**tenx.CONFIG, "leverages": [20], "max_positions": 1})[0]
+    low.step(later)
+    assert set(low.books[20].pos) == {"LOWUSDT"}                         # EXP-055 was registered without this condition and keeps its rule
+
+
+def test_the_tiers_book_waits_for_its_own_day_and_is_never_judged(tmp_path):
+    led, ex = book(tmp_path, {"AAAUSDT": (100, 0.0, 1e6, OLD)}, ["KRW-AAA"], [], {"AAAUSDT": 0.5}, NOW, tenx.TIERS)
+    led.step(NOW)                                                        # 2027-01-01: EXP-055 runs, this one does not yet
+    assert not ex.calls and led.note == "2027-01-02 00:00 UTC 시작 대기"
+    end = futures._ms("2027-12-31") + 10 * 60_000
+    assert led.verdict(end) is None and not (tmp_path / "verdict.json").exists()
+    st = led.status(NOW + D)
+    assert st["id"] == "EXP-058" and st["judged"] is False and st["rule_status"] == tenx.TIERS_STATUS

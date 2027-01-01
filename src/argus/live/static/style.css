@@ -1102,3 +1102,18 @@ section.view .tbl th:last-child, section.view .tbl td:last-child { padding-right
 .statline .note { margin-left: auto; color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
 .statline > a { display: inline-flex; align-items: center; height: 24px; flex: none; }
 .toasts { bottom: 64px; }
+
+/* ---- futures paper books by leverage: tiers on the left, what the chosen tier holds on the right ---- */
+.tr-body { display: grid; grid-template-columns: minmax(300px, 0.9fr) minmax(0, 1.1fr); gap: 0 16px; align-items: start; }
+.tr-body[hidden] { display: none; }
+.tr-tbl thead tr:first-child th { height: 28px; }
+.tr-tbl thead tr:nth-child(2) th { top: 28px; text-align: right; }
+.tr-tbl thead th[colspan] { text-align: right; color: var(--muted); }
+.tr-tbl tbody td:nth-child(2), .tr-tbl tbody td:nth-child(4) { font-weight: 500; }
+.tr-tbl tbody tr { cursor: pointer; }
+.tr-tbl tbody tr[aria-selected="true"] { background: var(--raise); box-shadow: inset 2px 0 0 var(--ink); }
+.tr-lev { padding: 0; border: 0; background: none; color: var(--text); font: 500 14px var(--sans); cursor: pointer; }
+.tr-lev[aria-pressed="true"] { color: var(--ink); }
+.tr-lev:focus-visible { outline: 1px solid var(--ink); outline-offset: 2px; }
+.tr-late { margin: 8px; }
+@media (max-width: 1500px) { .tr-body { grid-template-columns: minmax(0, 1fr); gap: 8px 0; } }      /* the holdings go below the tiers */

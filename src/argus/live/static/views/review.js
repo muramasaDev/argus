@@ -2,7 +2,7 @@
 import { getJson } from "./http.js";
 import { fmtPrice, fmtPct, pnlClass } from "../shell.js";
 
-let root, timer = null, exps = [], picked = null, tab = "main", period = "";
+let root, timer = null, exps = [], picked = null, tab = "futures", period = "";
 const won = (x) => (x == null ? "--" : Math.round(x).toLocaleString("ko-KR") + "원");
 const VERDICT_CLASS = { "기각": "muted", "근거 부족": "muted", "데이터 부족": "muted", "판정 없음": "muted", "지속성 지지": "muted" };
 const kst = (ms) => new Date(ms + 9 * 3600e3).toISOString().slice(5, 16).replace("T", " ");
@@ -114,10 +114,11 @@ async function drawShadow() {
 }
 
 // The futures paper books on Bybit USDT perpetuals. No order is sent.
-// EXP-037: one signal, five contracts, four leverage tiers. EXP-055: the same signal with volume, funding and listing-age conditions, thirty contracts, 1x and 10x.
+// EXP-037: one signal, five contracts, four leverage tiers. EXP-055: the same signal with volume, funding and listing-age conditions, thirty contracts, 1x and 10x. EXP-058: that rule at 1, 3, 5, 10 and 20x.
 let futuresBook = "futures";
 const FU_START = { "futures": "같은 신호를 레버리지 1, 3, 5, 10배 장부에 따로 적습니다.",
-  "futures/tenfold": "30종목, 포지션 최대 10개, 하나당 증거금은 자산의 2%. 1배와 10배 장부에 따로 적습니다. 과거 시험(2021~2025)에서 1배는 근거 부족이었고 10배는 두 구간 모두 자산의 98% 이상을 잃었습니다 (EXP-057)." };
+  "futures/tenfold": "30종목, 포지션 최대 10개, 하나당 증거금은 자산의 2%. 1배와 10배 장부에 따로 적습니다. 과거 시험(2021~2025)에서 1배는 근거 부족이었고 10배는 두 구간 모두 자산의 98% 이상을 잃었습니다 (EXP-057).",
+  "futures/tiers": "30종목, 포지션 최대 10개, 하나당 증거금은 자산의 2%. 1, 3, 5, 10, 20배 장부에 따로 적습니다. 판정은 없습니다." };
 const cents = (x) => Math.round(x * 100) / 100 || 0;      // what the screen shows: no "-0", and zero takes no colour
 function usd(x, sign = false) {
   if (x == null) return "--";
@@ -126,23 +127,23 @@ function usd(x, sign = false) {
 }
 async function drawFutures() {
   let d;
-  const asked = futuresBook, wide = asked === "futures/tenfold";
+  const asked = futuresBook, wide = asked !== "futures";
   try { d = await getJson("/paper/" + asked); } catch { d = null; }
   if (asked !== futuresBook) return;
   const note = root.querySelector(".rv-fu-note"), stats = root.querySelector(".rv-fu-stats"), table = root.querySelector(".rv-fu");
-  root.querySelector(".rv-period").textContent = d && d.rule_status ? `${d.id}, ${d.rule_status}, 판정 ${d.decide_on}` : "";
+  root.querySelector(".rv-period").textContent = d && d.rule_status ? `${d.id}, ${d.rule_status}, ${d.judged === false ? "마감" : "판정"} ${d.decide_on}` : "";
   table.hidden = !d || !d.started;
   if (!d || !d.started) {
     stats.innerHTML = ""; table.tHead.replaceChildren(); table.tBodies[0].replaceChildren();
     note.hidden = false;
-    note.textContent = d && d.start ? `2027-01-01 09:00 KST부터 기록합니다. 주문은 나가지 않습니다. ${FU_START[asked]} ${d.note && !d.note.includes("시작 대기") ? d.note : ""}` : (d && d.note) || "모의 계좌 실행에서만 기록합니다";
+    note.textContent = d && d.start ? `${d.start} 09:00 KST부터 기록합니다. 주문은 나가지 않습니다. ${FU_START[asked]} ${d.note && !d.note.includes("시작 대기") ? d.note : ""}` : (d && d.note) || "모의 계좌 실행에서만 기록합니다";
     return;
   }
   note.hidden = !d.note; note.textContent = d.note || "";
   const v = d.verdict;
   stats.innerHTML = d.books.map((b) => stat(`${b.leverage}배 자산`, usd(b.equity), pnlClass(b.return),
     `${fmtPct(b.return)}, 강제 청산 ${b.liquidations}회, 낙폭 ${(b.max_drawdown * 100).toFixed(1)}%`)).join("") +
-    stat("판정", v ? v.verdict : "대기", "", "1배 장부 기준") + stat("기록", `${d.days}일`, "", `수수료 ${(d.fee * 100).toFixed(3)}%`);
+    (d.judged === false ? "" : stat("판정", v ? v.verdict : "대기", "", "1배 장부 기준")) + stat("기록", `${d.days}일`, "", `수수료 ${(d.fee * 100).toFixed(3)}%`);
   table.tHead.innerHTML = `<tr><th class="l">종목</th><th>결합 점수</th><th class="l">방향</th>${wide ? '<th class="l" title="전일 업비트 거래량이 평소보다 크게 늘었으면 매수하지 않습니다 (EXP-051)">거래량</th><th title="음수면 매도 쪽이 냅니다. 그때는 매도하지 않습니다 (EXP-054)">펀딩비</th>' : ""}<th>마크 가격</th>${d.books.map((b) =>
     `<th title="평가손익과, 마크 가격에서 강제 청산가까지의 거리">${b.leverage}배 손익 (청산 거리)</th>`).join("")}</tr>`;
   const held = (g) => d.books.some((b) => b.positions.some((p) => p.symbol === g.symbol));      // positions first, the rest in the server's order
@@ -275,9 +276,9 @@ export function mount(el) {
       </section>
       <section class="panel rv-paper" aria-label="모의 거래 성과">
         <div class="ph seg" role="tablist">
-          <button class="segb rv-tab" role="tab" aria-controls="rv-pane-main" data-tab="main" aria-selected="true" title="모의 거래 성과">모의 거래</button>
+          <button class="segb rv-tab" role="tab" aria-controls="rv-pane-futures" data-tab="futures" aria-selected="true" title="선물 모의 장부">선물</button>
+          <button class="segb rv-tab" role="tab" aria-controls="rv-pane-main" data-tab="main" aria-selected="false" title="현물 모의 거래 성과">현물</button>
           <button class="segb rv-tab" role="tab" aria-controls="rv-pane-shadow" data-tab="shadow" aria-selected="false" title="알트 관찰 장부">알트</button>
-          <button class="segb rv-tab" role="tab" aria-controls="rv-pane-futures" data-tab="futures" aria-selected="false" title="선물 모의 장부">선물</button>
           <button class="segb rv-tab" role="tab" aria-controls="rv-pane-carry" data-tab="carry" aria-selected="false" title="캐리 관찰 장부">캐리</button>
           <button class="segb rv-tab" role="tab" aria-controls="rv-pane-hedge" data-tab="hedge" aria-selected="false" title="헤지 장부">헤지</button>
           <span class="sub rv-period"></span></div>
@@ -286,9 +287,9 @@ export function mount(el) {
           <div class="mk-scroll"><table class="tbl rv-sh"><thead><tr><th class="l">종목</th><th>결합 점수</th><th class="l">신호</th><th>평가금액</th><th>손익</th><th>청산</th></tr></thead><tbody></tbody></table>
             <p class="rv-rows-empty rv-sh-note" hidden></p></div>
         </div>
-        <div class="rv-pane" role="tabpanel" id="rv-pane-futures" data-pane="futures" hidden>
+        <div class="rv-pane" role="tabpanel" id="rv-pane-futures" data-pane="futures">
           <div class="sgroup rv-fu-book" role="group" aria-label="장부 구성">
-            <button type="button" data-book="futures" aria-pressed="true" title="5종목, 조건 없음, 1·3·5·10배 (EXP-037)">5종목</button><button type="button" data-book="futures/tenfold" aria-pressed="false" title="30종목, 거래량·펀딩비·상장 조건, 1·10배 (EXP-055)">30종목 10배</button></div>
+            <button type="button" data-book="futures" aria-pressed="true" title="5종목, 조건 없음, 1·3·5·10배 (EXP-037)">5종목</button><button type="button" data-book="futures/tenfold" aria-pressed="false" title="30종목, 거래량·펀딩비·상장 조건, 1·10배 (EXP-055)">30종목 10배</button><button type="button" data-book="futures/tiers" aria-pressed="false" title="30종목, 같은 조건, 1·3·5·10·20배 (EXP-058)">30종목 배율별</button></div>
           <dl class="rv-stats rv-fu-stats"></dl>
           <div class="mk-scroll"><table class="tbl rv-fu"><thead></thead><tbody></tbody></table>
             <p class="rv-rows-empty rv-fu-note" hidden></p></div>
@@ -306,7 +307,7 @@ export function mount(el) {
           <div class="mk-scroll"><table class="tbl rv-he"><thead><tr><th class="l">종목</th><th class="l" title="무기한 매도 쪽의 증거금 방식과 레버리지">증거금</th><th title="들어갈 때 직전 7일 동안 정산된 펀딩비율의 합">7일 펀딩비</th><th title="현물 평가액">현물</th><th title="무기한 매도 평균단가">매도가</th><th>마크 가격</th><th title="마크 가격이 여기에 닿으면 매도 다리의 증거금을 모두 잃습니다">청산가</th><th title="마크 가격에서 청산가까지">청산 거리</th><th>증거금</th><th title="받은 펀딩비">펀딩비</th><th title="현물과 무기한을 합친 평가손익. 받은 펀딩비는 따로 적습니다">평가손익</th></tr></thead><tbody></tbody></table>
             <p class="rv-rows-empty rv-he-note" hidden></p></div>
         </div>
-        <div class="rv-pane" role="tabpanel" id="rv-pane-main" data-pane="main">
+        <div class="rv-pane" role="tabpanel" id="rv-pane-main" data-pane="main" hidden>
         <dl class="rv-stats rv-main-stats"></dl>
         <div class="mk-scroll"><table class="tbl rv-trades"><thead><tr><th class="l">청산 시각</th><th class="l">종목</th><th>진입가</th><th>청산가</th><th>손익</th><th>수익률</th><th>보유</th><th class="l" title="청산 사유">사유</th></tr></thead><tbody></tbody></table></div>
         </div>

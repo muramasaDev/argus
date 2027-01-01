@@ -213,7 +213,7 @@ class FuturesLedger:
 
     def step(self, now_ms: int) -> None:
         if now_ms < _ms(self.cfg["start"]):
-            self.note = "2027-01-01 00:00 UTC 시작 대기"
+            self.note = f"{self.cfg['start']} 00:00 UTC 시작 대기"
             return
         if now_ms % DAY_MS < 120_000:
             return                      # the first two minutes of a UTC day: yesterday's last bar may not be final yet
@@ -356,7 +356,9 @@ class FuturesLedger:
         return float((1 - eq / np.maximum.accumulate(eq)).max()) if len(eq) else 0.0
 
     def verdict(self, now_ms: int) -> dict | None:
-        """Section 50's table, formed once on the decision day from the 1x book and then kept."""
+        """Section 50's table, formed once on the decision day from the 1x book and then kept. A book registered as a comparison has none."""
+        if not self.cfg.get("judged", True):
+            return None
         p = self.root / "verdict.json"
         if p.exists():
             return json.loads(p.read_text(encoding="utf-8"))

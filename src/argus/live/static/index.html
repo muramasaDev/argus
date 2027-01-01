@@ -11,7 +11,7 @@
 <link rel="apple-touch-icon" href="/static/brand/web/app-dark.png">
 <link rel="manifest" href="/static/brand/manifest.webmanifest">
 <meta name="theme-color" content="#000000">
-<link rel="stylesheet" href="/static/style.css?v=108">
+<link rel="stylesheet" href="/static/style.css?v=109">
 </head>
 <body>
 <header class="top">
@@ -20,8 +20,8 @@
   <nav class="tabs" id="tabs" aria-label="종목"></nav>
   <button type="button" class="tabs-nav" id="tabs-next" aria-label="뒤쪽 종목" title="뒤쪽 종목" hidden><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M6.5 4l4 4-4 4"/></svg></button>
   <div class="spacer"></div>
-  <dl class="pnl" aria-label="모의 계좌 손익">
-    <div><dt>평가자산</dt><dd class="num" id="p-equity">--</dd></div>
+  <dl class="pnl" aria-label="현물 모의 계좌 손익">
+    <div><dt>현물 자산</dt><dd class="num" id="p-equity">--</dd></div>
     <div><dt>당일손익</dt><dd class="num" id="p-day">--</dd></div>
     <div><dt>누적손익</dt><dd class="num" id="p-total">--</dd></div>
   </dl>
@@ -219,13 +219,33 @@
 
   <section class="panel lower" aria-label="계좌와 기록">
     <div class="ph seg" role="tablist">
-      <button class="segb" id="tab-account" role="tab" aria-selected="true" aria-controls="view-account"><span id="acct-ttl">모의 계좌</span></button>
+      <button class="segb" id="tab-tiers" role="tab" aria-selected="true" aria-controls="view-tiers">배율별</button>
+      <button class="segb" id="tab-account" role="tab" aria-selected="false" aria-controls="view-account"><span id="acct-ttl">현물 계좌</span></button>
       <button class="segb" id="tab-log" role="tab" aria-selected="false" aria-controls="view-log">판단 기록</button>
       <button class="segb" id="tab-blotter" role="tab" aria-selected="false" aria-controls="view-blotter">거래 내역</button>
-      <button class="segb" id="tab-perp" role="tab" aria-selected="false" aria-controls="view-perp">선물 <span class="num" id="perp-n"></span></button>
+      <button class="segb" id="tab-perp" role="tab" aria-selected="false" aria-controls="view-perp">선물 계좌 <span class="num" id="perp-n"></span></button>
       <button class="segb" id="tab-racct" role="tab" aria-selected="false" aria-controls="view-racct" hidden>실계좌</button>
-      <span class="sub" id="lower-sub">수수료 차감 후</span></div>
-    <div class="scroll acct" id="view-account" role="tabpanel">
+      <span class="sub" id="lower-sub">선물 모의 장부</span></div>
+    <div class="scroll" id="view-tiers" role="tabpanel">
+      <div class="tr-body" id="tr-body" hidden>
+        <div>
+          <table class="tbl tr-tbl">
+            <thead><tr><th scope="col" rowspan="2">배율</th><th scope="colgroup" colspan="2" title="BTC, ETH, XRP, SOL, DOGE. 조건 없음 (EXP-037)">5종목</th><th scope="colgroup" colspan="2" title="거래량, 펀딩비, 상장 기간 조건 (EXP-058)">30종목</th></tr>
+              <tr><th scope="col" title="시작 자산 10,000 USDT 대비, 수수료와 펀딩비 차감 후">수익률</th><th scope="col">강제 청산</th><th scope="col" title="시작 자산 10,000 USDT 대비, 수수료와 펀딩비 차감 후">수익률</th><th scope="col">강제 청산</th></tr></thead>
+            <tbody id="tr-rows"></tbody>
+          </table>
+          <p class="sub tr-late" id="tr-late" hidden></p>
+        </div>
+        <div>
+          <table class="tbl">
+            <thead><tr><th id="tr-held-ttl">보유</th><th class="l">장부</th><th class="l">방향</th><th title="평가손익, USDT">손익</th><th title="마크 가격에서 강제 청산가까지">청산 거리</th></tr></thead>
+            <tbody id="tr-held"></tbody>
+          </table>
+        </div>
+      </div>
+      <p class="empty" id="tr-empty">기록 대기</p>
+    </div>
+    <div class="scroll acct" id="view-account" role="tabpanel" hidden>
       <div class="acct-sum"><div class="equity"><span class="lbl">평가자산</span><span class="num big" id="a-equity">--</span><span class="num" id="a-ret">--</span></div>
       <div id="eq-chart" class="eq-box"></div>
       <dl class="kv">
@@ -315,7 +335,7 @@
       <tr><td>auto on / auto off</td><td>자동 진입 켜기 / 끄기</td></tr>
       <tr><td>kill / kill off</td><td>비상 정지 / 해제</td></tr>
       <tr><td>flat</td><td>전량 청산. 5초 안에 한 번 더 입력해야 실행</td></tr>
-      <tr><td>order / trades / perp</td><td>아래 표 전환: 주문, 거래 내역, 선물</td></tr>
+      <tr><td>tiers / account / trades / perp</td><td>아래 표 전환: 배율별, 현물 계좌, 거래 내역, 선물 계좌</td></tr>
       <tr><td>research / ready</td><td>화면 이동: 검증, 시스템</td></tr>
       <tr><td>long 500 5 / short 500 5</td><td>선물 모의 주문. 증거금 500 USDT, 5배, 선택한 종목의 무기한</td></tr>
       <tr><td>close btc</td><td>선물 모의 포지션 청산</td></tr>
@@ -353,7 +373,7 @@
 
 <script src="/static/vendor/lightweight-charts.js"></script>
 <script src="/static/position.js?v=4"></script>
-<script src="/static/app.js?v=66"></script>
+<script src="/static/app.js?v=67"></script>
 <!-- No version query here: the views import this module by its plain address, and a second address would load it twice. The server sends no-cache for every static file. -->
 <script type="module" src="/static/shell.js"></script>
 </body>

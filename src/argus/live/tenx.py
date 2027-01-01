@@ -27,15 +27,19 @@ CONFIG = {
 }
 RULE_STATUS = "근거 부족 (EXP-057, 과거 시험)"
 
+# EXP-058 (section 73): the same rule from one start day in five books that differ only in leverage. Not judged: the rule's test is EXP-055's 1x book.
+TIERS = {**CONFIG, "id": "EXP-058", "start": "2027-01-02", "leverages": [1, 3, 5, 10, 20], "obey_max_leverage": True, "judged": False}
+TIERS_STATUS = "배율 비교, 판정 없음"
+
 
 def contracts(get) -> dict[str, dict]:
-    """Every trading USDT linear perpetual: symbol -> {"launch": ms}."""
+    """Every trading USDT linear perpetual: symbol -> {"launch": ms, "max_leverage": times}."""
     out, cursor = {}, ""
     while True:
         r = get("instruments-info", {"category": "linear", "limit": 1000, **({"cursor": cursor} if cursor else {})})
         for x in r["list"]:
             if x.get("status") == "Trading" and x.get("quoteCoin") == "USDT" and x.get("contractType") == "LinearPerpetual":
-                out[x["symbol"]] = {"launch": int(x.get("launchTime") or 0)}
+                out[x["symbol"]] = {"launch": int(x.get("launchTime") or 0), "max_leverage": float((x.get("leverageFilter") or {}).get("maxLeverage") or 0)}
         cursor = r.get("nextPageCursor") or ""
         if not cursor:
             return out
@@ -82,6 +86,7 @@ class TenxLedger(futures.FuturesLedger):
         self.picked: list[dict] = []
         self._picked_day = ""
         self._quote: dict[str, dict] = {}
+        self._listed: dict[str, dict] = {}
 
     def _pick(self, now_ms: int) -> bool:
         """The day's contracts, chosen once a UTC day when the volume table of that day exists."""
@@ -91,7 +96,8 @@ class TenxLedger(futures.FuturesLedger):
         table = getattr(self.md, "surge", None)
         if not table or table.get("day") != today:
             return False
-        self.picked = universe(table, contracts(self._get), self._quote, now_ms, self.cfg)
+        self._listed = contracts(self._get)
+        self.picked = universe(table, self._listed, self._quote, now_ms, self.cfg)
         self._picked_day = today
         return True
 
@@ -151,13 +157,16 @@ class TenxLedger(futures.FuturesLedger):
             for s in order:
                 if len(book.pos) >= self.cfg["max_positions"]:
                     break
+                if self.cfg.get("obey_max_leverage") and self._listed.get(s, {}).get("max_leverage", 0) < book.leverage:
+                    continue                # the exchange does not offer this tier on this contract
                 if s not in book.pos and book.blocked.get(s) != today and (ob := book_of(s)):
                     self._open(book, s, wants[s]["side"], ob[0], ob[1], marks, now_ms, wants[s]["reason"])
         return True
 
     def _status(self, now_ms: int) -> dict:
         out = super()._status(now_ms)
-        out.update(rule="결합 점수 v0 + 거래량 급증·펀딩비·상장 180일 조건, 30종목", rule_status=RULE_STATUS, max_positions=self.cfg["max_positions"],
+        out.update(rule="결합 점수 v0 + 거래량 급증·펀딩비·상장 180일 조건, 30종목", rule_status=RULE_STATUS if self.cfg.get("judged", True) else TIERS_STATUS,
+                   judged=self.cfg.get("judged", True), max_positions=self.cfg["max_positions"],
                    margin_share=1 / self.cfg["slots"], universe_day=self._picked_day or None)
         if out.get("started"):
             rows = {r["symbol"]: r for r in self.picked}
@@ -168,11 +177,19 @@ class TenxLedger(futures.FuturesLedger):
         return out
 
 
-async def handler(request):
+async def _answer(request, key: str, cfg: dict):
     from aiohttp import web
 
-    book = request.app.get("tenx")
+    book = request.app.get(key)
     dumps = lambda o: json.dumps(o, ensure_ascii=False)
     if book is None:
-        return web.json_response({"id": CONFIG["id"], "started": False, "note": "실주문 세션에서는 기록하지 않습니다"}, dumps=dumps)
+        return web.json_response({"id": cfg["id"], "started": False, "note": "실주문 세션에서는 기록하지 않습니다"}, dumps=dumps)
     return web.json_response(await asyncio.to_thread(book.status, int(time.time() * 1000)), dumps=dumps)
+
+
+async def handler(request):
+    return await _answer(request, "tenx", CONFIG)
+
+
+async def handler_tiers(request):
+    return await _answer(request, "tiers", TIERS)

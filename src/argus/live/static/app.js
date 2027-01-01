@@ -446,17 +446,17 @@
     while (host.children.length > 60) host.lastChild.remove();
   }
 
-  const SUBS = { account: "수수료 차감 후", log: "결정과 거절 사유", blotter: "수수료 차감 후", racct: "조회 전용", perp: "USDT 무기한" };
+  const SUBS = { tiers: "선물 모의 장부", account: "수수료 차감 후", log: "결정과 거절 사유", blotter: "수수료 차감 후", racct: "조회 전용", perp: "USDT 무기한" };
   function showLower(which) {
     for (const k of Object.keys(SUBS)) {
       $("view-" + k).hidden = k !== which;
       $("tab-" + k).setAttribute("aria-selected", String(k === which));
     }
     $("lower-sub").textContent = SUBS[which];
-    try { localStorage.setItem("argus.lower", which); } catch { /* private mode: the choice lasts for this page only */ }
+    try { localStorage.setItem("argus.lower.v2", which); } catch { /* private mode: the choice lasts for this page only */ }
   }
   $("tab-blotter").onclick = () => showLower("blotter");
-  for (const k of ["account", "log", "racct", "perp"]) $("tab-" + k).onclick = () => showLower(k);
+  for (const k of ["tiers", "account", "log", "racct", "perp"]) $("tab-" + k).onclick = () => showLower(k);
 
   // ---------- traded value of the last closed quarter-hour bar against the hours before (EXP-056): shown, never acted on ----------
   const LIFT_NOTE = "거래대금이 2.4배 이상으로 늘며 오른 봉입니다. 2024~2025년에 이런 봉 뒤 60분은 다른 봉보다 평균 0.10% 낮았습니다 (EXP-056). 과거 빈도이고 예측이 아닙니다";
@@ -523,7 +523,7 @@
     ticketSay("주문을 보냈습니다. 결과는 판단 기록에 남습니다.", "done");
     if (T.side === "buy") $("tk-krw").value = "";
   });
-  { const last = localStorage.getItem("argus.lower"); if (last && SUBS[last] && last !== "account" && last !== "racct") showLower(last); }
+  { const last = localStorage.getItem("argus.lower.v2"); if (last && SUBS[last] && last !== "tiers" && last !== "racct") showLower(last); }
 
   // ---- real account: balances only, polled; this page has no way to send a real order ----
   const fmtQty = (x) => (x >= 100 ? x.toLocaleString("ko-KR", { maximumFractionDigits: 2 }) : x.toFixed(x >= 1 ? 4 : 8).replace(/0+$/, "").replace(/\.$/, ""));
@@ -919,10 +919,10 @@
   }
   // ---------- command line ----------
   // Every control is also a typed command, so the keyboard alone runs the terminal.
-  const LOWER = { account: "account", "계좌": "account", decisions: "log", "기록": "log", trades: "blotter", "거래": "blotter", perp: "perp", "선물": "perp" };
+  const LOWER = { tiers: "tiers", "배율": "tiers", account: "account", "계좌": "account", decisions: "log", "기록": "log", trades: "blotter", "거래": "blotter", perp: "perp", "선물": "perp" };
   const VIEW_WORDS = { trade: "trade", "주문": "trade", multi: "multi", "멀티": "multi", depth: "depth", "히트맵": "depth", analysis: "analysis", "분석": "analysis",
     watch: "watch", "감시": "watch", market: "market", "시세": "market", derivs: "derivs", "파생": "derivs", review: "review", research: "review", "검증": "review", system: "system", "점검": "system", ready: "system", "준비": "system" };
-  const WORDS = ["auto on", "auto off", "kill", "kill off", "flat", "order", "trades", "research", "ready", "perp", "long", "short", "close", "log", "help",
+  const WORDS = ["auto on", "auto off", "kill", "kill off", "flat", "order", "tiers", "trades", "research", "ready", "perp", "long", "short", "close", "log", "help",
     "trade", "multi", "depth", "analysis", "watch", "market", "derivs", "review", "system"];
   const toggleConsole = (on) => { const c = $("console"); c.hidden = on === undefined ? !c.hidden : !on; return !c.hidden; };
   const say = (text, kind) => { const o = $("cmd-out"); o.textContent = text; o.className = "out " + (kind || ""); };

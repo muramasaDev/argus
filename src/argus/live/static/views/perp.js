@@ -3,8 +3,8 @@
 import { getJson } from "./http.js";
 
 const $ = (id) => document.getElementById(id);
-const KEY = "argus.perp.v1";
-const state = { on: false, side: "long", lev: 5, symbol: null, quote: null, acct: null, sentAt: 0 };
+const KEY = "argus.perp.v2";
+const state = { on: true, side: "long", lev: 1, symbol: null, quote: null, acct: null, sentAt: 0 };
 
 const usd = (x, d = 2) => (x == null ? "--" : x.toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d }));
 const signed = (x) => (x == null ? "--" : (x > 0 ? "+" : "") + usd(x));
@@ -165,7 +165,7 @@ function show(on) {
 }
 
 export function init() {
-  try { const s = JSON.parse(localStorage.getItem(KEY)); if (s) Object.assign(state, { on: !!s.on, side: s.side === "short" ? "short" : "long", lev: Number(s.lev) || 5 }); } catch { /* first run */ }
+  try { const s = JSON.parse(localStorage.getItem(KEY)); if (s) Object.assign(state, { on: !!s.on, side: s.side === "short" ? "short" : "long", lev: Number(s.lev) || 1 }); } catch { /* first run */ }
   $("tk-spot").onclick = () => show(false);
   $("tk-perp").onclick = () => show(true);
   $("pp-long").onclick = () => { state.side = "long"; save(); drawForm(); };

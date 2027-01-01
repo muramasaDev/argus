@@ -4,6 +4,7 @@ import * as panes from "./views/panes.js";
 import { getJson } from "./views/http.js";
 import * as pairs from "./views/pairs.js";
 import * as perp from "./views/perp.js";
+import * as tiers from "./views/tiers.js";
 import * as market from "./views/market.js";
 import * as system from "./views/system.js";
 import * as review from "./views/review.js";
@@ -108,7 +109,7 @@ function init() {
   };
   toggle.setAttribute("aria-expanded", !saved.narrow);
   addEventListener("argus:go", (e) => go(e.detail));      // typed in the command line (app.js)
-  pollMarkets().then(() => { go(saved.view in VIEWS ? saved.view : "trade"); panes.init(); pairs.init(); perp.init(); });
+  pollMarkets().then(() => { go(saved.view in VIEWS ? saved.view : "trade"); panes.init(); pairs.init(); perp.init(); tiers.init(); });
   setInterval(pollMarkets, 5000);
 }
 init();
