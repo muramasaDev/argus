@@ -168,3 +168,49 @@ def test_the_tiers_book_waits_for_its_own_day_and_is_never_judged(tmp_path):
     assert led.verdict(end) is None and not (tmp_path / "verdict.json").exists()
     st = led.status(NOW + D)
     assert st["id"] == "EXP-058" and st["judged"] is False and st["rule_status"] == tenx.TIERS_STATUS
+
+
+def test_a_comparison_closes_on_its_last_day_with_a_table_and_then_stands_still(tmp_path):
+    rows, last = {"AAAUSDT": (100, 0.0, 1e6, OLD)}, futures._ms("2027-12-31") + 10 * 60_000
+    led, ex = book(tmp_path, rows, ["KRW-AAA"], [], {"AAAUSDT": 0.5}, last - D, tenx.TIERS)
+    led.step(last - D)
+    assert led.closing() is None and led.status(last - D)["closing"] is None
+    led.md.surge = {"day": "2027-12-31", "names": 1, "z": {"KRW-AAA": 1.0}, "top": []}
+    signal(led, {"AAAUSDT": 0.5}, last)
+    led.step(last)
+    table = led.closing()
+    assert [b["leverage"] for b in table["books"]] == [1, 3, 5, 10, 20]
+    assert set(table["books"][0]) == {"leverage", "equity", "max_drawdown", "liquidations", "fees", "funding"}
+    assert table["books"][4]["equity"] == pytest.approx(led.books[20].equity(led.marks)) and not (tmp_path / "verdict.json").exists()
+    calls, before = len(ex.calls), (tmp_path / "x20" / "ledger.jsonl").read_text(encoding="utf-8")
+    later = tenx.TenxLedger(tmp_path, led.md, ex, tenx.TIERS)           # a restart in 2028 shows the same figures and asks for nothing
+    later.step(last + 3 * D)
+    st = later.status(last + 3 * D)
+    assert len(ex.calls) == calls and (tmp_path / "x20" / "ledger.jsonl").read_text(encoding="utf-8") == before and "마감" in later.note
+    assert [b["equity"] for b in st["books"]] == pytest.approx([b["equity"] for b in table["books"]]) and st["closing"]["books"] == table["books"]
+
+
+def test_a_restart_keeps_the_days_contracts(tmp_path):
+    rows = {"AAAUSDT": (100, 0.0, 9e6, OLD), "BBBUSDT": (100, 0.0, 1e6, OLD)}
+    cfg, scores = {**tenx.CONFIG, "universe": 1}, {"AAAUSDT": 0.5, "BBBUSDT": 0.5}
+    led, ex = book(tmp_path, rows, ["KRW-AAA", "KRW-BBB"], [], scores, cfg=cfg)
+    led.step(NOW)
+    ex.rows["BBBUSDT"] = (100, 0.0, 99e6, OLD)                          # the turnover changes places within the day
+    again = tenx.TenxLedger(tmp_path, Upbit("2026-12-31", [], []), ex, cfg)      # and the volume table is not built yet
+    signal(again, scores, NOW)
+    again.step(NOW + 600_000)
+    assert set(again.books[10].pos) == {"AAAUSDT"} and again.note == ""
+
+
+def test_an_empty_table_or_a_lost_price_list_closes_nothing(tmp_path):
+    led, ex = book(tmp_path, {"AAAUSDT": (100, 0.0, 1e6, OLD)}, ["KRW-AAA"], [], {"AAAUSDT": 0.5})
+    led.step(NOW)
+    tomorrow = NOW + D
+    signal(led, {"AAAUSDT": 0.5}, tomorrow)
+    led.md.surge = {"day": futures._day(tomorrow), "names": 0, "z": {}, "top": []}
+    led.step(tomorrow)
+    assert set(led.books[10].pos) == {"AAAUSDT"} and "거래량 표 대기" in led.note
+    led.md.surge = {"day": futures._day(tomorrow), "names": 1, "z": {"KRW-AAA": 1.0}, "top": []}
+    led._get = lambda path, params: (_ for _ in ()).throw(OSError()) if path == "tickers" and "symbol" not in params else ex(path, params)
+    led.step(tomorrow + 600_000)
+    assert set(led.books[10].pos) == {"AAAUSDT"} and led._picked_day != futures._day(tomorrow)

@@ -23,6 +23,7 @@ LISTING_RECHECK_S = 6 * 3600.0
 TICKER_POLL_S = 5.0
 LISTING_TTL_S = 3600.0
 SURGE_PAUSE_S = 1.0              # one daily-candle request a second while the volume marks are being built, once a UTC day
+SURGE_MISSING = 0.02      # share of markets that may stay without candles; above it the day's table is not published
 SURGE_SETTLE_S = 60.0            # after 00:00 UTC, so that yesterday's candle is closed
 
 
@@ -162,18 +163,23 @@ class MarketData:
         return {"vol_surge": market in t["top"], "vol_z": t["z"][market]}
 
     def build_surge(self, pause=time.sleep) -> dict | None:
-        """One pass over the listing for the current UTC day. None, and nothing replaced, if the day turns before the pass ends."""
+        """One pass over the listing for the current UTC day, failed markets asked once more. None, and nothing replaced, if the day
+        turns before the pass ends or if more than a few markets stay without an answer: the next round builds it again."""
         from argus.live import surge
 
         today, rows = self._now().strftime("%Y-%m-%d"), {}
-        for m in sorted(self.listing()):
-            try:
-                rows[m] = self._get(f"candles/{UNITS['D']}", {"market": m, "count": surge.DAYS})
-            except Exception:
-                pass                      # one market without candles is left without a mark
-            pause(SURGE_PAUSE_S)
-            if self._now().strftime("%Y-%m-%d") != today:
-                return None
+        names = sorted(self.listing())
+        for _ in range(2):
+            for m in [m for m in names if m not in rows]:
+                try:
+                    rows[m] = self._get(f"candles/{UNITS['D']}", {"market": m, "count": surge.DAYS})
+                except Exception:
+                    pass                  # asked again in the second round, then left without a mark
+                pause(SURGE_PAUSE_S)
+                if self._now().strftime("%Y-%m-%d") != today:
+                    return None
+        if len(names) - len(rows) > max(1, SURGE_MISSING * len(names)):
+            return None
         self.surge = surge.table(rows, today)
         return self.surge
 

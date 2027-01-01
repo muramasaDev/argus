@@ -89,23 +89,35 @@ class TenxLedger(futures.FuturesLedger):
         self._listed: dict[str, dict] = {}
 
     def _pick(self, now_ms: int) -> bool:
-        """The day's contracts, chosen once a UTC day when the volume table of that day exists."""
-        today = futures._day(now_ms)
+        """The day's contracts, chosen once a UTC day when the volume table of that day exists, and kept on disk so a restart does not choose again."""
+        today, kept = futures._day(now_ms), self.root / "universe.json"
         if self._picked_day == today:
             return True
+        try:
+            old = json.loads(kept.read_text(encoding="utf-8"))
+            if old["day"] == today:
+                self.picked, self._listed, self._picked_day = old["picked"], old["listed"], today
+                return True
+        except (OSError, ValueError, KeyError):
+            pass                        # nothing kept yet, or a write cut short: choose now
         table = getattr(self.md, "surge", None)
-        if not table or table.get("day") != today:
+        if not table or table.get("day") != today or not self._quote:
             return False
-        self._listed = contracts(self._get)
-        self.picked = universe(table, self._listed, self._quote, now_ms, self.cfg)
-        self._picked_day = today
+        listed = contracts(self._get)
+        picked = universe(table, listed, self._quote, now_ms, self.cfg)
+        if not picked:
+            return False                # an empty answer is missing data, not a day without contracts: what is held stays
+        self.picked, self._listed, self._picked_day = picked, {r["symbol"]: listed[r["symbol"]] for r in picked}, today
+        self.root.mkdir(parents=True, exist_ok=True)
+        kept.write_text(json.dumps({"day": today, "picked": picked, "listed": self._listed}, ensure_ascii=False), encoding="utf-8")
         return True
 
     def step(self, now_ms: int) -> None:
-        if now_ms >= futures._ms(self.cfg["start"]) and now_ms % futures.DAY_MS >= 120_000:
+        if now_ms >= futures._ms(self.cfg["start"]) and now_ms % futures.DAY_MS >= 120_000 and not self.closing():
             try:
                 self._quote = quotes(self._get)
             except Exception as e:
+                self._quote = {}        # the rule reads the funding rate shown now: without it this pass decides nothing
                 self._say(now_ms, "WARN", "", f"시세 목록을 받지 못함 ({type(e).__name__})")
             ready = self._pick(now_ms)
             held = sorted({s for b in self.books.values() for s in b.pos})
@@ -113,7 +125,7 @@ class TenxLedger(futures.FuturesLedger):
             self.cfg = {**self.cfg, "symbols": list(dict.fromkeys([*names, *held]))}
             self._ready = ready
         super().step(now_ms)
-        if now_ms >= futures._ms(self.cfg["start"]) and not getattr(self, "_ready", True):
+        if now_ms >= futures._ms(self.cfg["start"]) and not getattr(self, "_ready", True) and not self.closing():
             self.note = "오늘의 거래량 표 대기 (새 포지션 없음)"
 
     def _wants(self, marks: dict[str, float], now_ms: int) -> dict[str, dict]:

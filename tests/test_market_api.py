@@ -371,7 +371,7 @@ def test_market_data_builds_the_volume_marks_once_a_day_and_drops_them_when_the_
     md = m.MarketData(get, clock=lambda: 0.0, now=lambda: day[0])
     assert md.volume_mark("KRW-M00") == {"vol_surge": None, "vol_z": None}          # nothing built yet
     t = md.build_surge(pause=lambda s: None)
-    assert len(asked) == 30 and asked[0] == ("candles/days", "KRW-M00", 63)
+    assert len(asked) == 31 and asked[0] == ("candles/days", "KRW-M00", 63) and asked[30][1] == "KRW-M29"      # the one that failed is asked once more
     # floor(29 / 5) = 5 of the six equal spikes: a tie keeps market order, as in the experiment; the market that failed has no mark
     assert t["names"] == 29 and t["top"] == [f"KRW-M{j:02d}" for j in range(1, 6)]
     rows = {r["market"]: r for r in md.poll_tickers()}
@@ -383,6 +383,14 @@ def test_market_data_builds_the_volume_marks_once_a_day_and_drops_them_when_the_
     turns = iter([datetime(2030, 3, 10, 23, 59, 59, tzinfo=timezone.utc)] * 2 + [datetime(2030, 3, 11, 0, 0, 1, tzinfo=timezone.utc)] * 99)
     md2 = m.MarketData(get, clock=lambda: 0.0, now=lambda: next(turns))
     assert md2.build_surge(pause=lambda s: None) is None and md2.surge is None       # the day turned during the pass
+
+    def outage(path, params):
+        if path == "candles/days" and params["market"] >= "KRW-M10":
+            raise OSError("HTTP 503")
+        return get(path, params)
+
+    md3 = m.MarketData(outage, clock=lambda: 0.0, now=lambda: datetime(2030, 3, 10, 0, 5, tzinfo=timezone.utc))
+    assert md3.build_surge(pause=lambda s: None) is None and md3.surge is None       # a table with holes is not the day's table: the next round tries again
 
 
 def _quarter(now_s, back, o=100.0, c=100.0, value=10.0):

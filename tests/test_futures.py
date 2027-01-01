@@ -145,6 +145,19 @@ def test_an_hourly_low_while_the_terminal_was_off_liquidates_and_earlier_bars_do
     assert back.books[10].closed[0]["closed_at"] == START + 4 * H
 
 
+def test_a_liquidation_in_the_last_hour_keeps_the_contract_out_of_that_day_only(tmp_path):
+    now = START + 22 * H + 30 * 60_000
+    ex = Exchange({"AAAUSDT": 100.0, "BBBUSDT": 50.0}, spread=0.0)
+    led = ledger(tmp_path, ex, {"AAAUSDT": 0.5}, now)
+    led.step(now)
+    ex.hours["AAAUSDT"] = [(START + 23 * H, 100.0, 100.0, 85.0)]              # between two passes the low went through the 10x price
+    signal(led, {"AAAUSDT": 0.5}, START + D)
+    led.step(START + D + 600_000)
+    ten = led.books[10]
+    assert ten.liquidations == 1 and ten.closed[0]["closed_at"] == START + D
+    assert "AAAUSDT" in ten.pos                                               # the new day's signal may open it again
+
+
 def test_funding_is_paid_by_longs_once_and_only_after_the_open(tmp_path):
     now = START + 10 * 60_000
     ex = Exchange({"AAAUSDT": 100.0, "BBBUSDT": 50.0}, spread=0.0)

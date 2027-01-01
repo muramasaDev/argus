@@ -150,7 +150,7 @@ class Book:
             self.fees += fee
             if k == "liquidation":
                 self.liquidations += 1
-                self.blocked[s] = _day(ev["ts"])
+                self.blocked[s] = _day(ev["ts"] - 1)      # found from an hourly bar the time is the bar's end: 00:00 still belongs to the day before
             self.closed.append({"symbol": s, "side": p["side"], "opened_at": p["opened_at"], "closed_at": ev["ts"], "kind": k,
                                 "pnl": ev["payout"] - p["posted"] - fee - p["fee"]})      # funding is already inside the payout
 
@@ -175,6 +175,7 @@ class FuturesLedger:
         self.marks: dict[str, float] = {}
         self.events: deque = deque(maxlen=200)
         self.note = ""
+        self._closing: dict | None = None
         self.days: list[dict] = []
         self._lock = threading.Lock()              # a pass runs in a worker thread while the screen reads the books
         if (self.root / "days.jsonl").exists():
@@ -215,6 +216,9 @@ class FuturesLedger:
         if now_ms < _ms(self.cfg["start"]):
             self.note = f"{self.cfg['start']} 00:00 UTC 시작 대기"
             return
+        if self.closing():
+            self.note = f"{self.cfg['decide_on']} 마감"
+            return
         if now_ms % DAY_MS < 120_000:
             return                      # the first two minutes of a UTC day: yesterday's last bar may not be final yet
         marks = {}
@@ -234,10 +238,12 @@ class FuturesLedger:
                             self._settle(book, s, marks[s], now_ms, cache)
                         except Exception as e:      # tried again at the next pass; nothing was written for this position
                             self._say(now_ms, "WARN", s, f"x{book.leverage} 정산을 미룸 ({type(e).__name__})")
-            decided = self._trade(marks, now_ms)
+            over = not self.cfg.get("judged", True) and _day(now_ms) > self.cfg["decide_on"]      # a comparison whose last day passed while the PC was off
+            decided = False if over else self._trade(marks, now_ms)
             self.note = ""
             self._record(decided, now_ms)
             self.verdict(now_ms)
+            self._close_record(now_ms, over)
 
     def _settle(self, book: Book, s: str, mark: float, now_ms: int, cache: dict) -> None:
         """Funding and liquidation of one position since it was last looked at, in time order."""
@@ -355,6 +361,28 @@ class FuturesLedger:
         eq = np.asarray(curve, dtype=float)
         return float((1 - eq / np.maximum.accumulate(eq)).max()) if len(eq) else 0.0
 
+    def closing(self) -> dict | None:
+        """The closing table of a book registered as a comparison. Once it exists the book no longer trades."""
+        p = self.root / "closing.json"
+        if self._closing is None and not self.cfg.get("judged", True) and p.exists():
+            self._closing = json.loads(p.read_text(encoding="utf-8"))
+            self.marks.update(self._closing["marks"])
+        return self._closing
+
+    def _close_record(self, now_ms: int, over: bool) -> None:
+        """On the last day, after that day's decision is recorded: final equity, drawdown, liquidations, fees and funding per book, written once."""
+        if self.cfg.get("judged", True) or not (over or (_day(now_ms) == self.cfg["decide_on"] and any(d["day"] == _day(now_ms) for d in self.days))):
+            return
+        if any(s not in self.marks for b in self.books.values() for s in b.pos):
+            return                      # a held contract without a price: the next pass tries again
+        books = []
+        for lev, b in self.books.items():
+            eq = b.equity(self.marks)
+            books.append({"leverage": lev, "equity": eq, "max_drawdown": self._drawdown(self._curve(lev) + [eq]), "liquidations": b.liquidations, "fees": b.fees, "funding": b.funding})
+        out = {"closed_at": now_ms, "days": len(self.days), "books": books, "marks": {s: self.marks[s] for b in self.books.values() for s in b.pos}}
+        self.root.mkdir(parents=True, exist_ok=True)
+        (self.root / "closing.json").write_text(json.dumps(out, ensure_ascii=False), encoding="utf-8")
+
     def verdict(self, now_ms: int) -> dict | None:
         """Section 50's table, formed once on the decision day from the 1x book and then kept. A book registered as a comparison has none."""
         if not self.cfg.get("judged", True):
@@ -391,6 +419,7 @@ class FuturesLedger:
                 "decide_on": self.cfg["decide_on"], "note": self.note, "seed": self.cfg["seed"], "fee": self.cfg["fee"]}
         if now_ms < _ms(self.cfg["start"]) and not self.days:
             return {**head, "started": False}
+        closing = self.closing()
         signals = []
         for s in self.cfg["symbols"]:
             sig = self.rule.fresh(s, now_ms)
@@ -405,7 +434,8 @@ class FuturesLedger:
             books.append({"leverage": lev, "equity": eq, "return": eq / b.seed - 1, "cash": b.cash, "fees": b.fees, "funding": b.funding,
                           "liquidations": b.liquidations, "closed": len(b.closed), "max_drawdown": self._drawdown(self._curve(lev) + [eq]), "positions": pos})
         return {**head, "started": True, "signals": signals, "books": books, "days": len(self.days),
-                "events": list(self.events)[-50:], "verdict": self.verdict(now_ms) if (self.root / "verdict.json").exists() else None}
+                "events": list(self.events)[-50:], "verdict": self.verdict(now_ms) if (self.root / "verdict.json").exists() else None,
+                **({} if self.cfg.get("judged", True) else {"closing": closing and {k: closing[k] for k in ("closed_at", "days", "books")}})}
 
 
 async def handler(request):

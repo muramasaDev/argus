@@ -79,7 +79,11 @@ function drawForm() {
 
 function drawAccount() {
   const a = state.acct;
-  if (!a || !a.enabled) { $("tab-perp").hidden = true; $("hold-perp").replaceChildren(); return; }
+  if (!a || !a.enabled) {
+    $("tab-perp").hidden = true; $("hold-perp").replaceChildren();
+    if (a) { $("tk-perp").hidden = true; if (state.on) show(false, false); }      // a real-order session has no futures paper account: the spot form stays
+    return;
+  }
   // Futures holdings join the strip under the chart, after the spot ones.
   $("hold-perp").replaceChildren(...a.positions.map((p) => {
     const e = document.createElement("span"), name = document.createElement("b"), v = document.createElement("span");
@@ -153,14 +157,14 @@ function send(msg) {
   setTimeout(loadAccount, 700); setTimeout(loadAccount, 2000);
 }
 
-function show(on) {
+function show(on, keep = true) {
   state.on = on;
   $("tk-spot").setAttribute("aria-pressed", String(!on));
   $("tk-perp").setAttribute("aria-pressed", String(on));
   $("view-order").hidden = on;
   $("pp-form").hidden = !on;
   $("acct-fee").hidden = on;      // the spot fee; the perpetual's rate is in the form
-  save();
+  if (keep) save();
   if (on) { loadQuote(); loadAccount(); }
 }
 

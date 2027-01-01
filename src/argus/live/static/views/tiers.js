@@ -5,20 +5,23 @@ import { getJson } from "./http.js";
 const $ = (id) => document.getElementById(id);
 const KEY = "argus.tier.v1";
 const BOOKS = [["/paper/futures", "5종목"], ["/paper/futures/tiers", "30종목"]];
-let picked = 1, data = [null, null];
+let wanted = 1, data = [null, null], failed = [false, false];
 
 const cls = (x) => (x > 0 ? "gain" : x < 0 ? "loss" : "");
 const round = (x, d) => Math.round(x * 10 ** d) / 10 ** d || 0;      // no "-0", and a shown zero takes no colour
 const signed = (x, d) => { const v = round(x, d); return (v > 0 ? "+" : "") + v.toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d }); };
 const cell = (tr, text, c = "num") => { const td = tr.insertCell(); td.textContent = text; td.className = c; return td; };
+// What stands in the way of a book's figures: no answer, not started yet, or the ledger's own note.
+const state = (d, i) => (failed[i] ? "조회 실패" : !d ? "" : !d.started && d.start ? `${d.start.slice(5)} 09:00 시작` : d.note || "");
 const book = (d, lev) => (d && d.started ? d.books.find((b) => b.leverage === lev) : null);
 
 function draw() {
   const levs = [...new Set(data.flatMap((d) => (d && d.started ? d.books.map((b) => b.leverage) : [])))].sort((a, b) => a - b);
+  const notes = data.map((d, i) => { const t = state(d, i); return t && `${BOOKS[i][1]} ${t}`; }).filter(Boolean).join(", ");
   $("tr-empty").hidden = levs.length > 0;
   $("tr-body").hidden = !levs.length;
-  if (!levs.length) { $("tr-empty").textContent = (data[0] && data[0].note) || "기록 대기"; return; }
-  if (!levs.includes(picked)) picked = levs[0];
+  if (!levs.length) { $("tr-empty").textContent = notes || "기록 대기"; return; }
+  const picked = levs.includes(wanted) ? wanted : levs[0];      // the choice stays while its book is missing
   const focused = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.lev : null;
   $("tr-rows").replaceChildren(...levs.map((lev) => {
     const tr = document.createElement("tr"), b = document.createElement("button");
@@ -34,9 +37,8 @@ function draw() {
     }
     return tr;
   }));
-  if (focused) { const again = $("tr-rows").querySelector(`[data-lev="${focused}"].tr-lev`); if (again) again.focus(); }
-  const late = data.map((d, i) => (d && !d.started && d.start ? `${BOOKS[i][1]} ${d.start.slice(5)} 09:00 시작` : "")).filter(Boolean);
-  $("tr-late").hidden = !late.length; $("tr-late").textContent = late.join(", ");
+  if (focused) { const again = $("tr-rows").querySelector(`[data-lev="${focused}"].tr-lev`); if (again) again.focus({ preventScroll: true }); }
+  $("tr-late").hidden = !notes; $("tr-late").textContent = notes;
 
   const held = data.flatMap((d, i) => ((book(d, picked) || {}).positions || []).map((p) => ({ ...p, book: BOOKS[i][1] })));
   $("tr-held-ttl").textContent = `${picked}배 보유 ${held.length}`;
@@ -53,17 +55,17 @@ function draw() {
 }
 
 async function load() {
-  data = await Promise.all(BOOKS.map(([path], i) => getJson(path).catch(() => data[i])));
+  data = await Promise.all(BOOKS.map(([path], i) => getJson(path).then((d) => { failed[i] = false; return d; }, () => { failed[i] = true; return data[i]; })));
   draw();
 }
 
 export function init() {
-  try { picked = Number(localStorage.getItem(KEY)) || 1; } catch { /* private mode: starts at 1x */ }
+  try { wanted = Number(localStorage.getItem(KEY)) || 1; } catch { /* private mode: starts at 1x */ }
   $("tr-rows").addEventListener("click", (e) => {
     const tr = e.target.closest("tr");
     if (!tr) return;
-    picked = Number(tr.dataset.lev);
-    try { localStorage.setItem(KEY, String(picked)); } catch { /* the choice lasts for this page only */ }
+    wanted = Number(tr.dataset.lev);
+    try { localStorage.setItem(KEY, String(wanted)); } catch { /* the choice lasts for this page only */ }
     draw();
   });
   load();

@@ -956,7 +956,7 @@
     }
     if (t === "log" || t === "로그") return say(toggleConsole() ? "로그를 열었습니다. log를 다시 입력하거나 L로 닫습니다." : "로그를 닫았습니다.", "done");
     if (VIEW_WORDS[t]) { dispatchEvent(new CustomEvent("argus:go", { detail: VIEW_WORDS[t] })); return say("화면 이동: " + t, "done"); }
-    if (t === "order" || t === "주문창") { $("tk-krw").focus(); return say("주문 창으로 이동했습니다.", "done"); }
+    if (t === "order" || t === "주문창") { $($("view-order").hidden ? "pp-margin" : "tk-krw").focus(); return say("주문 창으로 이동했습니다.", "done"); }
     // Paper orders for perpetuals: "long 500 5" posts 500 USDT of margin at 5x on the contract of the market shown; "close btc" closes one.
     const po = t.match(/^(long|short|롱|숏) ([0-9.]+) ([0-9]+)x?$/), pc = t.match(/^close ([a-z0-9]+)$/);
     if (po || pc) {
@@ -965,7 +965,7 @@
       const symbol = (po ? S.sel.replace(/^KRW-/, "") : pc[1].toUpperCase().replace(/USDT$/, "")) + "USDT";
       send(po ? { cmd: "perp_order", symbol, side: po[1] === "long" || po[1] === "롱" ? "long" : "short", margin: Number(po[2]), leverage: Number(po[3]) } : { cmd: "perp_close", symbol, share: 1 });
       showLower("perp");
-      return say(`${symbol} 선물 모의 ${po ? "주문" : "청산"}을 보냈습니다. 결과는 선물 탭에 나옵니다.`, "done");
+      return say(`${symbol} 선물 모의 ${po ? "주문" : "청산"}을 보냈습니다. 결과는 선물 계좌 탭에 나옵니다.`, "done");
     }
     if (t === "long" || t === "short" || t === "close") return say(t === "close" ? "예: close btc" : `예: ${t} 500 5 (증거금 500 USDT, 5배)`, "err");
     if (LOWER[t]) { showLower(LOWER[t]); return say("아래 표: " + $("tab-" + LOWER[t]).textContent.trim(), "done"); }
