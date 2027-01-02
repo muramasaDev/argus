@@ -169,7 +169,9 @@ def pooled_boot(ret: np.ndarray, flag: np.ndarray, block: np.ndarray, cfg: dict 
         d = sf[idx].sum(axis=1) / nf[idx].sum(axis=1) - sa[idx].sum(axis=1) / na[idx].sum(axis=1)
     d = d[np.isfinite(d)]
     lo, hi = np.percentile(d, [2.5, 97.5])
-    return {"diff": obs, "ci_low": float(lo), "ci_high": float(hi), "p": float(((np.abs(d - obs) >= abs(obs) - 1e-18).sum() + 1) / (len(d) + 1))}
+    g = len(np.unique(block[flag]))      # weeks with events: with few of them the resampled p is too small, so the t one is reported beside it
+    t = stats.t_tail(obs / (d.std(ddof=1) * np.sqrt(g / (g - 1))), g - 1) if g > 1 and d.std(ddof=1) > 0 else None
+    return {"event_blocks": int(g), "p_t": t, "diff": obs, "ci_low": float(lo), "ci_high": float(hi), "p": float(((np.abs(d - obs) >= abs(obs) - 1e-18).sum() + 1) / (len(d) + 1))}
 
 
 def verdict(cell: dict, cfg: dict = CONFIG) -> str:
@@ -221,14 +223,14 @@ def render(res: dict) -> str:
     L = ["# EXP-035 큰 청산 뒤의 수익률", "",
          f"생성 {res['generated_at']}. 등록: docs/research/EXPERIMENTS.md 48절. 예측 연구이며 전략 실험이 아니다. 2026년 기록은 쓰지 않았다.",
          f"기록된 15분 칸 {rec['covered_bars']:,}개, 지나간 칸의 {rec['covered_share'] * 100:.1f}%. 나머지는 기록이 끊겨 쓰지 않았다.", "",
-         "| 청산된 쪽 | 보유 | 사건 | 사건 뒤 평균 | 전체 평균 | 차이 | 95% 구간 | p (Holm) | 판정 |", "|---|---|---|---|---|---|---|---|---|"]
+         "| 청산된 쪽 | 보유 | 사건 | 사건 뒤 평균 | 전체 평균 | 차이 | 95% 구간 | p (Holm) | 판정 | t 분포 p (주 수) |", "|---|---|---|---|---|---|---|---|---|---|"]
     for c in res["cells"]:
         head = f"| {'매수 포지션' if c['side'] == 'long' else '매도 포지션'} | {c['horizon_bars'] * 15 // 60}시간 | {c['events']:,} "
         if "diff" not in c:
-            L.append(head + f"| – | – | – | – | – | {c['verdict']} |")
+            L.append(head + f"| – | – | – | – | – | {c['verdict']} | – |")
             continue
-        L.append(head + f"| {_pc(c['mean_events'])} | {_pc(c['mean_all'])} | {_pc(c['diff'])} | {_pc(c['ci_low'])} ~ {_pc(c['ci_high'])} | {c['p']:.3f} ({c['p_holm']:.3f}) | {c['verdict']} |")
-    L += ["", "수익률은 부호를 바꾸지 않았다. 양수면 가격이 올랐다.", "", "## 종목별", "", "| 청산된 쪽 | 보유 | " + " | ".join(s.removesuffix("USDT") for s in res["config"]["symbols"]) + " |",
+        L.append(head + f"| {_pc(c['mean_events'])} | {_pc(c['mean_all'])} | {_pc(c['diff'])} | {_pc(c['ci_low'])} ~ {_pc(c['ci_high'])} | {c['p']:.3f} ({c['p_holm']:.3f}) | {c['verdict']} | {'–' if c['p_t'] is None else format(c['p_t'], '.3f')} ({c['event_blocks']}) |")
+    L += ["", "수익률은 부호를 바꾸지 않았다. 양수면 가격이 올랐다. t 분포 p는 보정하지 않은 값이고 판정에 쓰지 않는다. 비교 대상이 모든 봉이라 급변 뒤의 평범한 되돌림도 차이로 잡힌다(48절의 주의).", "", "## 종목별", "", "| 청산된 쪽 | 보유 | " + " | ".join(s.removesuffix("USDT") for s in res["config"]["symbols"]) + " |",
           "|---|---|" + "---|" * len(res["config"]["symbols"])]
     for c in res["cells"]:
         L.append(f"| {'매수 포지션' if c['side'] == 'long' else '매도 포지션'} | {c['horizon_bars'] * 15 // 60}시간 | "

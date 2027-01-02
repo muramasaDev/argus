@@ -124,22 +124,6 @@ def quiet(burst: dict, valid: np.ndarray, cfg: dict = CONFIG) -> np.ndarray:
     return out
 
 
-def t_tail(t: float, df: int) -> float:
-    """Two-sided p of Student's t. With t = sqrt(df) tan(a) the density is a power of the cosine, summed here at midpoints."""
-    a, n = math.atan(abs(t) / math.sqrt(df)), 20_000
-    c = math.exp(math.lgamma((df + 1) / 2) - math.lgamma(df / 2)) / math.sqrt(math.pi)
-    return max(0.0, 1 - 2 * c * float(np.sum(np.cos((np.arange(n) + 0.5) * a / n) ** (df - 1))) * a / n)
-
-
-def t_quantile(p: float, df: int) -> float:
-    """The t whose two-sided tail is p."""
-    lo, hi = 0.0, 1000.0
-    for _ in range(60):
-        mid = (lo + hi) / 2
-        lo, hi = (mid, hi) if t_tail(mid, df) > p else (lo, mid)
-    return hi
-
-
 def matched_boot(ret: np.ndarray, flag: np.ndarray, ctrl: np.ndarray, z: np.ndarray, block: np.ndarray, cfg: dict = CONFIG) -> dict:
     """Mean over events of the return minus what the controls of the same stratum returned at the size of the event.
 
@@ -180,9 +164,9 @@ def matched_boot(ret: np.ndarray, flag: np.ndarray, ctrl: np.ndarray, z: np.ndar
     if g < 2 or len(d) < 2 or not (sd := float(d.std(ddof=1))) > 0:
         return out
     se = sd * math.sqrt(g / (g - 1))
-    half = t_quantile(0.05, g - 1) * se
+    half = stats.t_quantile(0.05, g - 1) * se
     return {**out, "mean_events": float(ret[used].mean()), "diff": obs, "se": se, "ci_low": obs - half, "ci_high": obs + half,
-            "p": t_tail(obs / se, g - 1), "resamples": int(len(d))}
+            "p": stats.t_tail(obs / se, g - 1), "resamples": int(len(d))}
 
 
 def verdict(cell: dict, cfg: dict = CONFIG) -> str:

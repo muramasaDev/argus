@@ -4,6 +4,7 @@ import json
 import numpy as np
 import pytest
 
+from argus import stats
 from argus.experiments import exp060
 
 BAR = 900_000
@@ -46,8 +47,8 @@ def test_the_size_of_a_bar_uses_only_the_bars_before_it():
 
 
 def test_the_t_tail_matches_the_printed_tables():
-    assert exp060.t_tail(2.228, 10) == pytest.approx(0.05, abs=1e-4) and exp060.t_tail(4.587, 10) == pytest.approx(0.001, abs=1e-5)
-    assert exp060.t_quantile(0.05, 25) == pytest.approx(2.060, abs=1e-3) and exp060.t_quantile(0.05, 11) == pytest.approx(2.201, abs=1e-3)
+    assert stats.t_tail(2.228, 10) == pytest.approx(0.05, abs=1e-4) and stats.t_tail(4.587, 10) == pytest.approx(0.001, abs=1e-5)
+    assert stats.t_quantile(0.05, 25) == pytest.approx(2.060, abs=1e-3) and stats.t_quantile(0.05, 11) == pytest.approx(2.201, abs=1e-3)
 
 
 def test_controls_keep_away_from_bursts_and_gaps():

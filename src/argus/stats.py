@@ -102,3 +102,18 @@ def deflated_sharpe(returns: np.ndarray, trials: int, trial_sharpe_sd: float) ->
     dsr = NormalDist().cdf((sr - threshold) * math.sqrt(n - 1) / math.sqrt(spread))
     return {"sharpe": sr, "threshold": threshold, "deflated": dsr, "skew": skew, "kurtosis": kurt, "periods": n, "trials": trials}
 
+
+def t_tail(t: float, df: int) -> float:
+    """Two-sided p of Student's t. With t = sqrt(df) tan(a) the density is a power of the cosine, summed here at midpoints."""
+    a, n = math.atan(abs(t) / math.sqrt(df)), 20_000
+    c = math.exp(math.lgamma((df + 1) / 2) - math.lgamma(df / 2)) / math.sqrt(math.pi)
+    return max(0.0, 1 - 2 * c * float(np.sum(np.cos((np.arange(n) + 0.5) * a / n) ** (df - 1))) * a / n)
+
+
+def t_quantile(p: float, df: int) -> float:
+    """The t whose two-sided tail is p."""
+    lo, hi = 0.0, 1000.0
+    for _ in range(60):
+        mid = (lo + hi) / 2
+        lo, hi = (mid, hi) if t_tail(mid, df) > p else (lo, mid)
+    return hi

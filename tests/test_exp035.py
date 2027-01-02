@@ -103,3 +103,8 @@ def test_a_planted_rebound_after_long_liquidations_is_found_and_the_other_side_l
     cells = {c["side"]: c for c in exp035.evaluate(found, opens, cfg)}
     assert cells["long"]["diff"] > 0.008 and cells["long"]["verdict"] == "패턴 지지"
     assert cells["short"]["events"] == 0 and cells["short"]["verdict"] == "데이터 부족"
+    assert cells["long"]["event_blocks"] == 2 and cells["long"]["p_t"] > cells["long"]["p"]      # two weeks: the resampled p claims too much
+    rec = {"covered_bars": n, "covered_share": 1.0}
+    text = exp035.render({"generated_at": "x", "record": rec, "config": cfg, "cells": list(cells.values())})
+    rows = [line for line in text.splitlines() if line.startswith("| ") and "시간" in line][:2]
+    assert all(r.count("|") == 11 for r in rows) and "(2) |" in rows[0]
