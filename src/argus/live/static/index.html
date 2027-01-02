@@ -11,7 +11,7 @@
 <link rel="apple-touch-icon" href="/static/brand/web/app-dark.png">
 <link rel="manifest" href="/static/brand/manifest.webmanifest">
 <meta name="theme-color" content="#000000">
-<link rel="stylesheet" href="/static/style.css?v=127">
+<link rel="stylesheet" href="/static/style.css?v=128">
 </head>
 <body>
 <header class="top">
@@ -187,7 +187,7 @@
             <div><dt>30일</dt><dd class="num" id="pp-past-30">--</dd></div>
           </dl>
         </div>
-        <button type="submit" class="btn" id="pp-send" disabled>모의 롱</button>
+        <button type="submit" class="btn" id="pp-send" title="두 번 눌러야 주문. 입력 칸의 Enter도 한 번으로 셈" disabled>모의 롱</button>
         <span class="tk-msg" id="pp-msg" role="status"></span>
       </form>
     </section>
@@ -335,7 +335,20 @@
 <div id="toasts" class="toasts" role="alert"></div>
 <footer class="cmdbar">
   <section class="help" id="help" hidden aria-label="도움말">
-    <h2>단축키와 명령</h2>
+    <header><h2>도움말</h2><button type="button" id="help-close" class="console-x" aria-label="도움말 닫기">닫기</button></header>
+    <div class="help-cols">
+    <div>
+    <h3>용어</h3>
+    <table>
+      <tr><td>5종목 / 30종목</td><td>선물 모의 장부 둘. 5종목은 BTC, ETH, XRP, SOL, DOGE. 30종목은 거래량, 펀딩비, 상장 기간 조건을 더한 장부. 검증 화면의 30종목 판정용은 하루 먼저 시작한 다른 장부</td></tr>
+      <tr><td>결합 점수</td><td>지표와 차트 패턴 14가지 신호를 합친 점수. 0보다 크면 롱, 작으면 숏 (30종목은 조건이 더 붙음)</td></tr>
+      <tr><td>청산 거리</td><td>마크 가격에서 강제 청산가까지 남은 폭</td></tr>
+      <tr><td>베이시스</td><td>마크 가격이 지수 가격보다 높거나 낮은 정도</td></tr>
+      <tr><td>추정 청산</td><td>미결제약정 증가분으로 계산한 강제 청산 가격대. 실제 체결이 아님</td></tr>
+      <tr><td>전환 폭</td><td>고점·저점에서 이만큼 되돌려야 전환점으로 세는 폭. 낮을수록 작은 패턴까지 탐지</td></tr>
+      <tr><td>EXP-번호</td><td>결과를 보기 전에 등록한 실험. 내용은 검증 화면</td></tr>
+    </table>
+    <h3>단축키</h3>
     <table>
       <tr><td><kbd>/</kbd></td><td>명령 줄로 이동. <kbd>Esc</kbd>로 나옴</td></tr>
       <tr><td><kbd>1</kbd> ~ <kbd>9</kbd></td><td>종목 전환</td></tr>
@@ -344,6 +357,9 @@
       <tr><td><kbd>L</kbd></td><td>로그 열기 / 닫기 (모든 화면)</td></tr>
       <tr><td><kbd>?</kbd></td><td>이 도움말 열기 / 닫기</td></tr>
     </table>
+    <p>색: 초록은 상승, 매수, 수익. 빨강은 하락, 매도, 손실, 비상 정지. 호박색은 경고와 모의투자.</p>
+    </div>
+    <div>
     <h3>명령 (명령 줄에 입력 후 Enter, Tab으로 자동 완성, 위 화살표로 이전 명령)</h3>
     <table>
       <tr><td>btc, eth, 2 …</td><td>종목 전환. 코드 일부나 번호</td></tr>
@@ -359,17 +375,8 @@
       <tr><td>log</td><td>로그 열기 / 닫기</td></tr>
       <tr><td>help</td><td>이 도움말</td></tr>
     </table>
-    <h3>용어</h3>
-    <table>
-      <tr><td>5종목 / 30종목</td><td>선물 모의 장부 둘. 5종목은 BTC, ETH, XRP, SOL, DOGE. 30종목은 거래량, 펀딩비, 상장 기간 조건을 더한 장부</td></tr>
-      <tr><td>결합 점수</td><td>지표와 차트 패턴 14가지 신호를 합친 점수. 0보다 크면 롱, 작으면 숏 (30종목은 조건이 더 붙음)</td></tr>
-      <tr><td>청산 거리</td><td>마크 가격에서 강제 청산가까지 남은 폭</td></tr>
-      <tr><td>베이시스</td><td>마크 가격이 지수 가격보다 높거나 낮은 정도</td></tr>
-      <tr><td>추정 청산</td><td>미결제약정 증가분으로 계산한 강제 청산 가격대. 실제 체결이 아님</td></tr>
-      <tr><td>전환 폭</td><td>고점·저점에서 이만큼 되돌려야 전환점으로 세는 폭. 낮을수록 작은 패턴까지 탐지</td></tr>
-      <tr><td>EXP-번호</td><td>결과를 보기 전에 등록한 실험. 내용은 검증 화면</td></tr>
-    </table>
-    <p>색: 초록은 상승, 매수, 수익. 빨강은 하락, 매도, 손실, 비상 정지. 호박색은 경고와 모의투자.</p>
+    </div>
+    </div>
   </section>
   <section class="console" id="console" hidden aria-label="로그">
     <div class="ph"><h2 class="ttl">로그</h2> <span class="sub" id="console-n">기록 없음</span>
@@ -380,6 +387,7 @@
   <input id="cmd" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="명령, ? 도움말" title="/ 키로 이 줄로 이동, Esc로 나옴, ? 키로 도움말" aria-describedby="cmd-out">
   <span class="sug" id="cmd-sug"></span>
   <output class="out" id="cmd-out" aria-live="polite"></output>
+  <button type="button" class="console-x" id="help-open" aria-expanded="false" aria-controls="help" title="용어, 단축키, 명령. 단축키 ?">도움말</button>
 </footer>
 <section class="statline" aria-label="상태">
   <span class="mode" id="mode" title="모의투자. 실제 주문은 전송되지 않습니다. 체결은 실시간 호가에 대한 가상 체결입니다.">모의</span>
@@ -400,7 +408,7 @@
 
 <script src="/static/vendor/lightweight-charts.js"></script>
 <script src="/static/position.js?v=4"></script>
-<script src="/static/app.js?v=81"></script>
+<script src="/static/app.js?v=82"></script>
 <!-- No version query here: the views import this module by its plain address, and a second address would load it twice. The server sends no-cache for every static file. -->
 <script type="module" src="/static/shell.js"></script>
 </body>

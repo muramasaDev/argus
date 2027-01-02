@@ -113,6 +113,9 @@
   // The last trade moves the last bar until the 15-second refresh brings the exchange's own figure.
   function followPerp() {
     const last = U.rows[U.rows.length - 1], p = V.d.price;
+    if (U.key === code() + "|" + U.unit && last && V.d.ts / 1000 >= last.time + UNIT_S[U.unit] && Date.now() - U.turn > 2500 && document.body.dataset.view === "trade") {
+      U.turn = Date.now(); loadUnit(false);      // a new bar began: ask for it now, not at the next 15-second refresh
+    }
     if (U.key !== code() + "|" + U.unit || !last || p == null || V.d.ts / 1000 >= last.time + UNIT_S[U.unit]) return;
     last.close = p; last.high = Math.max(last.high, p); last.low = Math.min(last.low, p);
     candle.update(bar(last));
@@ -130,7 +133,7 @@
   // refreshed every 15 seconds, and their last bar follows the live price in between. A period without a trade has no bar.
   const UNITS = [["1", "1분"], ["5", "5분"], ["15", "15분"], ["60", "1시간"], ["240", "4시간"], ["D", "일"]];
   const UNIT_S = { 1: 60, 5: 300, 15: 900, 60: 3600, 240: 14400, D: 86400 };
-  const U = { unit: "1", rows: [], key: "", seq: 0 };
+  const U = { unit: "1", rows: [], key: "", seq: 0, turn: 0 };
   try { const u = localStorage.getItem("argus.chart.unit"); if (UNIT_S[u]) U.unit = u; } catch { /* private mode */ }
   const pushed = () => U.unit === "1" && !perp();      // the engine pushes one-minute spot bars; every other chart is asked for
   const chartRows = () => (pushed() ? S.candles[S.sel] || [] : U.key === code() + "|" + U.unit ? U.rows : []);
@@ -808,7 +811,7 @@
       document.body.classList.add("real");
       $("acct-ttl").textContent = "실거래 계좌";
       $("ft-note").textContent = "실거래: 실제 주문이 전송됩니다";
-      document.title = "ARGUS 터미널 (실거래)";
+      titled();
     }
     $("st-rate").textContent = s.msgs_per_s + " /초";
     $("st-rec").textContent = s.recording ? "저장 중" : "꺼짐";
@@ -861,6 +864,15 @@
     t.classList.toggle("more-l", left); t.classList.toggle("more-r", right);
     $("tabs-prev").hidden = !left; $("tabs-next").hidden = !right;
   }
+  // The chart and the heatmap can show a coin other than the one selected for orders. The strip then marks what is on screen.
+  const SHOWN = {};
+  function markShown() {
+    const m = SHOWN[document.body.dataset.view];
+    document.body.classList.toggle("other-coin", m !== undefined && m !== S.sel);
+    for (const el of document.querySelectorAll("#tabs .tab")) el.classList.toggle("shown", el.dataset.m === m);
+  }
+  addEventListener("argus:shown", (e) => { SHOWN[e.detail.view] = e.detail.market; markShown(); });
+  const titled = () => { document.title = `${S.view ? S.view + " - " : ""}ARGUS 터미널 (${S.status && S.status.live ? "실거래" : "모의투자"})`; };
   function tabIntoView() {
     const el = $("tabs").querySelector('[aria-selected="true"]'), t = $("tabs");
     if (el) {
@@ -887,6 +899,7 @@
     chart.timeScale().scrollToRealTime();
     tabIntoView();
     dispatchEvent(Object.assign(new CustomEvent("argus:selected", { detail: m }), { auto }));
+    markShown();
   }
 
   // ---------- socket ----------
@@ -928,6 +941,7 @@
       b.onclick = () => select(code);
       return b;
     }));
+    markShown();
     requestAnimationFrame(tabIntoView);
     const p = m.strategy.params;
     $("s-name").textContent = m.strategy.name;
@@ -1054,8 +1068,20 @@
   const WORDS = ["auto on", "auto off", "kill", "kill off", "flat", "order", "tiers", "trades", "research", "ready", "perp", "long", "short", "close", "stop", "target", "log", "help",
     "trade", "multi", "depth", "analysis", "watch", "market", "derivs", "review", "system"];
   const toggleConsole = (on) => { const c = $("console"); c.hidden = on === undefined ? !c.hidden : !on; return !c.hidden; };
-  const say = (text, kind) => { const o = $("cmd-out"); o.textContent = text; o.className = "out " + (kind || ""); };
-  const toggleHelp = (on) => { const h = $("help"); h.hidden = on === undefined ? !h.hidden : !on; };
+  // A message goes away by itself, so an old answer is never read as the current state. A lost connection keeps its own red banner.
+  let sayOff = 0;
+  const say = (text, kind, ms = 10000) => {
+    const o = $("cmd-out"); o.textContent = text; o.className = "out " + (kind || "");
+    clearTimeout(sayOff); if (text) sayOff = setTimeout(() => say(""), ms);
+  };
+  const toggleHelp = (on) => {
+    const h = $("help"), was = !h.hidden; h.hidden = on === undefined ? was : !on;
+    $("help-open").setAttribute("aria-expanded", String(!h.hidden));
+    if (was && h.hidden) { say(""); if (h.contains(document.activeElement)) $("help-open").focus(); }
+  };
+  $("help-open").onclick = () => toggleHelp();
+  $("help-close").onclick = () => toggleHelp(false);
+  addEventListener("argus:view", (e) => { S.view = e.detail; titled(); say(""); again = { text: "", until: 0 }; markShown(); });
   const findMarket = (w) => {
     if (/^[1-9]$/.test(w)) return S.markets[+w - 1];
     const u = w.toUpperCase();
@@ -1075,7 +1101,7 @@
     const sure = (what) => {
       const ok = again.text === t && Date.now() < again.until;
       again = ok ? { text: "", until: 0 } : { text: t, until: Date.now() + 5000 };
-      if (!ok) say(`${what} 실행하려면 5초 안에 한 번 더 입력하세요: ${t}`, "err");
+      if (!ok) say(`${what} 실행하려면 5초 안에 한 번 더 입력하세요: ${t}`, "err", 5000);
       return ok;
     };
     if (t === "help" || t === "?") { toggleHelp(true); return say("도움말을 열었습니다. Esc로 닫습니다."); }
@@ -1170,7 +1196,7 @@
     else if (k === "escape") toggleHelp(false);
   });
   $("console-close").onclick = () => toggleConsole(false);
-  addEventListener("pointerdown", (e) => { if (!$("help").hidden && !$("help").contains(e.target)) toggleHelp(false); });
+  addEventListener("pointerdown", (e) => { if (!$("help").hidden && !$("help").contains(e.target) && !$("help-open").contains(e.target)) toggleHelp(false); });
 
   setInterval(() => {
     const now = Date.now();

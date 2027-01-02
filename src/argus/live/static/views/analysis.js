@@ -221,6 +221,7 @@ function controls() {
   const slot = perp() + "|" + list.length;
   if (list.length && sel.dataset.slot !== slot) { sel.replaceChildren(...list.map(([v, text]) => new Option(text, v))); sel.dataset.slot = slot; }
   sel.value = state.market;
+  dispatchEvent(new CustomEvent("argus:shown", { detail: { view: "analysis", market: perp() ? marketFor(state.market, won) : state.market } }));
   // The venue that does not list this coin cannot be picked. Until a list has arrived nothing is ruled out.
   const other = perp() ? marketFor(state.market, won) : contractFor(state.market, listed), known = perp() ? won.length : listed.length;
   root.querySelectorAll(".an-venue button").forEach((b) => {

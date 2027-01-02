@@ -139,6 +139,10 @@ function drawTable() {
     tr.title = tradable(m) ? "주문 화면에서 열기" : "차트 화면에서 열기 (업비트에 없는 종목)";
     return tr;
   }));
+  const none = root.querySelector(".mk-none");
+  none.hidden = rows.length > 0;
+  none.firstChild.textContent = !list().length ? "종목 목록 수신 중" : favs && !q ? "관심 종목 없음" : "맞는 종목 없음";
+  none.lastChild.hidden = !q;
   root.querySelectorAll(".mk-table th[data-k]").forEach((th) => th.setAttribute("aria-sort", th.dataset.k === sort.key ? (sort.dir < 0 ? "descending" : "ascending") : "none"));
 }
 
@@ -221,7 +225,7 @@ export function mount(el) {
         </div>
         <div class="mk-scroll"><table class="tbl mk-table">
           <thead></thead>
-          <tbody></tbody></table></div>
+          <tbody></tbody></table><p class="empty mk-none" role="status" hidden><span></span> <button type="button" class="chip">검색 지우기</button></p></div>
       </section>
     </div>`;
   el.querySelector(".mk-table thead").onclick = (e) => {
@@ -232,6 +236,7 @@ export function mount(el) {
   };
   el.querySelectorAll(".mk-venue button").forEach((b) => (b.onclick = () => venue(b.dataset.v === "perp")));
   el.querySelector(".mk-filter").oninput = (e) => { filter = e.target.value; drawTable(); };
+  el.querySelector(".mk-none button").onclick = () => { const f = el.querySelector(".mk-filter"); filter = f.value = ""; drawTable(); f.focus(); };
   el.querySelector(".mk-fav").onclick = (e) => { favOnly = !favOnly; e.currentTarget.setAttribute("aria-pressed", String(favOnly)); drawTable(); };
   el.querySelector(".mk-al-cancel").onclick = () => { alertFor = null; drawAlerts(); };
   el.querySelector(".mk-alerts form").onsubmit = (e) => {

@@ -289,7 +289,7 @@ export function mount(el) {
         </div>
         <div class="rv-pane" role="tabpanel" id="rv-pane-futures" data-pane="futures">
           <div class="sgroup rv-fu-book" role="group" aria-label="장부 구성">
-            <button type="button" data-book="futures" aria-pressed="true" title="5종목, 조건 없음, 1·3·5·10배 (EXP-037)">5종목</button><button type="button" data-book="futures/tenfold" aria-pressed="false" title="30종목, 거래량·펀딩비·상장 조건, 1·10배 (EXP-055)">30종목 10배</button><button type="button" data-book="futures/tiers" aria-pressed="false" title="30종목, 같은 조건, 1·3·5·10·20배 (EXP-058)">30종목 배율별</button></div>
+            <button type="button" data-book="futures" aria-pressed="true" title="5종목, 조건 없음, 1·3·5·10배 (EXP-037)">5종목</button><button type="button" data-book="futures/tiers" aria-pressed="false" title="30종목, 거래량·펀딩비·상장 조건, 1·3·5·10·20배. 주문 화면 배율별 탭의 30종목과 같은 장부 (EXP-058)">30종목</button><button type="button" data-book="futures/tenfold" aria-pressed="false" title="30종목, 같은 조건, 1·10배. 하루 먼저 시작했고 1배로 판정 (EXP-055)">30종목 판정용</button></div>
           <dl class="rv-stats rv-fu-stats"></dl>
           <div class="mk-scroll"><table class="tbl rv-fu"><thead></thead><tbody></tbody></table>
             <p class="rv-rows-empty rv-fu-note" hidden></p></div>

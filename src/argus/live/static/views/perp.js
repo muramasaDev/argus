@@ -31,13 +31,14 @@ const typed = (id) => { const v = $(id).value.trim(); return v ? num(v) : null; 
 const CLOSES = [["0.5", "절반", "절반 종료"], ["1", "종료", "전량 종료"]];
 
 // The same checks the terminal makes: both levels on their own side of the market, the stop before the liquidation price.
+// Says which field is wrong and why, or nothing.
 function wrongLevel(sign, q, liq, held) {
   const stop = typed("pp-stop") ?? (held ? held.stop : null), target = typed("pp-target") ?? (held ? held.target : null);      // a level left empty stays as it is
   const low = Math.min(q.bid, q.mark ?? q.bid), high = Math.max(q.ask, q.mark ?? q.ask);      // the levels are watched on the mark price
-  if (stop != null && sign * (stop - (sign > 0 ? low : high)) >= 0) return `손절가는 현재가보다 ${sign > 0 ? "낮아야" : "높아야"} 함`;
-  if (stop != null && sign * (stop - liq) <= 0) return "손절가가 강제 청산가보다 멂";
-  if (target != null && sign * (target - (sign > 0 ? high : low)) <= 0) return `목표가는 현재가보다 ${sign > 0 ? "높아야" : "낮아야"} 함`;
-  return "";
+  if (stop != null && sign * (stop - (sign > 0 ? low : high)) >= 0) return { at: "stop", why: `손절가는 현재가보다 ${sign > 0 ? "낮아야" : "높아야"} 함` };
+  if (stop != null && sign * (stop - liq) <= 0) return { at: "stop", why: "손절가가 강제 청산가보다 멂" };
+  if (target != null && sign * (target - (sign > 0 ? high : low)) <= 0) return { at: "target", why: `목표가는 현재가보다 ${sign > 0 ? "높아야" : "낮아야"} 함` };
+  return null;
 }
 
 function estimate() {
@@ -55,16 +56,23 @@ function estimate() {
     out.liq = entry - sign * ((held.margin + out.value / state.lev) / all - q.mmr * entry);
     out.held = held;
   }
+  const wrong = size ? wrongLevel(sign, q, out.liq, out.held) : null;
+  if (wrong) out.wrong = wrong.at;
   if (state.lev > q.max_leverage) out.why = `레버리지 한도 ${q.max_leverage}배`;
   else if (held && held.side !== state.side) out.why = `${held.side === "long" ? "롱" : "숏"} 보유 중, 먼저 종료`;
   else if (held && held.leverage !== state.lev) out.why = `${held.leverage}배로 보유 중, 같은 배율만 추가`;
   else if (!margin) { out.why = ""; out.hint = "증거금 입력"; }
   else if (size < q.min_qty || out.value < q.min_notional) out.why = "최소 주문 수량 미만";
-  else if (wrongLevel(sign, q, out.liq, out.held)) out.why = wrongLevel(sign, q, out.liq, out.held);
+  else if (wrong) out.why = wrong.why;
   else if (free != null && margin * (1 + state.lev * q.fee) > free + 1e-9) out.why = "가용 증거금 부족";
   else out.ok = true;
   return out;
 }
+
+// An order takes two presses, the second within four seconds and for the same order. Enter in a field counts as a press.
+const press = { key: "", at: 0, timer: 0 };
+const orderKey = () => [state.symbol, state.side, state.lev, ...["pp-margin", "pp-stop", "pp-target"].map((id) => $(id).value.trim())].join("|");
+function disarm() { clearTimeout(press.timer); press.key = ""; }
 
 function drawForm() {
   // An open position fixes the leverage of anything added to it. The trader's own choice comes back with the next contract.
@@ -100,8 +108,10 @@ function drawForm() {
   for (const k of ["stop", "target"]) {      // what each level would bring, both fees taken off
     $("pp-" + k).placeholder = e.held && e.held[k] != null ? px(e.held[k]) : "없음";
     const at = typed("pp-" + k), dd = $(`pp-${k}-pnl`), v = at && e.size ? (long ? 1 : -1) * (at - e.price) * e.size - (e.value + at * e.size) * q.fee : null;
+    const bad = e.wrong === k;
+    if (bad) $("pp-" + k).setAttribute("aria-invalid", "true"); else $("pp-" + k).removeAttribute("aria-invalid");
     $(`pp-${k}-row`).hidden = v == null;
-    if (v != null) { dd.textContent = `${signed(v)} USDT`; dd.className = "num " + pnl(v); }
+    if (v != null) { dd.textContent = bad ? "--" : `${signed(v)} USDT`; dd.className = "num " + (bad ? "" : pnl(v)); }      // a refused level has no result
   }
   const past = q && q.listed && q.past, rates = past && past[state.side] && past[state.side][String(state.lev)];
   $("pp-past").hidden = !rates;
@@ -110,10 +120,13 @@ function drawForm() {
     for (const h of ["1", "7", "30"]) $("pp-past-" + h).textContent = rates[h] == null ? "--" : (rates[h] * 100).toFixed(1) + "%";
   }
   const b = $("pp-send");
-  b.textContent = long ? "모의 롱" : "모의 숏";
   b.classList.toggle("short", !long);
   b.disabled = !e.ok || !(state.acct && state.acct.enabled);
+  if (press.key && (b.disabled || press.key !== orderKey())) disarm();      // the order changed, so the first press no longer stands for it
+  b.classList.toggle("sure", !!press.key);
+  b.textContent = press.key ? `확인: ${state.lev}배 ${long ? "롱" : "숏"}` : long ? "모의 롱" : "모의 숏";
   tell(e);
+  if (press.key) return say("한 번 더 누르면 주문");
   if (Date.now() - state.sentAt > 8000) say(e.ok ? "" : e.why || e.hint || "", e.why ? "err" : "");      // the result of the last order stays for eight seconds, or until the next input
 }
 
@@ -248,9 +261,17 @@ export function init() {
     $("pp-margin").value = (Math.floor(most * Number(f) * 100) / 100).toFixed(2);
     state.sentAt = 0; drawForm();
   });
+  $("pp-form").addEventListener("keydown", (e) => { if (e.key === "Enter" && e.repeat) e.preventDefault(); });      // a held key is one press too
   $("pp-form").addEventListener("submit", (e) => {
     e.preventDefault();
     if ($("pp-send").disabled || !state.symbol) return;
+    if (press.key !== orderKey()) {
+      disarm(); press.key = orderKey(); press.at = Date.now(); state.sentAt = 0;
+      press.timer = setTimeout(() => { disarm(); drawForm(); }, 4000);
+      return drawForm();
+    }
+    if (Date.now() - press.at < 400) return;      // a double click is one press
+    disarm();
     if (!send({ cmd: "perp_order", symbol: state.symbol, side: state.side, margin: num($("pp-margin").value), leverage: state.lev, stop: typed("pp-stop"), target: typed("pp-target") })) return;      // not sent: what was typed stays
     for (const id of ["pp-margin", "pp-stop", "pp-target"]) $(id).value = "";
     $("tab-perp").click();      // where the position and its close buttons are

@@ -70,9 +70,15 @@ function drawSubnav(name) {
   }));
 }
 
-export function go(name) {
+const known = (name) => Object.hasOwn(VIEWS, name);
+const labelOf = (name) => (FAMILY[HOME[name]] || []).find(([v]) => v === name)?.[1] || document.querySelector(`.rail [data-go="${name}"]`).textContent.trim();
+
+// Each view has an address (#market), so the browser's Back button and bookmarks work. "how" is push for a move the user made,
+// replace for the first view of the page, none when the address is already right.
+export function go(name, how = "push") {
   if (name === "multi") { go("trade"); panes.all(); return; }      // the multi-chart screen now lives on the order screen
-  if (!(name in VIEWS)) return;
+  if (!known(name)) return;
+  if (how !== "none" && location.hash !== "#" + name) history[how + "State"](null, "", "#" + name);
   const prev = VIEWS[current];
   if (prev && current !== name) prev.hide();
   current = name;
@@ -80,6 +86,7 @@ export function go(name) {
   for (const a of document.querySelectorAll(".rail [data-go]")) a.setAttribute("aria-current", a.dataset.go === (HOME[name] || name) ? "page" : "false");
   drawSubnav(name);
   document.body.dataset.view = name;
+  dispatchEvent(new CustomEvent("argus:view", { detail: labelOf(name) }));
   const v = VIEWS[name];
   if (v) {
     if (!mounted.has(name)) { v.mount(document.querySelector(`.view[data-view="${name}"]`)); mounted.add(name); }
@@ -109,7 +116,9 @@ function init() {
   };
   toggle.setAttribute("aria-expanded", !saved.narrow);
   addEventListener("argus:go", (e) => go(e.detail));      // typed in the command line (app.js)
-  pollMarkets().then(() => { go(saved.view in VIEWS ? saved.view : "trade"); panes.init(); pairs.init(); perp.init(); tiers.init(); });
+  addEventListener("popstate", () => { const v = location.hash.slice(1); if (known(v) && v !== current) go(v, "none"); });
+  const first = [location.hash.slice(1), saved.view].find((v) => v && known(v)) || "trade";
+  pollMarkets().then(() => { go(first, "replace"); panes.init(); pairs.init(); perp.init(); tiers.init(); });
   setInterval(pollMarkets, 5000);
 }
 init();

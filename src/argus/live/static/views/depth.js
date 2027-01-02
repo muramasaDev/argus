@@ -20,7 +20,17 @@ function load() {
 }
 const save = () => localStorage.setItem(KEY, JSON.stringify(state));
 
+// The coin picked in the top bar is the coin shown here.
+addEventListener("argus:selected", (e) => {
+  if (e.auto) return;      // a reconnect, not a choice: the market picked here stays
+  if (!state) load();
+  if (state.market === e.detail) return;
+  state.market = e.detail; save();
+  if (root && document.body.dataset.view === "depth") reset();
+});
+
 function controls() {
+  dispatchEvent(new CustomEvent("argus:shown", { detail: { view: "depth", market: state.market } }));
   const g = root.querySelector(".dp-markets");
   if (g.children.length !== marketList.length) {
     g.replaceChildren(...marketList.map((m) => {
