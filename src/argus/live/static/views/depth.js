@@ -123,10 +123,10 @@ function draw() {
   ctx.fillStyle = css("--bg"); ctx.fillRect(W, 0, AXIS_W, box.height); ctx.fillRect(0, H, box.width, AXIS_H);
   ctx.strokeStyle = css("--line"); ctx.beginPath(); ctx.moveTo(W + 0.5, 0); ctx.lineTo(W + 0.5, H); ctx.moveTo(0, H + 0.5); ctx.lineTo(W, H + 0.5); ctx.stroke();
   ctx.fillStyle = css("--muted"); ctx.font = `13px ${css("--mono")}`; ctx.textBaseline = "middle"; ctx.textAlign = "left";
-  for (let i = 0; i <= 6; i++) { const p = lo + ((hi - lo) * i) / 6; ctx.fillText(fmtPrice(p), W + 8, Math.min(H - 6, Math.max(6, y(p)))); }
+  const mid = (last[1][0] + last[3][0]) / 2;
+  for (let i = 0; i <= 6; i++) { const p = lo + ((hi - lo) * i) / 6; if (Math.abs(y(p) - y(mid)) > 16) ctx.fillText(fmtPrice(Math.round(p / tick) * tick), W + 8, Math.min(H - 6, Math.max(6, y(p)))); }      // a price the book can hold
   ctx.textAlign = "center";
   for (let i = 1; i < 5; i++) { const t = end - state.window + (state.window * i) / 5; ctx.fillText(clock(Math.round(t)), x(t), H + AXIS_H / 2); }
-  const mid = (last[1][0] + last[3][0]) / 2;
   ctx.fillStyle = css("--ink"); ctx.textAlign = "left"; ctx.fillRect(W, y(mid) - 8, AXIS_W, 16);
   ctx.fillStyle = "#000"; ctx.fillText(fmtPrice(mid), W + 8, y(mid));
   view = { vis, x, lo, hi, H, W, end, tick };

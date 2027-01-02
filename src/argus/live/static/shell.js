@@ -37,7 +37,7 @@ export function fmtValue(krw) {
   if (krw == null) return "--";
   if (krw >= 1e12) return (krw / 1e12).toFixed(2) + "조";
   if (krw >= 1e8) return Math.round(krw / 1e8).toLocaleString("ko-KR") + "억";
-  return Math.round(krw / 1e6).toLocaleString("ko-KR") + "백만";
+  return Math.round(krw / 1e4).toLocaleString("ko-KR") + "만";
 }
 
 // A fired price alert stays on screen until it is dismissed: it is the one message that must not scroll away.
