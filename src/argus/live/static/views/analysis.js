@@ -156,7 +156,7 @@ function drawPicked() {
   if (p.past) {      // EXP-015 or, for a perpetual, EXP-059: what followed the same pattern in the later segment, after costs
     const pc = (x) => (x * 100).toFixed(1) + "%";
     rows.push(["과거 목표 도달", pc(p.past.target_share)], ["과거 손절", pc(p.past.stop_share)], ["과거 평균 손익", fmtPct(p.past.net)],
-      ["과거 시험", `${p.past.exp}, ${p.past.verdict}`], ["과거 거래", `${p.past.trades.toLocaleString("ko-KR")}건, ${p.past.from.slice(0, 4)}~${Number(p.past.before.slice(0, 4)) - 1}년`]);
+      ["과거 시험", `${p.past.exp}, ${p.past.verdict}`], ["과거 거래", `${p.past.trades.toLocaleString("ko-KR")}건`], ["과거 기간", `${p.past.from.slice(0, 4)}~${Number(p.past.before.slice(0, 4)) - 1}년`]);
   }
   detail.innerHTML = `<h3></h3><dl>${rows.map(() => "<div><dt></dt><dd class='num'></dd></div>").join("")}</dl>`;
   detail.querySelector("h3").textContent = `${p.name_ko}, ${(DIR[p.direction] || DIR.neutral)[0]}`;

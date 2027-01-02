@@ -62,7 +62,7 @@ function drawMap() {
     b.style.cssText = `left:${t.x}px;top:${t.y}px;width:${t.w}px;height:${t.h}px;background:${tone(t.m.change)};color:${inkOn(t.m.change)}`;
     b.title = `${t.m.name} (${t.m.market}) ${fmtPct(t.m.change)}, 거래대금 ${fmtValue(t.m.value_24h)}`;
     const code = t.m.market.slice(4), pct = fmtPct(t.m.change), fits = (text) => t.w >= text.length * 8 + 4;      // 13px mono; the title holds the rest
-    if (t.h > 30 && fits(code)) b.innerHTML = `<b>${code}</b>${t.h > 46 && fits(pct) ? `<span class="num">${pct}</span>` : ""}`;
+    if (t.h > 22 && t.w > 36) b.innerHTML = `<b>${code}</b>${t.h > 46 && fits(pct) ? `<span class="num">${pct}</span>` : ""}`;
     b.onclick = () => { go("trade"); dispatchEvent(new CustomEvent("argus:open", { detail: t.m.market })); };
     return b;
   }));
