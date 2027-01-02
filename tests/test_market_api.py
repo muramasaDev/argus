@@ -42,6 +42,24 @@ def test_candle_query_is_validated_before_anything_is_fetched():
             m.parse_candle_query(bad)
 
 
+def test_perpetual_candles_use_the_same_shape_and_only_where_allowed():
+    asked = []
+
+    def get(path, params):
+        asked.append((path, params))
+        return {"list": [["120000", "2", "4", "1", "3", "10", "30"], ["60000", "1", "2", "1", "2", "5", "8"]]}      # newest first
+
+    md = m.MarketData(get=lambda *a: pytest.fail("the spot source was asked"))
+    md.perp_get = get
+    rows = md.candles("BTCUSDT", "1", 2)
+    assert [r["time"] for r in rows] == [60, 120] and rows[1] == {"time": 120, "open": 2.0, "high": 4.0, "low": 1.0, "close": 3.0, "volume": 10.0, "value": 30.0}
+    assert asked == [("kline", {"category": "linear", "symbol": "BTCUSDT", "interval": "1", "limit": 2})]
+    assert m.parse_candle_query({"market": "BTCUSDT"}, perp=True) == ("BTCUSDT", "1", 300)
+    for bad in ("BTCUSDT", "BTC-USDT", "btcusdt"):                     # a pattern's past outcomes were measured on Upbit: no perpetual there
+        with pytest.raises(web.HTTPBadRequest):
+            m.parse_candle_query({"market": bad})
+
+
 def test_market_data_caches_candles_briefly_and_keeps_the_last_tickers_on_failure():
     now, n = [0.0], [0]
 

@@ -74,7 +74,15 @@ function drawForm() {
   b.textContent = long ? "모의 롱" : "모의 숏";
   b.classList.toggle("short", !long);
   b.disabled = !e.ok || !(state.acct && state.acct.enabled);
+  tell(e);
   if (Date.now() - state.sentAt > 8000) say(e.ok ? "" : e.why || e.hint || "", e.why ? "err" : "");      // the result of the last order stays for eight seconds, or until the next input
+}
+
+// The chart, the book and the trades follow this ticket: its contract, the position in it and the liquidation price being estimated.
+function tell(e = estimate()) {
+  const p = state.acct && state.acct.enabled ? state.acct.positions.find((x) => x.symbol === state.symbol) : null;
+  const typed = num($("pp-margin").value) > 0 && e.size && e.liq > 0;
+  dispatchEvent(new CustomEvent("argus:ticket", { detail: { on: state.on && !(state.acct && !state.acct.enabled), position: p || null, estimate: typed ? { liq: e.liq } : null } }));
 }
 
 function drawAccount() {
@@ -165,7 +173,7 @@ function show(on, keep = true) {
   $("pp-form").hidden = !on;
   $("acct-fee").hidden = on;      // the spot fee; the perpetual's rate is in the form
   if (keep) save();
-  if (on) { loadQuote(); loadAccount(); }
+  if (on) { loadQuote(); loadAccount(); } else tell();
 }
 
 export function init() {

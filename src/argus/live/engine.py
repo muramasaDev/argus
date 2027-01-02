@@ -838,6 +838,7 @@ def make_app(engine: Engine, port: int, account=None, liquidation_dir: Path | No
         ("GET", f"{api.PREFIX}/paper/hedge", hedge.handler),
         ("GET", f"{api.PREFIX}/paper/perp", perp.handler),
         ("GET", f"{api.PREFIX}/paper/perp/quote", perp.handler_quote),
+        ("GET", f"{api.PREFIX}/paper/perp/board", perp.handler_board),
         ("GET", f"{api.PREFIX}/accounts/upbit", account_handler),
         ("GET", f"{api.PREFIX}/accounts/bybit", bybit_handler),
     ])

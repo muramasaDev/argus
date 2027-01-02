@@ -262,6 +262,30 @@ def test_innovation_zone_contract_pays_its_own_rate(acct):
     assert acct.quote("NEWUSDT")["fee"] == perp.CONFIG["fee_innovation"]
 
 
+def test_board_is_read_once_a_second_and_shows_the_contracts_own_tick(ex, tmp_path, monkeypatch):
+    def get(path, params):
+        if path == "recent-trade":
+            ex.calls.append((path, params["symbol"]))
+            return {"list": [{"time": "2000", "price": "100.50", "size": "3", "side": "Sell"}, {"time": "1000", "price": "100.00", "size": "1", "side": "Buy"}]}      # newest first
+        if path == "orderbook":
+            ex.calls.append((path, params["symbol"]))
+            return {"a": [["100.50", "2"], ["101.00", "1"]], "b": [["100.00", "4"]]}
+        return ex(path, params)
+
+    clock = [50.0]
+    monkeypatch.setattr(perp.time, "monotonic", lambda: clock[0])
+    a = perp.PerpAccount(tmp_path / "p", get=get)
+    b = a.board("BTCUSDT")
+    assert b["listed"] and b["decimals"] == 1 and b["a"][0] == [100.5, 2.0] and b["b"] == [[100.0, 4.0]]
+    assert [(t["ts"], t["b"]) for t in b["trades"]] == [(1000, True), (2000, False)]
+    a.board("BTCUSDT")
+    assert ex.calls.count(("orderbook", "BTCUSDT")) == 1
+    clock[0] += perp.BOARD_TTL_S + 0.1
+    a.board("BTCUSDT")
+    assert ex.calls.count(("orderbook", "BTCUSDT")) == 2
+    assert a.board("XYZUSDT") == {"symbol": "XYZUSDT", "listed": False} and not (tmp_path / "p").exists()      # nothing is saved
+
+
 def test_quote_gives_what_the_form_needs(acct):
     q = acct.quote("BTCUSDT")
     assert q["listed"] and q["max_leverage"] == 100 and q["mmr"] == MMR and q["fee"] == FEE and q["step"] == 0.01 and q["min_qty"] == 0.01

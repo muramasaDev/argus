@@ -17,12 +17,14 @@ import re
 import threading
 import time
 from collections import deque
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from argus.experiments import liqrates
 from argus.live import carry, futures
 
 MINUTE_MS, HOUR_MS = 60_000, 3_600_000
+BOARD_TTL_S = 0.8                # two open pages share one read of the public book
 SYMBOL = re.compile(r"^[A-Z0-9]{2,20}USDT$")
 CONFIG = {
     "seed": 10_000.0,                   # USDT, on paper
@@ -57,6 +59,11 @@ def mark_bars(get, symbol: str, start_ms: int, end_ms: int) -> tuple[int, list[t
     return (HOUR_MS if hourly else MINUTE_MS), sorted((int(r[0]), float(r[1]), float(r[2]), float(r[3])) for r in rows)
 
 
+def decimals(price: str) -> int:
+    """Digits after the point that carry a figure: '46765.10' has one."""
+    return len(price.partition(".")[2].rstrip("0"))
+
+
 class PerpAccount:
     def __init__(self, root: Path, get=None, cfg: dict = CONFIG):
         if get is None:
@@ -78,6 +85,8 @@ class PerpAccount:
         self._insts: tuple[float, dict[str, dict]] = (0.0, {})
         self._mmr: dict[str, float] = {}
         self._bars_at: dict[str, int] = {}         # symbol -> when its mark bars were last read
+        self._boards: dict[str, tuple[float, dict]] = {}      # symbol -> when read, the board shown on the order screen
+        self._board_lock = threading.Lock()
         self._lock = threading.Lock()              # orders and the periodic pass run in worker threads
         self._tasks: set = set()                   # orders that are being worked on
         if self.path.exists():
@@ -192,6 +201,26 @@ class PerpAccount:
         return {"symbol": symbol, "listed": True, **t, "max_leverage": c["max_leverage"], "mmr": self._maintenance(symbol),
                 "fee": self._rate(c["zone"]), "zone": c["zone"], "step": c["step"], "min_qty": c["min_qty"], "min_notional": self.cfg["min_notional"],
                 "past": self._past(symbol, t["turnover_24h"])}
+
+    def board(self, symbol: str) -> dict:
+        """The contract's public book, last trades and 24-hour figures for the order screen. Read at most once a second per contract; nothing is saved."""
+        if self._contract(symbol) is None:
+            return {"symbol": symbol, "listed": False}
+        with self._board_lock:
+            at, data = self._boards.get(symbol, (0.0, None))
+            if data and time.monotonic() - at < BOARD_TTL_S:
+                return data
+            q = {"category": "linear", "symbol": symbol}
+            with ThreadPoolExecutor(3) as pool:
+                book, trades, t = (f.result() for f in [pool.submit(self._get, "orderbook", {**q, "limit": 25}), pool.submit(self._get, "recent-trade", {**q, "limit": 60}), pool.submit(self._get, "tickers", q)])
+            t = t["list"][0]
+            data = {"symbol": symbol, "listed": True, "ts": int(time.time() * 1000), "decimals": max((decimals(p) for p, _ in book["a"] + book["b"]), default=2),
+                    "a": [[float(p), float(s)] for p, s in book["a"]], "b": [[float(p), float(s)] for p, s in book["b"]],
+                    "trades": [{"ts": int(x["time"]), "p": float(x["price"]), "v": float(x["size"]), "b": x["side"] == "Buy"} for x in reversed(trades["list"])],      # oldest first
+                    "price": carry._f(t.get("lastPrice")), "prev": carry._f(t.get("prevPrice24h")), "high": carry._f(t.get("highPrice24h")), "low": carry._f(t.get("lowPrice24h")),
+                    "value_24h": carry._f(t.get("turnover24h")), "mark": carry._f(t.get("markPrice"))}
+            self._boards = {k: v for k, v in self._boards.items() if time.monotonic() - v[0] < 60} | {symbol: (time.monotonic(), data)}
+            return data
 
     # ---- orders typed on the screen ----
 
@@ -392,7 +421,15 @@ async def handler(request):
     return _json({"enabled": True, **await asyncio.to_thread(acct.status, int(time.time() * 1000))})
 
 
+async def handler_board(request):
+    return await _symbol(request, "board")
+
+
 async def handler_quote(request):
+    return await _symbol(request, "quote")
+
+
+async def _symbol(request, what: str):
     from aiohttp import web
 
     acct, symbol = request.app.get("perp"), request.query.get("symbol", "")
@@ -401,6 +438,6 @@ async def handler_quote(request):
     if not SYMBOL.match(symbol):
         raise web.HTTPBadRequest(text="symbol must look like BTCUSDT")
     try:
-        return _json(await asyncio.to_thread(acct.quote, symbol))
+        return _json(await asyncio.to_thread(getattr(acct, what), symbol))
     except Exception as e:
         raise web.HTTPBadGateway(text=f"exchange did not answer ({type(e).__name__})")

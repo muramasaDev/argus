@@ -12,6 +12,8 @@
 
   // ---------- formatting ----------
   const krw = (n) => (n == null ? "--" : Math.round(n).toLocaleString("en-US"));
+  // Prices under 100 won trade in fractions of a won, and a perpetual has its own tick: a rounded price would show several levels as one.
+  const wonPx = (v) => (v == null ? "--" : v.toLocaleString("en-US", v >= 100 ? { maximumFractionDigits: 0 } : v >= 1 ? { minimumFractionDigits: 2, maximumFractionDigits: 2 } : { minimumFractionDigits: 4, maximumFractionDigits: 4 }));
   const signed = (n) => (n == null ? "--" : (n > 0 ? "+" : "") + Math.round(n).toLocaleString("en-US"));
   const pct = (x, d = 2) => (x == null ? "--" : (x > 0 ? "+" : "") + (x * 100).toFixed(d) + "%");
   const qty = (x) => (x == null ? "--" : x.toFixed(x >= 100 ? 2 : 4));
@@ -37,7 +39,7 @@
   let levelPrices = [];
   const candle = chart.addCandlestickSeries({
     upColor: C("--up"), downColor: C("--down"), borderVisible: false, wickUpColor: C("--up"), wickDownColor: C("--down"),
-    priceFormat: { type: "custom", minMove: 1, formatter: (v) => Math.round(v).toLocaleString("ko-KR") },      // 68,737,000, not 68737000
+    priceFormat: { type: "custom", minMove: 1, formatter: (v) => px(v) },      // 68,737,000, not 68737000
     // A resting order or an exit level close to the visible bars stays on the scale; one far away does not flatten the candles.
     autoscaleInfoProvider: (original) => {
       const r = original();
@@ -63,6 +65,60 @@
   const bar = (c) => ({ time: c.time + KST, open: c.open, high: c.high, low: c.low, close: c.close });
   const vbar = (c) => ({ time: c.time + KST, value: c.volume, color: c.close >= c.open ? C("--up-vol") : C("--down-vol") });
 
+  // ---------- which market the chart, the book and the trades show ----------
+  // With the futures ticket open they show the Bybit perpetual that ticket trades; with the spot ticket, Upbit won.
+  // Spot is pushed by the engine; the perpetual is asked for once a second while the order screen is visible.
+  const V = { want: false, d: null, pos: null, est: null };
+  const perpOf = (m) => (m ? m.replace(/^KRW-/, "") + "USDT" : null);
+  const perp = () => V.want && V.d && V.d.listed && V.d.symbol === perpOf(S.sel);
+  const code = () => (perp() ? V.d.symbol : S.sel);
+  const px = (v) => (v == null ? "--" : perp() ? v.toLocaleString("en-US", { minimumFractionDigits: V.d.decimals, maximumFractionDigits: V.d.decimals }) : wonPx(v));
+  const size = (v) => (v >= 1000 ? krw(v) : perp() ? v.toLocaleString("en-US", { maximumFractionDigits: v >= 10 ? 2 : 4 }) : v.toFixed(4));
+  const book = () => (perp() ? V.d : S.books[S.sel]);
+  const quote = () => { const t = S.tickers[S.sel] || {}; return perp() ? { price: V.d.price, prev: V.d.prev, high: V.d.high, low: V.d.low, chg: V.d.prev ? V.d.price / V.d.prev - 1 : null, chg_abs: V.d.price - V.d.prev } : t; };
+  let venueKey = "";
+  function venue() {      // after anything that may have changed the market shown: a full redraw only when it did
+    const key = (perp() ? V.d.symbol + V.d.decimals : S.sel) + "|" + V.want;
+    if (key !== venueKey) {
+      venueKey = key;
+      const p = perp(), tick = p ? 10 ** -V.d.decimals : null, last = (S.tickers[S.sel] || {}).price;
+      candle.applyOptions({ priceFormat: { type: "custom", minMove: tick || (last >= 100 ? 1 : last >= 1 ? 0.01 : 0.0001), formatter: (v) => px(v) } });
+      $("bk-h-amt").textContent = p ? "금액(천)" : "금액(백만)"; $("bk-h-amt").title = p ? "금액, 천 USDT" : "금액, 백만 원"; $("bk-h-px").title = p ? "가격, USDT" : "가격, 원";
+      $("tp-h-amt").textContent = p ? "금액" : "금액(만)"; $("tp-h-amt").title = p ? "금액, USDT" : "금액, 만 원";
+      $("mid-chg").title = p ? "24시간 전 대비" : "전일 종가 대비";
+      hover.side = null;
+      drawHeader(); drawBook(); drawTape(); drawChart(); drawPosition(); drawInd();
+      chart.timeScale().scrollToRealTime();
+    }
+  }
+  async function readPerp() {
+    const sym = perpOf(S.sel);
+    if (V.want && sym && !document.hidden && document.body.dataset.view === "trade") {
+      let d = null;
+      try { const r = await fetch(`${API}/paper/perp/board?${new URLSearchParams({ symbol: sym })}`); d = r.ok ? await r.json() : null; } catch { d = null; }
+      if (d && V.want && d.symbol === perpOf(S.sel)) {
+        V.d = d;
+        const was = venueKey; venue();
+        if (perp() && was === venueKey) { drawHeader(); drawBook(); drawTape(); followPerp(); }
+      }
+    }
+  }
+  const pollPerp = () => readPerp().finally(() => setTimeout(pollPerp, 1000));
+  // The last trade moves the last bar until the 15-second refresh brings the exchange's own figure.
+  function followPerp() {
+    const last = U.rows[U.rows.length - 1], p = V.d.price;
+    if (U.key !== code() + "|" + U.unit || !last || p == null || V.d.ts / 1000 >= last.time + UNIT_S[U.unit]) return;
+    last.close = p; last.high = Math.max(last.high, p); last.low = Math.min(last.low, p);
+    candle.update(bar(last));
+  }
+  addEventListener("argus:ticket", (e) => {      // from the futures ticket: whether it is open, its position here and the estimate being typed
+    const opened = e.detail.on && !V.want;
+    V.want = e.detail.on; V.pos = e.detail.position; V.est = e.detail.estimate;
+    if (!S.sel) return;
+    if (opened) readPerp();
+    venue(); drawLevels(); drawPosition();
+  });
+
   // ---------- timeframe of the main chart ----------
   // One-minute bars come live from the terminal. Longer bars are asked from the exchange for the selected market,
   // refreshed every 15 seconds, and their last bar follows the live price in between. A period without a trade has no bar.
@@ -70,17 +126,18 @@
   const UNIT_S = { 1: 60, 5: 300, 15: 900, 60: 3600, 240: 14400, D: 86400 };
   const U = { unit: "1", rows: [], key: "", seq: 0 };
   try { const u = localStorage.getItem("argus.chart.unit"); if (UNIT_S[u]) U.unit = u; } catch { /* private mode */ }
-  const chartRows = () => (U.unit === "1" ? S.candles[S.sel] || [] : U.key === S.sel + "|" + U.unit ? U.rows : []);
+  const pushed = () => U.unit === "1" && !perp();      // the engine pushes one-minute spot bars; every other chart is asked for
+  const chartRows = () => (pushed() ? S.candles[S.sel] || [] : U.key === code() + "|" + U.unit ? U.rows : []);
   async function loadUnit(full) {
-    if (U.unit === "1" || !S.sel) return;
-    const key = S.sel + "|" + U.unit, seq = ++U.seq;
+    if (pushed() || !S.sel) return;
+    const market = code(), key = market + "|" + U.unit, seq = ++U.seq;
     let rows;
     try {
-      const r = await fetch(`${API}/market/candles?${new URLSearchParams({ market: S.sel, unit: U.unit, count: full ? 300 : 3 })}`);
+      const r = await fetch(`${API}/market/candles?${new URLSearchParams({ market, unit: U.unit, count: full ? 300 : 3 })}`);
       if (!r.ok) throw new Error("HTTP " + r.status);
       rows = (await r.json()).candles;
     } catch { if (full) $("ch-note-t").textContent = "봉 조회 실패. 15초 뒤 다시 시도합니다"; return; }
-    if (seq !== U.seq || key !== S.sel + "|" + U.unit) return;          // another market or timeframe was chosen meanwhile
+    if (seq !== U.seq || key !== code() + "|" + U.unit) return;          // another market or timeframe was chosen meanwhile
     if (full || U.key !== key) { U.rows = rows; U.key = key; }
     else for (const k of rows) {
       const i = U.rows.findIndex((x) => x.time === k.time);
@@ -88,12 +145,12 @@
     }
     paintChart(full);
   }
-  setInterval(() => { if (U.unit !== "1" && document.body.dataset.view === "trade") loadUnit(U.key !== S.sel + "|" + U.unit); }, 15000);
+  setInterval(() => { if (!pushed() && document.body.dataset.view === "trade") loadUnit(U.key !== code() + "|" + U.unit); }, 15000);
   function paintChart(fit) {
     const cs = chartRows();
     candle.setData(cs.map(bar));
     volume.setData(cs.map(vbar));
-    $("ch-note-t").textContent = UNITS.find((x) => x[0] === U.unit)[1] + " 봉, KST";
+    $("ch-note-t").textContent = UNITS.find((x) => x[0] === U.unit)[1] + " 봉, KST" + (perp() ? ", 바이비트 무기한" : "");
     drawMarkers();
     if (fit) chart.timeScale().scrollToRealTime();
   }
@@ -112,7 +169,7 @@
   // The live one-minute bar moves the last longer bar until the next refresh brings the exchange's own figure.
   function followLive(k) {
     const last = U.rows[U.rows.length - 1];
-    if (U.unit === "1" || U.key !== S.sel + "|" + U.unit || !last || k.time < last.time) return;
+    if (perp() || U.unit === "1" || U.key !== S.sel + "|" + U.unit || !last || k.time < last.time) return;
     if (k.time >= last.time + UNIT_S[U.unit]) return;                    // a new bar began: the refresh adds it
     last.close = k.close; last.high = Math.max(last.high, k.high); last.low = Math.min(last.low, k.low);
     candle.update(bar(last));
@@ -126,7 +183,7 @@
   try { const v = JSON.parse(localStorage.getItem(IND_KEY)); if (Array.isArray(v)) IND.on = v.filter((x) => typeof x === "string").slice(0, IND_MAX); } catch { /* private mode */ }
   const indLabel = (c) => (c.name_ko.replace(/ \(.*\)$/, "") + " " + c.params.filter((p) => p.name !== "displacement").map((p) => p.default).join(", ")).trim();
   async function drawInd() {
-    const seq = ++IND.seq, market = S.sel, unit = U.unit;
+    const seq = ++IND.seq, market = code(), unit = U.unit;
     if (!market) return;
     const got = await Promise.all(IND.on.map((id) => fetch(`${API}/analysis/indicator?${new URLSearchParams({ market, unit, count: 300, id })}`)
       .then((r) => (r.ok ? r.json() : null), () => null)));
@@ -204,13 +261,25 @@
   }
 
   function drawChart() {
-    if (U.unit !== "1" && U.key !== S.sel + "|" + U.unit) { candle.setData([]); volume.setData([]); candle.setMarkers([]); loadUnit(true); }
+    if (!pushed() && U.key !== code() + "|" + U.unit) { candle.setData([]); volume.setData([]); candle.setMarkers([]); loadUnit(true); }
     else paintChart(false);
     drawLevels();
   }
   // Levels of the open position on the selected market: average entry, take-profit and stop of the running strategy.
   let levelLines = [], levelKey = "";
+  function drawPerpLevels() {
+    const p = V.pos, e = p ? null : V.est;
+    const key = `${V.d.symbol}|${p ? p.side + p.entry + "|" + p.liquidation : ""}|${e ? e.liq : ""}`;
+    if (key === levelKey) return;
+    levelKey = key;
+    for (const l of levelLines) candle.removePriceLine(l);
+    levelLines = []; levelPrices = [];
+    const add = (price, title, color, style) => levelPrices.push(price) && levelLines.push(candle.createPriceLine({ price, title, color, lineWidth: 1, lineStyle: style, axisLabelVisible: true }));
+    if (p) { add(p.entry, `${p.side === "long" ? "롱" : "숏"} ${p.leverage}배 진입가`, C("--amber"), 0); add(p.liquidation, "강제 청산가", C("--loss"), 2); }
+    else if (e) add(e.liq, "예상 강제 청산가", C("--loss"), 1);
+  }
   function drawLevels() {
+    if (perp()) return drawPerpLevels();
     const p = S.account && S.account.positions.find((x) => x.market === S.sel);
     const prm = S.strategy && S.strategy.params;
     const entry = p ? p.avg_cost / (1 + S.fee) : null;
@@ -229,6 +298,11 @@
   }
   function drawPosition() {
     // Status box over the chart: what is held in this market and how far the exits are. The figures come from position.js.
+    if (perp()) {
+      const q = V.pos, rows = q ? [["보유", `${q.side === "long" ? "롱" : "숏"} ${q.leverage}배`, q.side === "long" ? "up" : "down"], ["손익", `${q.pnl > 0 ? "+" : ""}${q.pnl.toFixed(2)} USDT`, pnl(q.pnl)], ["청산 거리", q.distance == null ? "--" : (q.distance * 100).toFixed(1) + "%", ""]] : [["보유", "없음", ""]];
+      $("ch-pos").innerHTML = rows.map(([k, v, c]) => `<div><dt>${k}</dt><dd class="num ${c}">${v}</dd></div>`).join("");
+      return;
+    }
     const p = S.account && S.account.positions.find((x) => x.market === S.sel);
     const resting = ((S.account && S.account.orders) || []).filter((o) => o.market === S.sel);
     const items = window.ArgusPosition.positionItems(p, S.sel || "", S.fee, S.strategy && S.strategy.params, S.status && S.status.auto, resting);
@@ -236,7 +310,7 @@
   }
   function drawMarkers() {
     const first = chartRows()[0], step = UNIT_S[U.unit];
-    if (!first) return candle.setMarkers([]);
+    if (!first || perp()) return candle.setMarkers([]);
     const ms = S.logs
       .filter((l) => l.market === S.sel && (l.kind === "ENTRY" || l.kind === "EXIT") && l.ts / 1000 >= first.time)
       .map((l) => ({
@@ -266,16 +340,16 @@
   // Pointing at a level sums the book from the best price to that level: what a market order of that size would pay.
   const hover = { side: null, i: -1 };
   function drawBookSum() {
-    const b = S.books[S.sel], box = $("bk-sum");
+    const b = book(), box = $("bk-sum");
     const lv = b && hover.side ? (hover.side === "ask" ? b.a : b.b).slice(0, hover.i + 1) : [];
     const rows = hover.side === "ask" ? askRows : bidRows;
     for (const set of [askRows, bidRows]) set.forEach((o, i) => o.r.classList.toggle("in", set === rows && hover.side != null && i <= hover.i));
     box.hidden = !lv.length;
     if (!lv.length) return;
     const q = lv.reduce((s, l) => s + l[1], 0), v = lv.reduce((s, l) => s + l[0] * l[1], 0);
-    $("bk-avg").textContent = krw(v / q);
-    $("bk-qty").textContent = q.toFixed(4);
-    $("bk-amt").textContent = krw(Math.round(v)) + "원";
+    $("bk-avg").textContent = px(v / q);
+    $("bk-qty").textContent = size(q);
+    $("bk-amt").textContent = krw(v) + (perp() ? " USDT" : "원");
     box.style.top = (rows[hover.i].r.getBoundingClientRect().top - box.offsetParent.getBoundingClientRect().top) + "px";
   }
   for (const [set, side] of [[askRows, "ask"], [bidRows, "bid"]]) set.forEach((o, i) => {
@@ -284,18 +358,18 @@
   });
 
   function drawBook() {
-    const b = S.books[S.sel];
-    if (!b) return;
-    const prev = (S.tickers[S.sel] || {}).prev;
-    const pos = S.account && S.account.positions.find((p) => p.market === S.sel);
+    const b = book();
+    if (!b || !b.a.length || !b.b.length) return;
+    const tk = quote(), prev = tk.prev, unit = perp() ? 1e3 : 1e6;
+    const pos = perp() ? V.pos : S.account && S.account.positions.find((p) => p.market === S.sel);
     const max = Math.max(...b.a.slice(0, N).map((l) => l[1]), ...b.b.slice(0, N).map((l) => l[1]), 1e-9);
     const fill = (rows, lv, i, best) => {
       const o = rows[i], l = lv[i];
       if (!l) { o.r.style.visibility = "hidden"; return; }
       o.r.style.visibility = "";
-      o.px.textContent = krw(l[0]);
-      o.sz.textContent = l[1].toFixed(4);
-      o.amt.textContent = (l[0] * l[1] / 1e6).toFixed(1);
+      o.px.textContent = px(l[0]);
+      o.sz.textContent = size(l[1]);
+      o.amt.textContent = (l[0] * l[1] / unit).toFixed(1);
       o.bar.style.width = Math.min(100, l[1] / max * 100).toFixed(1) + "%";
       o.r.classList.toggle("best", best);
     };
@@ -303,11 +377,10 @@
     for (let i = 0; i < N; i++) { fill(askRows, b.a, i, i === 0); fill(bidRows, b.b, i, i === 0); }
 
     const ask = b.a[0][0], bid = b.b[0][0];
-    $("mid-spread").textContent = ((ask - bid) / ((ask + bid) / 2) * 100).toFixed(3) + "%";
-    $("mid-spread").parentNode.title = `매도 1호가와 매수 1호가의 차이 ${krw(ask - bid)}원`;
-    const tk = S.tickers[S.sel] || {};
+    $("mid-spread").textContent = ((ask - bid) / ((ask + bid) / 2) * 100).toFixed(perp() ? 4 : 3) + "%";
+    $("mid-spread").parentNode.title = `매도 1호가와 매수 1호가의 차이 ${px(ask - bid)}${perp() ? " USDT" : "원"}`;
     const last = tk.price != null ? tk.price : (ask + bid) / 2;
-    $("mid-px").textContent = krw(last);
+    $("mid-px").textContent = px(last);
     $("mid-px").className = "mid-px num " + (prev ? cls(last - prev) : "");
     $("mid-chg").textContent = prev ? pct(last / prev - 1) : "";
     $("mid-chg").className = "mid-chg num " + (prev ? cls(last - prev) : "");
@@ -319,6 +392,11 @@
     $("mid-imb").textContent = "매수 " + share + "%";
     $("mid-imb-s").textContent = (100 - share) + "% 매도";
     $("imb-bar").style.transform = `scaleX(${(sb / (sa + sb)).toFixed(3)})`;
+    bidRows[0].r.classList.toggle("mine", !!pos);
+    if (!perp()) drawSignal(ask, bid, imb);
+  }
+  // The running strategy trades spot, so its figures always come from the spot book.
+  function drawSignal(ask, bid, imb) {
     if (S.strategy && S.strategy.trend) {
       // The daily rule compares yesterday's close with its 20-day mean; the book only decides what the entry costs.
       const g = S.status && S.status.trend && S.status.trend[S.sel];
@@ -338,7 +416,6 @@
       const cost = 2 * S.fee + (ask - bid) / ((ask + bid) / 2);
       $("f-cost").textContent = (cost * 100).toFixed(3) + "%";
     }
-    bidRows[0].r.classList.toggle("mine", !!pos);
   }
   // The votes behind the combined score: five groups, each with its mean and its components. Redrawn only when the day or market changes.
   const score2 = (x) => (x > 0 ? "+" : x < 0 ? "−" : "") + Math.abs(x).toFixed(2);
@@ -401,11 +478,11 @@
 
   // How old the visible book is. Past one second it turns amber: the numbers may no longer be the market.
   function drawAge() {
-    const at = S.bookAt[S.sel], el = $("book-age");
+    const at = perp() ? V.d.ts : S.bookAt[S.sel], el = $("book-age"), slow = perp() ? 4 : 1;      // the perpetual is read once a second, so a second old is normal there
     if (!at) { el.textContent = ""; return; }
     const age = (Date.now() - at) / 1000;
-    el.textContent = age < 1 ? "방금 갱신" : age.toFixed(0) + "초 전 갱신";
-    el.classList.toggle("old", age >= 1);
+    el.textContent = age < slow ? "방금 갱신" : age.toFixed(0) + "초 전 갱신";
+    el.classList.toggle("old", age >= slow);
   }
 
   function drawFlow() {
@@ -436,14 +513,14 @@
   function tapeRow(t, fresh) {
     const r = document.createElement("div");
     r.className = "tp" + (fresh ? " new" : "");
-    r.innerHTML = `<span>${clock(t.ts, "Asia/Seoul")}</span><span class="${t.b ? "up" : "down"}">${krw(t.p)}</span><span>${t.v.toFixed(4)}</span><span>${(t.p * t.v / 1e4).toFixed(0)}</span>`;
-    r.title = `수량 ${t.v.toFixed(4)}`;      // the column a narrow panel leaves out
+    r.innerHTML = `<span>${clock(t.ts, "Asia/Seoul")}</span><span class="${t.b ? "up" : "down"}">${px(t.p)}</span><span>${size(t.v)}</span><span>${krw(t.p * t.v / (perp() ? 1 : 1e4))}</span>`;
+    r.title = `수량 ${size(t.v)}`;      // the column a narrow panel leaves out
     return r;
   }
   function drawTape(fresh) {
     const host = $("tape");
     if (!fresh) {
-      host.replaceChildren(...(S.trades[S.sel] || []).slice(-60).reverse().map((t) => tapeRow(t, false)));
+      host.replaceChildren(...(perp() ? V.d.trades : S.trades[S.sel] || []).slice(-60).reverse().map((t) => tapeRow(t, false)));
       return;
     }
     for (const t of fresh) host.prepend(tapeRow(t, true));
@@ -495,7 +572,7 @@
     const px = b && (buy ? b.a[0] && b.a[0][0] : b.b[0] && b.b[0][0]);
     const amount = buy ? Math.min(num($("tk-krw").value), a ? a.cash : 0) : 0;
     const q = buy ? (px ? amount / (px * (1 + S.fee)) : 0) : (pos ? pos.qty * T.share : 0);
-    $("tk-px").textContent = px ? krw(px) : "--";
+    $("tk-px").textContent = px ? wonPx(px) : "--";
     $("tk-qty").textContent = q > 0 ? qty(q) : "--";
     $("tk-fee").textContent = q > 0 && px ? krw(q * px * S.fee) + "원" : "--";
     const send = $("tk-send");
@@ -727,27 +804,27 @@
   }
 
   function drawHeader() {
-    const t = S.tickers[S.sel] || {};
-    $("ch-code").textContent = S.sel;
+    const t = quote();
+    $("ch-code").textContent = code();
     const mark = $("ch-logo"), src = `${API}/market/logo?symbol=${S.sel.slice(4)}`;
     if (mark.dataset.src !== src) { mark.dataset.src = src; mark.classList.remove("none"); mark.onerror = () => mark.classList.add("none"); mark.src = src; }
-    $("book-code").textContent = S.sel;
-    $("tape-code").textContent = S.sel;
-    setNum($("ch-px"), krw(t.price), t.chg);
+    $("book-code").textContent = code();
+    $("tape-code").textContent = code();
+    setNum($("ch-px"), px(t.price), t.chg);
     $("ch-px").classList.add("px");
     // A changed number that does not move is easy to miss, so the last price flashes in its direction.
-    const was = S.lastPx[S.sel];
+    const was = S.lastPx[code()];
     if (was != null && t.price != null && t.price !== was) {
       const el = $("ch-px");
       el.classList.add(t.price > was ? "tick-up" : "tick-down");
       setTimeout(() => el.classList.remove("tick-up", "tick-down"), 500);
     }
-    if (t.price != null) S.lastPx[S.sel] = t.price;
-    setNum($("ch-chg"), t.chg == null ? "--" : pct(t.chg) + "  " + signed(t.chg_abs), t.chg);
-    $("ch-stats").textContent = t.high ? `고 ${krw(t.high)}  저 ${krw(t.low)}  ${(t.val24 / 1e8).toFixed(0)}억` : "";
+    if (t.price != null) S.lastPx[code()] = t.price;
+    setNum($("ch-chg"), t.chg == null ? "--" : pct(t.chg) + "  " + (!perp() && t.price >= 100 ? signed(t.chg_abs) : (t.chg_abs > 0 ? "+" : "") + (perp() ? px(t.chg_abs) : (t.chg_abs || 0).toFixed(t.price >= 1 ? 2 : 4))), t.chg);
+    $("ch-stats").textContent = !t.high ? "" : `고 ${px(t.high)}  저 ${px(t.low)}  ` + (perp() ? `${krw(V.d.value_24h / 1e6)}백만` : `${(t.val24 / 1e8).toFixed(0)}억`);
     for (const el of document.querySelectorAll(".tab")) {
       const k = S.tickers[el.dataset.m] || {};
-      el.querySelector(".p").textContent = krw(k.price);
+      el.querySelector(".p").textContent = wonPx(k.price);
       el.querySelector(".p").className = "p num " + cls(k.chg);
       el.querySelector(".c").textContent = pct(k.chg);
       el.querySelector(".c").className = "c num " + cls(k.chg);
@@ -779,9 +856,10 @@
   function select(m) {
     if (!S.markets.includes(m)) return;
     S.sel = m;
+    V.pos = V.est = null;
     delete S.lastPx[m];
-    drawHeader(); drawBook(); drawTape(); drawChart(); drawFlow(); drawStatus(); drawPosition(); drawTicket();
-    drawInd(); drawContext();
+    venueKey = ""; venue(); readPerp();
+    drawFlow(); drawStatus(); drawTicket(); drawContext();
     $("tk-lift").textContent = "--"; $("tk-lift").className = "num"; drawLift();
     chart.timeScale().scrollToRealTime();
     tabIntoView();
@@ -889,12 +967,12 @@
     if (m.trades) for (const [c, ts] of Object.entries(m.trades)) {
       (S.trades[c] = S.trades[c] || []).push(...ts);
       if (S.trades[c].length > 400) S.trades[c].splice(0, S.trades[c].length - 400);
-      if (c === S.sel) drawTape(ts);
+      if (c === S.sel && !perp()) drawTape(ts);
     }
     if (m.candles) for (const [c, k] of Object.entries(m.candles)) {
       const cs = (S.candles[c] = S.candles[c] || []);
       if (cs.length && cs[cs.length - 1].time === k.time) cs[cs.length - 1] = k; else cs.push(k);
-      if (c === S.sel) { if (U.unit === "1") { candle.update(bar(k)); volume.update(vbar(k)); } else followLive(k); }
+      if (c === S.sel && !perp()) { if (U.unit === "1") { candle.update(bar(k)); volume.update(vbar(k)); } else followLive(k); }
     }
     if (m.logs) {
       S.logs.push(...m.logs);
@@ -904,7 +982,14 @@
       if (m.logs.some((l) => l.kind === "ENTRY" || l.kind === "EXIT")) drawMarkers();
     }
     if (m.eq) { eqLine.update({ time: m.eq[0] + KST, value: m.eq[1] }); eqChart.timeScale().fitContent(); }
-    if (m.books && m.books[S.sel]) { drawBook(); drawTicket(); }
+    if (m.books && m.books[S.sel]) {
+      const b = S.books[S.sel];
+      if (!perp()) drawBook(); else if (b.a.length && b.b.length) {
+        const d = (S.strategy && S.strategy.params.depth) || 5, sum = (x) => x.slice(0, d).reduce((s, l) => s + l[1], 0), sa = sum(b.a), sb = sum(b.b);
+        drawSignal(b.a[0][0], b.b[0][0], sa + sb > 0 ? (sb - sa) / (sb + sa) : 0);
+      }
+      drawTicket();
+    }
     if (m.tickers) drawHeader();
     drawAccount(); drawStatus();
   }
@@ -1040,4 +1125,5 @@
   }, 500);
 
   connect();
+  pollPerp();
 })();

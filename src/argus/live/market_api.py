@@ -13,6 +13,7 @@ import time
 from aiohttp import web
 
 MARKET_RE = re.compile(r"^KRW-[A-Z0-9]{1,15}$")
+PERP_RE = re.compile(r"^[A-Z0-9]{1,20}USDT$")      # a Bybit USDT perpetual; only the candle and indicator routes take one
 UNITS = {"1": "minutes/1", "3": "minutes/3", "5": "minutes/5", "15": "minutes/15", "30": "minutes/30",
          "60": "minutes/60", "240": "minutes/240", "D": "days", "W": "weeks"}
 MAX_COUNT = 600
@@ -73,11 +74,24 @@ def fetch_candles(market: str, unit: str, count: int, get=_get) -> list[dict]:
     return normalize_candles(rows)
 
 
+def fetch_perp_candles(symbol: str, unit: str, count: int, get=None) -> list[dict]:
+    """Up to `count` most recent candles of a Bybit USDT perpetual, in the same shape. Shown on the screen only, never saved."""
+    if get is None:
+        from argus.live import derivs
+
+        get = derivs._get
+    out = {}
+    for t, o, h, lo, c, volume, value, *_ in get("kline", {"category": "linear", "symbol": symbol, "interval": unit, "limit": count})["list"]:
+        out[int(t) // 1000] = {"time": int(t) // 1000, "open": float(o), "high": float(h), "low": float(lo), "close": float(c), "volume": float(volume), "value": float(value)}
+    return [out[t] for t in sorted(out)]
+
+
 class MarketData:
     """Caches the listing, the all-market ticker and recent candle requests."""
 
     def __init__(self, get=_get, clock=time.monotonic, now=utc_now):
         self._get, self._clock, self._now = get, clock, now
+        self.perp_get = None                         # the public Bybit reader; None is the default one
         self._names: dict[str, dict] = {}
         self._names_at = -1e18
         self.tickers: list[dict] = []
@@ -223,17 +237,17 @@ class MarketData:
         hit = self._candles.get(key)
         if hit and now - hit[0] < CANDLE_TTL_S:
             return hit[1]
-        rows = fetch_candles(market, unit, count, self._get)
+        rows = fetch_candles(market, unit, count, self._get) if MARKET_RE.match(market) else fetch_perp_candles(market, unit, count, self.perp_get)
         self._candles[key] = (now, rows)
         for k in [k for k, v in self._candles.items() if now - v[0] > 60]:
             del self._candles[k]
         return rows
 
 
-def parse_candle_query(q) -> tuple[str, str, int]:
+def parse_candle_query(q, perp: bool = False) -> tuple[str, str, int]:
     market, unit = q.get("market", ""), q.get("unit", "1")
-    if not MARKET_RE.match(market):
-        raise web.HTTPBadRequest(text="market은 KRW-BTC 형식이어야 합니다")
+    if not MARKET_RE.match(market) and not (perp and PERP_RE.match(market)):
+        raise web.HTTPBadRequest(text="market은 KRW-BTC 형식이어야 합니다" + (" (무기한은 BTCUSDT)" if perp else ""))
     if unit not in UNITS:
         raise web.HTTPBadRequest(text=f"unit은 {', '.join(UNITS)} 중 하나여야 합니다")
     try:
@@ -255,7 +269,7 @@ async def markets_handler(request: web.Request) -> web.Response:
 
 
 async def candles_handler(request: web.Request) -> web.Response:
-    market, unit, count = parse_candle_query(request.query)
+    market, unit, count = parse_candle_query(request.query, perp=True)
     md: MarketData = request.app["market_data"]
     try:
         rows = await asyncio.to_thread(md.candles, market, unit, count)
@@ -318,10 +332,10 @@ def _params(q, skip: tuple[str, ...]) -> dict:
     return out
 
 
-async def _analysis(request: web.Request, compute) -> web.Response:
+async def _analysis(request: web.Request, compute, perp: bool = False) -> web.Response:
     from argus.analysis.indicators import BadInput
 
-    market, unit, count = parse_candle_query(request.query)
+    market, unit, count = parse_candle_query(request.query, perp)
     md: MarketData = request.app["market_data"]
     try:
         rows = _closed(await asyncio.to_thread(md.candles, market, unit, count))
@@ -357,7 +371,7 @@ async def indicator_handler(request: web.Request) -> web.Response:
     ind = q.get("id", "")
     params = _params(q, ("market", "unit", "count", "id"))
     compute = (lambda rows: api.volume_profile(rows, params)) if ind == "volume_profile" else (lambda rows: api.indicator_series(rows, ind, params))
-    return await _analysis(request, compute)
+    return await _analysis(request, compute, perp=True)
 
 
 # ---- pattern watch: the same detection over the most traded markets ----

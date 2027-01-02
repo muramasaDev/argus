@@ -59,7 +59,7 @@
   <div class="left">
   <section class="panel book" aria-label="호가">
     <div class="ph"><h2 class="ttl">호가</h2> <span class="sub" id="book-code"></span><span class="right sub" id="book-age"></span></div>
-    <div class="book-head"><span title="가격, 원">가격</span><span>수량</span><span title="금액, 백만 원">금액(백만)</span></div>
+    <div class="book-head"><span id="bk-h-px" title="가격, 원">가격</span><span>수량</span><span id="bk-h-amt" title="금액, 백만 원">금액(백만)</span></div>
     <div class="ladder" id="asks"></div>
     <div class="mid" id="mid">
       <span class="mid-px num" id="mid-px" title="최근 체결가">--</span>
@@ -76,7 +76,7 @@
   </section>
   <section class="panel tape" aria-label="체결">
     <div class="ph"><h2 class="ttl">체결</h2> <span class="sub" id="tape-code"></span></div>
-    <div class="tape-head"><span>시각</span><span>가격</span><span>수량</span><span title="금액, 만 원">금액(만)</span></div>
+    <div class="tape-head"><span>시각</span><span>가격</span><span>수량</span><span id="tp-h-amt" title="금액, 만 원">금액(만)</span></div>
     <div class="tape-body" id="tape"></div>
   </section>
   </div>
@@ -374,7 +374,7 @@
 
 <script src="/static/vendor/lightweight-charts.js"></script>
 <script src="/static/position.js?v=4"></script>
-<script src="/static/app.js?v=69"></script>
+<script src="/static/app.js?v=70"></script>
 <!-- No version query here: the views import this module by its plain address, and a second address would load it twice. The server sends no-cache for every static file. -->
 <script type="module" src="/static/shell.js"></script>
 </body>
