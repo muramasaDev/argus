@@ -74,7 +74,7 @@ async function draw() {
   const left = s.next_funding_ms ? Math.max(0, s.next_funding_ms - Date.now()) : null;
   const stat = (label, value, note = "") => `<div class="rv-stat"><dt>${label}</dt><dd class="num">${value}</dd><span>${note}</span></div>`;
   root.querySelector(".dv-stats").innerHTML =
-    stat("펀딩비", pct(s.funding_rate), left == null ? "" : `정산까지 ${Math.floor(left / 3600e3)}시간 ${Math.floor(left % 3600e3 / 60e3)}분`) +
+    stat("예상 펀딩비", pct(s.funding_rate), left == null ? "" : `정산까지 ${Math.floor(left / 3600e3)}시간 ${Math.floor(left % 3600e3 / 60e3)}분`) +
     stat("미결제약정", usd(s.open_interest_usd), `${s.open_interest?.toLocaleString("en-US", { maximumFractionDigits: 0 })} ${symbol.replace("USDT", "")}`) +
     stat("롱 비율", ratio == null ? "--" : (ratio * 100).toFixed(1) + "%", "계정 수 기준") +
     stat("베이시스", pct(basis, 3), `지수 ${s.index ? px(s.index) : "--"}`) +
@@ -114,7 +114,7 @@ async function drawEstimate() {
     if (sym !== symbol) return;
     drawBuckets(m, "dv-est");
     const box = root.querySelector(".dv-est"), now = box.querySelector(".dv-now, .now"), pane = box.closest(".dv-map");
-    if (fresh && now) pane.scrollTop += now.getBoundingClientRect().top - pane.getBoundingClientRect().top - pane.clientHeight / 2;      // opens at the price, longs below and shorts above
+    if (fresh && now) pane.scrollTop += now.getBoundingClientRect().top - pane.getBoundingClientRect().top - (pane.clientHeight + pane.querySelector(".dv-top").offsetHeight) / 2;      // opens at the price, longs below and shorts above
     note.textContent = `${m.hours}시간, 현재가 ${px(m.last)}`;
     note.title = `최근 ${m.hours}시간의 미결제약정 증가분, 레버리지 ${m.leverages.join("·")}배 균등 가정`;
   } catch (e) { if (sym === symbol) note.textContent = "조회 실패: " + e.message; }
@@ -134,12 +134,12 @@ export function mount(el) {
       <section class="panel dv-liq"><div class="ph"><h2 class="ttl" title="강제 청산 체결">강제 청산</h2><span class="sub dv-liq-state"></span><span class="sub right" title="큰 청산 뒤의 수익률을 2027년 기록으로 시험합니다. 조건과 판정 기준은 기록 전에 고정했습니다. 통과하기 전에는 점수와 매매 판단에 쓰지 않습니다">판단 미반영 (EXP-035)</span></div>
         <dl class="mk-sum dv-liq-sum"></dl>
         <div class="dv-liq-body">
-          <div class="dv-map"><div class="dv-h"><h3 title="추정 강제 청산 가격대">추정 청산</h3><span class="dv-est-note"></span></div>
+          <div class="dv-map"><div class="dv-top"><div class="dv-h"><h3 title="추정 강제 청산 가격대">추정 청산</h3><span class="dv-est-note"></span></div>
             <p class="dv-caveat" title="미결제약정이 늘어난 시간의 가격에 포지션이 열렸다고 보고, 롱·숏 반반, 레버리지 균등으로 가정했습니다. 이미 지나간 가격대는 뺐고, 그 뒤 정리된 포지션은 빼지 못해 실제보다 많게 나옵니다">추정값, 실제보다 과대</p>
-            <div class="dv-brow dv-head"><span></span><span>롱 청산</span><span>가격대</span><span>숏 청산</span><span></span></div>
+            <div class="dv-brow dv-head"><span></span><span>롱 청산</span><span>가격대</span><span>숏 청산</span><span></span></div></div>
             <div class="dv-est"></div><p class="rv-rows-empty dv-est-empty">표시할 가격대가 없습니다</p></div>
-          <div class="dv-map"><div class="dv-h" title="왼쪽 롱 청산, 오른쪽 숏 청산. 수신 시작 이후 실제 체결만 센다"><h3 title="실제 강제 청산 체결">실제 청산</h3><span>수신 이후</span></div>
-            <div class="dv-brow dv-head"><span></span><span>롱 청산</span><span>가격대</span><span>숏 청산</span><span></span></div>
+          <div class="dv-map"><div class="dv-top"><div class="dv-h" title="왼쪽 롱 청산, 오른쪽 숏 청산. 수신 시작 이후 실제 체결만 센다"><h3 title="실제 강제 청산 체결">실제 청산</h3><span>수신 이후</span></div>
+            <div class="dv-brow dv-head"><span></span><span>롱 청산</span><span>가격대</span><span>숏 청산</span><span></span></div></div>
             <div class="dv-buckets"></div><p class="rv-rows-empty dv-buckets-empty">수신을 시작한 뒤 강제 청산 체결이 아직 없습니다</p></div>
           <div class="mk-scroll"><table class="tbl dv-tape"><thead><tr><th class="l">시각</th><th class="l">구분</th><th>가격</th><th>금액</th></tr></thead><tbody></tbody></table>
             <p class="rv-rows-empty dv-tape-empty">체결 없음</p></div>

@@ -62,7 +62,7 @@ function drawForm() {
   $("pp-lev-note").textContent = q && q.listed ? `격리 증거금, 한도 ${q.max_leverage}배` : "격리 증거금";
   $("pp-px").textContent = e.price ? px(e.price) + " USDT" : "--";
   $("pp-size").textContent = e.size ? `${qty(e.size)} (${usd(e.value)} USDT)` : "--";
-  $("pp-liq").textContent = e.size ? `${px(e.liq)} USDT (${(Math.abs(e.liq / e.price - 1) * 100).toFixed(1)}%)` : "--";
+  $("pp-liq").textContent = e.liq > 0 ? `${px(e.liq)} USDT (${(Math.abs(e.liq / e.price - 1) * 100).toFixed(1)}%)` : "--";
   $("pp-fee").textContent = e.size ? `${usd(e.fee)} USDT` : q && q.listed ? `${(q.fee * 100).toFixed(3)}%` : "--";
   const past = q && q.listed && q.past, rates = past && past[state.side] && past[state.side][String(state.lev)];
   $("pp-past").hidden = !rates;

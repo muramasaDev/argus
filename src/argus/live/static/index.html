@@ -11,7 +11,7 @@
 <link rel="apple-touch-icon" href="/static/brand/web/app-dark.png">
 <link rel="manifest" href="/static/brand/manifest.webmanifest">
 <meta name="theme-color" content="#000000">
-<link rel="stylesheet" href="/static/style.css?v=114">
+<link rel="stylesheet" href="/static/style.css?v=115">
 </head>
 <body>
 <header class="top">
@@ -21,15 +21,15 @@
   <button type="button" class="tabs-nav" id="tabs-next" aria-label="뒤쪽 종목" title="뒤쪽 종목" hidden><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M6.5 4l4 4-4 4"/></svg></button>
   <div class="spacer"></div>
   <dl class="pnl" aria-label="모의 손익">
-    <div class="pnl-fut" id="p-fut" hidden title="배율별 탭에서 고른 배율의 모의 장부 수익률"><dt id="p-fut-k">선물 모의</dt><dd class="num" id="p-fut-v"></dd></div>
+    <div class="pnl-fut" id="p-fut" hidden title="배율별 탭에서 고른 배율의 모의 장부 수익률"><dt id="p-fut-k">선물 누적</dt><dd class="num" id="p-fut-v"></dd></div>
     <div class="pnl-eq"><dt>현물 자산</dt><dd class="num" id="p-equity">--</dd></div>
     <div><dt><span class="pnl-spot">현물 </span>당일손익</dt><dd class="num" id="p-day">--</dd></div>
     <div class="pnl-total"><dt><span class="pnl-spot">현물 </span>누적손익</dt><dd class="num" id="p-total">--</dd></div>
   </dl>
   <div class="controls">
-    <button id="btn-auto" class="btn primary" aria-pressed="true" title="단축키 A, 명령 auto on / auto off">자동 진입 <b>켜짐</b> <kbd>A</kbd></button>
+    <button id="btn-auto" class="btn primary" aria-pressed="true" title="두 번 눌러야 실행됩니다. 단축키 A, 명령 auto on / auto off">자동 진입 <b>켜짐</b> <kbd>A</kbd></button>
     <button id="btn-flat" class="btn" title="현물 모의 계좌의 보유분을 현재 매수 호가에 모두 팝니다. 선물 포지션은 그대로 둡니다. 두 번 눌러야 실행됩니다. 명령 flat">현물 전량 매도</button>
-    <button id="btn-kill" class="btn danger" aria-pressed="false" title="단축키 K, 명령 kill. 신규 진입만 막습니다. 매도 규칙은 계속 작동합니다.">비상 정지 <kbd>K</kbd></button>
+    <button id="btn-kill" class="btn danger" aria-pressed="false" title="단축키 K, 명령 kill. 신규 진입만 막습니다. 매도 규칙은 계속 작동합니다. 정지는 한 번, 해제는 두 번 누릅니다.">비상 정지 <kbd>K</kbd></button>
   </div>
 </header>
 
@@ -111,7 +111,7 @@
       </div>
       <div class="ch-extra" id="ch-extra"></div>
     </div>
-    <div class="hold" role="group" aria-label="보유 종목"><span class="hold-l">보유</span><span class="hold-g" id="hold"></span><span class="hold-g" id="hold-perp"></span></div>
+    <div class="hold" role="group" aria-label="보유 종목"><span class="hold-l">현물</span><span class="hold-g" id="hold"></span><span class="hold-g" id="hold-perp"></span></div>
     <div class="chart-note" id="ch-note" title="화살표는 이 터미널의 매수와 매도, 가로선은 보유분의 평균단가와 익절·손절 기준, 왼쪽 위는 이 종목의 보유 상태"><span id="ch-note-t">1분 봉, KST</span><span class="ch-legend" id="ch-legend"></span></div>
   </section>
 
@@ -235,6 +235,7 @@
               <tr><th scope="col" title="시작 자산 10,000 USDT 대비, 수수료와 펀딩비 차감 후">수익률</th><th scope="col">강제 청산</th><th scope="col" title="시작 자산 10,000 USDT 대비, 수수료와 펀딩비 차감 후">수익률</th><th scope="col">강제 청산</th></tr></thead>
             <tbody id="tr-rows"></tbody>
           </table>
+          <p class="sub tr-past" title="EXP-057, 바이낸스 USDT 무기한 2021~2025. 30종목 규칙의 10배 장부는 10,000에서 시작해 개발 구간 114, 검증 구간 203으로 끝났습니다. 3, 5, 20배는 시험하지 않았습니다. 5종목 장부는 매도 쪽을 시험하지 않았습니다 (EXP-037).">과거 시험: 30종목 10배 자산 98~99% 손실, 1배 근거 부족</p>
           <p class="sub tr-late" id="tr-late" hidden></p>
         </div>
         <div>
@@ -325,7 +326,7 @@
     <table>
       <tr><td><kbd>/</kbd></td><td>명령 줄로 이동. <kbd>Esc</kbd>로 나옴</td></tr>
       <tr><td><kbd>1</kbd> ~ <kbd>9</kbd></td><td>종목 전환</td></tr>
-      <tr><td><kbd>A</kbd></td><td>자동 진입 켜기 / 끄기. 두 번 눌러야 실행</td></tr>
+      <tr><td><kbd>A</kbd></td><td>자동 진입 켜기 / 끄기. 두 번 눌러야 실행 (단추도 같음)</td></tr>
       <tr><td><kbd>K</kbd></td><td>비상 정지 (신규 진입만 막음). 해제는 두 번</td></tr>
       <tr><td><kbd>L</kbd></td><td>로그 열기 / 닫기 (모든 화면)</td></tr>
       <tr><td><kbd>?</kbd></td><td>이 도움말 열기 / 닫기</td></tr>
@@ -343,6 +344,13 @@
       <tr><td>multi, depth, analysis, watch, market, derivs, review, system, trade</td><td>화면 이동. 주문, 차트, 패턴, 시세, 파생, 검증, 시스템도 됩니다</td></tr>
       <tr><td>log</td><td>로그 열기 / 닫기</td></tr>
       <tr><td>help</td><td>이 도움말</td></tr>
+    </table>
+    <h3>용어</h3>
+    <table>
+      <tr><td>5종목 / 30종목</td><td>선물 모의 장부 둘. 5종목은 BTC, ETH, XRP, SOL, DOGE. 30종목은 거래량, 펀딩비, 상장 기간 조건을 더한 장부</td></tr>
+      <tr><td>결합 점수</td><td>지표와 차트 패턴 14가지 신호를 합친 점수. 0보다 크면 롱, 작으면 숏 (30종목은 조건이 더 붙음)</td></tr>
+      <tr><td>청산 거리</td><td>마크 가격에서 강제 청산가까지 남은 폭</td></tr>
+      <tr><td>EXP-번호</td><td>결과를 보기 전에 등록한 실험. 내용은 검증 화면</td></tr>
     </table>
     <p>색: 초록은 상승, 매수, 수익. 빨강은 하락, 매도, 손실, 비상 정지. 호박색은 경고와 모의투자.</p>
   </section>
@@ -374,7 +382,7 @@
 
 <script src="/static/vendor/lightweight-charts.js"></script>
 <script src="/static/position.js?v=4"></script>
-<script src="/static/app.js?v=71"></script>
+<script src="/static/app.js?v=72"></script>
 <!-- No version query here: the views import this module by its plain address, and a second address would load it twice. The server sends no-cache for every static file. -->
 <script type="module" src="/static/shell.js"></script>
 </body>

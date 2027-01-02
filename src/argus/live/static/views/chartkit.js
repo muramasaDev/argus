@@ -10,7 +10,7 @@ const css = (name) => getComputedStyle(document.documentElement).getPropertyValu
 const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(",");
 export const INK = {
   text: css("--text"), muted: css("--muted"), faint: css("--faint"), level: css("--level"),
-  gain: css("--gain"), down: css("--down"), extra: css("--s2"),
+  gain: css("--gain"), down: css("--down"), extra: css("--s2"), line: css("--s3"),
   upRgb: rgb(css("--up")), downRgb: rgb(css("--down")), textRgb: rgb(css("--text")),
 };
 export const tint = (rgb, alpha) => `rgba(${rgb},${alpha})`;

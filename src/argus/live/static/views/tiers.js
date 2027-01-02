@@ -42,7 +42,7 @@ function draw() {
     return tr;
   }));
   if (focused) { const again = $("tr-rows").querySelector(`[data-lev="${focused}"].tr-lev`); if (again) again.focus({ preventScroll: true }); }
-  data.forEach((d, i) => { $("tr-since-" + i).textContent = since(d); });
+  data.forEach((d, i) => { const s = $("tr-since-" + i); s.textContent = d && d.started ? d.days + "일" : ""; s.title = since(d); });
   drawHeader(picked);
   $("tr-late").hidden = !notes; $("tr-late").textContent = notes;
 
@@ -64,7 +64,7 @@ function draw() {
 function drawHeader(lev) {
   const got = data.map((d) => book(d, lev));
   $("p-fut").hidden = !got.some(Boolean);
-  $("p-fut-k").textContent = `선물 모의 ${lev}배`;
+  $("p-fut-k").textContent = `선물 누적 ${lev}배`;
   $("p-fut-v").replaceChildren(...got.flatMap((x, i) => {
     if (!x) return [];
     const el = document.createElement("span"), k = document.createElement("small"), pct = round(x.return * 100, 2), wait = unvalued(data[i], x);

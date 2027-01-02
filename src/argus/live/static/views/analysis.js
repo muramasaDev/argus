@@ -8,7 +8,7 @@ import { markets, fmtPrice, fmtPct, signClass } from "../shell.js";
 const KEY = "argus.analysis.v1";
 const KST = 9 * 3600;
 const UNIT_S = { 1: 60, 5: 300, 15: 900, 60: 3600, 240: 14400, D: 86400 };
-const LINE = [INK.level, INK.muted, INK.gain, INK.extra, INK.text];
+const LINE = [INK.level, INK.muted, INK.line, INK.extra, INK.text];
 const KINDS = [["harmonic", "하모닉"], ["classical", "고전 패턴"], ["candlestick", "캔들"], ["levels", "지지·저항"]];
 const SENS = [[0.005, "0.5%"], [0.01, "1%"], [0.02, "2%"], [0.03, "3%"]];
 const COUNT = 500;

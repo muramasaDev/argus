@@ -68,6 +68,7 @@
   // ---------- which market the chart, the book and the trades show ----------
   // With the futures ticket open they show the Bybit perpetual that ticket trades; with the spot ticket, Upbit won.
   // Spot is pushed by the engine; the perpetual is asked for once a second while the order screen is visible.
+  const ARMED = new Map();      // a top-bar button waiting for its second press -> the command it will send
   const V = { want: false, d: null, at: 0, pos: null, est: null };      // at: when the perpetual last answered
   const perpOf = (m) => (m ? m.replace(/^KRW-/, "") + "USDT" : null);
   const perp = () => V.want && V.d && V.d.listed && V.d.symbol === perpOf(S.sel);
@@ -85,7 +86,7 @@
       candle.applyOptions({ priceFormat: { type: "custom", minMove: tick || (last >= 100 ? 1 : last >= 1 ? 0.01 : 0.0001), formatter: (v) => px(v) } });
       $("bk-h-amt").textContent = p ? "금액(천)" : "금액(백만)"; $("bk-h-amt").title = p ? "금액, 천 USDT" : "금액, 백만 원"; $("bk-h-px").title = p ? "가격, USDT" : "가격, 원";
       $("tp-h-amt").textContent = p ? "금액" : "금액(만)"; $("tp-h-amt").title = p ? "금액, USDT" : "금액, 만 원";
-      $("mid-chg").title = p ? "24시간 전 대비" : "전일 종가 대비";
+      $("mid-chg").title = $("ch-chg").title = p ? "24시간 전 대비" : "전일 종가 대비";
       hover.side = null;
       drawHeader(); drawBook(); drawTape(); drawChart(); drawPosition(); drawInd();
       chart.timeScale().scrollToRealTime();
@@ -300,7 +301,7 @@
   function drawPosition() {
     // Status box over the chart: what is held in this market and how far the exits are. The figures come from position.js.
     if (perp()) {
-      const q = V.pos, rows = q ? [["보유", `${q.side === "long" ? "롱" : "숏"} ${q.leverage}배`, q.side === "long" ? "up" : "down"], ["손익", `${q.pnl > 0 ? "+" : ""}${q.pnl.toFixed(2)} USDT`, pnl(q.pnl)], ["청산 거리", q.distance == null ? "--" : (q.distance * 100).toFixed(1) + "%", ""]] : [["보유", "없음", ""]];
+      const q = V.pos, rows = q ? [["수동 선물", `${q.side === "long" ? "롱" : "숏"} ${q.leverage}배`, q.side === "long" ? "up" : "down"], ["손익", `${q.pnl > 0 ? "+" : ""}${q.pnl.toFixed(2)} USDT`, pnl(q.pnl)], ["청산 거리", q.distance == null ? "--" : (q.distance * 100).toFixed(1) + "%", ""]] : [["수동 선물", "없음", ""]];
       $("ch-pos").innerHTML = rows.map(([k, v, c]) => `<div><dt>${k}</dt><dd class="num ${c}">${v}</dd></div>`).join("");
       return;
     }
@@ -730,7 +731,7 @@
     const held = new Set(a.positions.map((x) => x.market));
     for (const b of $("tabs").children) {
       b.classList.toggle("held", held.has(b.dataset.m));
-      b.title = b.dataset.m + (held.has(b.dataset.m) ? ", 보유 중" : "");
+      b.title = b.dataset.m + ", 업비트 현물, 전일 종가 대비" + (held.has(b.dataset.m) ? ", 보유 중" : "");
     }
     $("a-equity").textContent = krw(a.equity) + "원";
     // the strip in the top bar: equity, today and since the start, each as won and percent
@@ -763,7 +764,7 @@
     $("r-listed").textContent = r.min_listed_days == null ? "--" : r.min_listed_days + "일 이내";
     const kill = $("btn-kill");
     kill.setAttribute("aria-pressed", r.kill);
-    kill.innerHTML = (r.kill ? "정지 중 (해제)" : "비상 정지") + " <kbd>K</kbd>";
+    if (!ARMED.has(kill)) kill.innerHTML = (r.kill ? "정지 중 (해제)" : "비상 정지") + " <kbd>K</kbd>";
   }
 
   function drawStatus() {
@@ -793,7 +794,7 @@
     $("st-rec").textContent = s.recording ? "저장 중" : "꺼짐";
     const auto = $("btn-auto");
     auto.setAttribute("aria-pressed", s.auto);
-    auto.innerHTML = "자동 진입 <b>" + (s.auto ? "켜짐" : "꺼짐") + "</b> <kbd>A</kbd>";
+    if (!ARMED.has(auto)) auto.innerHTML = "자동 진입 <b>" + (s.auto ? "켜짐" : "꺼짐") + "</b> <kbd>A</kbd>";
     const late = perp() ? 5 : 3, stale = perp() ? Date.now() - V.at > late * 1000 : s.stale.includes(S.sel);
     document.body.classList.toggle("stale", stale || !live);
     const b = $("banner");
@@ -821,7 +822,7 @@
       setTimeout(() => el.classList.remove("tick-up", "tick-down"), 500);
     }
     if (t.price != null) S.lastPx[code()] = t.price;
-    setNum($("ch-chg"), t.chg == null ? "--" : pct(t.chg) + "  " + (!perp() && t.price >= 100 ? signed(t.chg_abs) : (t.chg_abs > 0 ? "+" : "") + (perp() ? px(t.chg_abs) : (t.chg_abs || 0).toFixed(t.price >= 1 ? 2 : 4))), t.chg);
+    setNum($("ch-chg"), t.chg == null ? "--" : (perp() ? "24시간 " : "") + pct(t.chg) + "  " + (!perp() && t.price >= 100 ? signed(t.chg_abs) : (t.chg_abs > 0 ? "+" : "") + (perp() ? px(t.chg_abs) : (t.chg_abs || 0).toFixed(t.price >= 1 ? 2 : 4))), t.chg);
     $("ch-stats").textContent = !t.high ? "" : `고 ${px(t.high)}  저 ${px(t.low)}  ` + (perp() ? `${krw(V.d.value_24h / 1e6)}백만` : `${(t.val24 / 1e8).toFixed(0)}억`);
     for (const el of document.querySelectorAll(".tab")) {
       const k = S.tickers[el.dataset.m] || {};
@@ -998,15 +999,22 @@
   }
 
   // ---------- controls ----------
-  $("btn-auto").onclick = () => send({ cmd: "auto", on: !(S.status && S.status.auto) });
-  $("btn-kill").onclick = () => send({ cmd: "kill", on: !(S.account && S.account.risk.kill) });
-  let flatArmed = 0;
-  $("btn-flat").onclick = (e) => {
+  const autoCmd = () => ({ cmd: "auto", on: !(S.status && S.status.auto) }), killed = () => !!(S.account && S.account.risk.kill);
+  // The first press says what the second will do and keeps that command for three seconds. Only the stop itself goes out at once.
+  function pressTwice(b, text, cmd, restore) {
+    const held = ARMED.get(b);
+    const end = () => { ARMED.delete(b); b.classList.remove("confirm"); restore(); };
+    if (held) { end(); send(held); return; }
+    ARMED.set(b, cmd); b.classList.add("confirm"); b.textContent = text;
+    setTimeout(() => { if (ARMED.get(b) === cmd) end(); }, 3000);
+  }
+  $("btn-auto").onclick = (e) => pressTwice(e.currentTarget, `한 번 더 눌러 ${autoCmd().on ? "켜기" : "끄기"}`, autoCmd(), drawStatus);
+  $("btn-kill").onclick = (e) => {
     const b = e.currentTarget;
-    if (Date.now() < flatArmed) { send({ cmd: "flatten" }); flatArmed = 0; b.classList.remove("confirm"); b.textContent = "현물 전량 매도"; return; }
-    flatArmed = Date.now() + 3000; b.classList.add("confirm"); b.textContent = "한 번 더 눌러 매도";
-    setTimeout(() => { if (Date.now() >= flatArmed) { b.classList.remove("confirm"); b.textContent = "현물 전량 매도"; } }, 3100);
+    if (killed()) return pressTwice(b, "한 번 더 눌러 해제", { cmd: "kill", on: false }, drawAccount);
+    ARMED.delete(b); b.classList.remove("confirm"); send({ cmd: "kill", on: true });
   };
+  $("btn-flat").onclick = (e) => { const b = e.currentTarget; pressTwice(b, "한 번 더 눌러 매도", { cmd: "flatten" }, () => { b.textContent = "현물 전량 매도"; }); };
   // Folded lists in the strategy panel open where they were left.
   for (const id of ["votes-h", "ctx-h"]) {
     const d = $(id);
@@ -1110,8 +1118,8 @@
     const k = e.key.toLowerCase();
     if (k >= "1" && k <= "9") select(S.markets[+k - 1]);
     // One press of K stops. Undoing the stop, and either change of auto entry, takes a second press of the key: a stray key must not do it.
-    else if (k === "k") { if (!(S.account && S.account.risk.kill) || sureKey("k", "비상 정지를 해제하려면 K를 한 번 더 누르세요.")) $("btn-kill").click(); }
-    else if (k === "a") { if (sureKey("a", `자동 진입을 ${S.status && S.status.auto ? "끄려면" : "켜려면"} A를 한 번 더 누르세요.`)) $("btn-auto").click(); }
+    else if (k === "k") { if (!killed() || sureKey("k", "비상 정지를 해제하려면 K를 한 번 더 누르세요.")) send({ cmd: "kill", on: !killed() }); }
+    else if (k === "a") { if (sureKey("a", `자동 진입을 ${S.status && S.status.auto ? "끄려면" : "켜려면"} A를 한 번 더 누르세요.`)) send(autoCmd()); }
     else if (k === "l") toggleConsole();
     else if (k === "/" || k === ":") { e.preventDefault(); cmd.focus(); }
     else if (k === "?") toggleHelp();

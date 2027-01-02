@@ -119,7 +119,7 @@ async function drawShadow() {
 // EXP-037: one signal, five contracts, four leverage tiers. EXP-055: the same signal with volume, funding and listing-age conditions, thirty contracts, 1x and 10x. EXP-058: that rule at 1, 3, 5, 10 and 20x.
 let futuresBook = "futures";
 const FU_START = { "futures": "같은 신호를 레버리지 1, 3, 5, 10배 장부에 따로 적습니다.",
-  "futures/tenfold": "30종목, 포지션 최대 10개, 하나당 증거금은 자산의 2%. 1배와 10배 장부에 따로 적습니다. 과거 시험(2021~2025)에서 1배는 근거 부족이었고 10배는 두 구간 모두 자산의 98% 이상을 잃었습니다 (EXP-057).",
+  "futures/tenfold": "30종목, 포지션 최대 10개, 하나당 증거금은 자산의 2%. 1배와 10배 장부에 따로 적습니다. 과거 시험(2021~2025)에서 1배는 근거 부족이었고 10배는 두 구간에서 자산의 98~99%를 잃었습니다 (EXP-057).",
   "futures/tiers": "30종목, 포지션 최대 10개, 하나당 증거금은 자산의 2%. 1, 3, 5, 10, 20배 장부에 따로 적습니다. 판정은 없습니다." };
 const cents = (x) => Math.round(x * 100) / 100 || 0;      // what the screen shows: no "-0", and zero takes no colour
 function usd(x, sign = false) {
@@ -160,9 +160,12 @@ async function drawFutures() {
     for (const b of d.books) {
       const p = b.positions.find((x) => x.symbol === g.symbol);
       const gap = p && p.mark ? Math.abs(p.liq / p.mark - 1) * 100 : null;
-      cells.push([p && !p.mark ? "평가 전" : p ? `${usd(p.pnl, true).replace(" USDT", "")} (${gap == null ? "--" : gap.toFixed(1) + "%"})` : "--", "num " + (p ? pnlClass(cents(p.pnl)) : "")]);
+      cells.push([p && !p.mark ? "평가 전" : p ? (cents(p.pnl) > 0 ? "+" : "") + cents(p.pnl).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "--", "num " + (p ? pnlClass(cents(p.pnl)) : ""), gap == null ? "" : ` (${gap.toFixed(1)}%)`]);
     }
-    for (const [text, cls] of cells) { const td = tr.insertCell(); td.textContent = text; td.className = cls; }
+    for (const [text, cls, dist] of cells) {
+      const td = tr.insertCell(); td.textContent = text; td.className = cls;
+      if (dist) { const s = document.createElement("span"); s.className = "muted"; s.textContent = dist; td.append(s); }      // a distance is neither a gain nor a loss
+    }
     return tr;
   }));
 }
@@ -268,15 +271,6 @@ export function mount(el) {
     <header class="view-bar"><h1>검증</h1><dl class="mk-sum rv-sum"></dl>
       <span class="view-note" title="판정 기준은 결과를 보기 전에 등록한 값입니다. 2026년 최종 구간은 실행하지 않았습니다">사전 등록, 2026 미실행</span></header>
     <div class="rv-body">
-      <section class="panel" aria-label="실험 목록">
-        <div class="ph"><h2 class="ttl">실험</h2></div>
-        <div class="mk-scroll"><table class="tbl rv-exps"><thead><tr><th class="l">번호</th><th class="l">가설</th><th class="l">판정 분포</th></tr></thead><tbody></tbody></table></div>
-      </section>
-      <section class="panel" aria-label="실험 판정">
-        <div class="ph"><h2 class="ttl rv-rows-ttl">판정</h2><span class="sub" title="효과의 뜻은 '종류' 열에 있습니다. 연 단위는 로그수익률, 나머지는 한 건 또는 하루의 평균입니다">연율: 로그수익률</span></div>
-        <div class="mk-scroll"><table class="tbl rv-rows"><thead><tr><th class="l">종목</th><th class="l">규칙</th><th class="l">종류</th><th title="검증 구간 효과">효과</th><th title="표본 수">표본</th><th class="l">판정</th></tr></thead><tbody></tbody></table>
-          <p class="rv-rows-empty" hidden></p></div>
-      </section>
       <section class="panel rv-paper" aria-label="모의 거래 성과">
         <div class="ph seg" role="tablist">
           <button class="segb rv-tab" role="tab" aria-controls="rv-pane-futures" data-tab="futures" aria-selected="true" title="선물 모의 장부">선물</button>
@@ -314,6 +308,15 @@ export function mount(el) {
         <dl class="rv-stats rv-main-stats"></dl>
         <div class="mk-scroll"><table class="tbl rv-trades"><thead><tr><th class="l">청산 시각</th><th class="l">종목</th><th>진입가</th><th>청산가</th><th>손익</th><th>수익률</th><th>보유</th><th class="l" title="청산 사유">사유</th></tr></thead><tbody></tbody></table></div>
         </div>
+      </section>
+      <section class="panel" aria-label="실험 목록">
+        <div class="ph"><h2 class="ttl">실험</h2></div>
+        <div class="mk-scroll"><table class="tbl rv-exps"><thead><tr><th class="l">번호</th><th class="l">가설</th><th class="l">판정 분포</th></tr></thead><tbody></tbody></table></div>
+      </section>
+      <section class="panel" aria-label="실험 판정">
+        <div class="ph"><h2 class="ttl rv-rows-ttl">판정</h2><span class="sub" title="효과의 뜻은 '종류' 열에 있습니다. 연 단위는 로그수익률, 나머지는 한 건 또는 하루의 평균입니다">연율: 로그수익률</span></div>
+        <div class="mk-scroll"><table class="tbl rv-rows"><thead><tr><th class="l">종목</th><th class="l">규칙</th><th class="l">종류</th><th title="검증 구간 효과">효과</th><th title="표본 수">표본</th><th class="l">판정</th></tr></thead><tbody></tbody></table>
+          <p class="rv-rows-empty" hidden></p></div>
       </section>
     </div>`;
   for (const b of el.querySelectorAll(".rv-tab")) b.onclick = () => { tab = b.dataset.tab; drawTab(); };
