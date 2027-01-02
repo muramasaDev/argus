@@ -25,6 +25,8 @@ function say(text, kind) { const m = $("pp-msg"); m.textContent = text; m.classN
 // What the order would be if it were filled at the best price. The terminal walks the book, so a large order fills worse.
 const GROUPS = { BTC: "BTC", ETH: "ETH", large: "대형 종목", mid: "중형 종목", small: "소형 종목" };
 
+const CLOSES = [["0.5", "절반", "절반 종료"], ["1", "종료", "전량 종료"]];
+
 function estimate() {
   const q = state.quote, margin = num($("pp-margin").value), free = state.acct ? state.acct.available : null;
   if (state.acct && state.acct.halted) return { why: "비상 정지 중" };
@@ -34,7 +36,10 @@ function estimate() {
   const steps = q.step > 0 ? Math.floor((margin * state.lev) / price / q.step + 1e-9) : 0;
   const size = q.step > 0 ? steps * q.step : (margin * state.lev) / price;
   const out = { price, size, value: size * price, fee: size * price * q.fee, liq: price * (1 - sign * (1 / state.lev - q.mmr)) };
+  const held = ((state.acct && state.acct.positions) || []).find((p) => p.symbol === state.symbol);
   if (state.lev > q.max_leverage) out.why = `레버리지 한도 ${q.max_leverage}배`;
+  else if (held && held.side !== state.side) out.why = `${held.side === "long" ? "롱" : "숏"} 보유 중, 먼저 종료`;
+  else if (held && held.leverage !== state.lev) out.why = `${held.leverage}배로 보유 중, 같은 배율만 추가`;
   else if (!margin) { out.why = ""; out.hint = "증거금 입력"; }
   else if (size < q.min_qty || out.value < q.min_notional) out.why = "최소 주문 수량 미만";
   else if (free != null && margin * (1 + state.lev * q.fee) > free + 1e-9) out.why = "가용 증거금 부족";
@@ -94,8 +99,8 @@ function drawAccount() {
   }
   // Futures holdings join the strip under the chart, after the spot ones.
   $("hold-perp").replaceChildren(...a.positions.map((p) => {
-    const e = document.createElement("span"), name = document.createElement("b"), v = document.createElement("span");
-    e.className = "hold-i";
+    const e = document.createElement("button"), name = document.createElement("b"), v = document.createElement("span");
+    e.type = "button"; e.className = "hold-i"; e.title = "수동 선물 표 열기"; e.onclick = () => $("tab-perp").click();
     name.textContent = `${p.symbol} ${p.side === "long" ? "롱" : "숏"} ${p.leverage}배`;
     v.className = "num " + pnl(p.pnl); v.textContent = `${signed(p.pnl)} USDT`;
     e.append(name, v);
@@ -119,7 +124,7 @@ function drawAccount() {
   $("pp-empty").hidden = a.positions.length > 0;
   $("pp-empty").textContent = a.note || "보유 포지션 없음";
   document.querySelector(".pp-table").hidden = !a.positions.length;
-  const sure = $("pp-rows").querySelector(".pp-close.sure"), keep = sure && sure.dataset.s, focus = document.activeElement && document.activeElement.dataset && document.activeElement.dataset.s;
+  const sure = $("pp-rows").querySelector(".pp-close.sure"), keep = sure && sure.dataset.s + sure.dataset.share, at = document.activeElement, focus = at && at.classList.contains("pp-close") ? at.dataset.s + at.dataset.share : "";
   $("pp-rows").replaceChildren(...a.positions.map((p) => {
     const tr = document.createElement("tr"), cell = (text, cls) => { const td = document.createElement("td"); td.textContent = text; td.className = "num" + (cls ? " " + cls : ""); tr.append(td); return td; };
     const first = cell(p.symbol), side = document.createElement("span");
@@ -131,15 +136,19 @@ function drawAccount() {
     cell(usd(p.margin));
     cell(`${signed(p.pnl)} (${p.roe == null ? "--" : (p.roe > 0 ? "+" : "") + (p.roe * 100).toFixed(1) + "%"})`, pnl(p.pnl));
     cell(signed(p.funding), pnl(p.funding));
-    const td = document.createElement("td"), b = document.createElement("button");
-    b.type = "button"; b.className = "pp-close"; b.dataset.s = p.symbol; b.textContent = "종료";
-    b.setAttribute("aria-label", `${p.symbol} 포지션 종료`);
-    if (keep === p.symbol) { b.classList.add("sure"); b.textContent = "확인"; }
-    td.append(b); tr.append(td);
+    const td = document.createElement("td");
+    for (const [share, text, spoken] of CLOSES) {
+      const b = document.createElement("button");
+      b.type = "button"; b.className = "pp-close"; b.dataset.s = p.symbol; b.dataset.share = share; b.dataset.text = b.textContent = text;
+      b.setAttribute("aria-label", `${p.symbol} 포지션 ${spoken}`);
+      if (keep === p.symbol + share) { b.classList.add("sure"); b.textContent = "확인"; }
+      td.append(b);
+    }
+    tr.append(td);
     tr.title = `증거금 ${usd(p.margin)} USDT, 펀딩비 ${signed(p.funding)} USDT`;      // the two columns a narrow panel leaves out
     return tr;
   }));
-  if (focus) { const again = $("pp-rows").querySelector(`[data-s="${CSS.escape(focus)}"]`); if (again) again.focus(); }
+  if (focus) { const again = [...$("pp-rows").querySelectorAll(".pp-close")].find((b) => b.dataset.s + b.dataset.share === focus); if (again) again.focus(); }
   if (a.last && a.last.ts >= state.sentAt - 2000 && state.sentAt && Date.now() - state.sentAt < 8000) say(a.last.text, a.last.ok ? "done" : "err");
 }
 
@@ -160,9 +169,10 @@ function send(msg) {
   const detail = { msg, sent: false };
   dispatchEvent(new CustomEvent("argus:send", { detail }));
   state.sentAt = Date.now();
-  if (!detail.sent) return say("터미널과 연결이 끊겨 주문을 보내지 못했습니다.", "err");
+  if (!detail.sent) { say("터미널과 연결이 끊겨 주문을 보내지 못했습니다.", "err"); return false; }
   say("주문을 보냈습니다.", "done");
   setTimeout(loadAccount, 700); setTimeout(loadAccount, 2000);
+  return true;
 }
 
 function show(on, keep = true) {
@@ -194,8 +204,9 @@ export function init() {
   $("pp-form").addEventListener("submit", (e) => {
     e.preventDefault();
     if ($("pp-send").disabled || !state.symbol) return;
-    send({ cmd: "perp_order", symbol: state.symbol, side: state.side, margin: num($("pp-margin").value), leverage: state.lev });
+    if (!send({ cmd: "perp_order", symbol: state.symbol, side: state.side, margin: num($("pp-margin").value), leverage: state.lev })) return;      // not sent: what was typed stays
     $("pp-margin").value = "";
+    $("tab-perp").click();      // where the position and its close buttons are
     drawForm();
   });
   // Closing takes two presses of the same button, the second within three seconds.
@@ -203,12 +214,14 @@ export function init() {
     const b = e.target.closest(".pp-close");
     if (!b) return;
     if (!b.classList.contains("sure")) {
+      for (const o of $("pp-rows").querySelectorAll(".pp-close.sure")) { o.classList.remove("sure"); o.textContent = o.dataset.text; }      // one at a time
       b.classList.add("sure"); b.textContent = "확인";
-      setTimeout(() => { const now = $("pp-rows").querySelector(`.pp-close.sure[data-s="${CSS.escape(b.dataset.s)}"]`); if (now) { now.classList.remove("sure"); now.textContent = "종료"; } }, 3000);
+      const me = b.dataset.s + b.dataset.share;
+      setTimeout(() => { const now = $("pp-rows").querySelector(".pp-close.sure"); if (now && now.dataset.s + now.dataset.share === me) { now.classList.remove("sure"); now.textContent = now.dataset.text; } }, 3000);
       return;
     }
-    b.classList.remove("sure"); b.textContent = "종료";
-    send({ cmd: "perp_close", symbol: b.dataset.s, share: 1 });
+    b.classList.remove("sure"); b.textContent = b.dataset.text;
+    send({ cmd: "perp_close", symbol: b.dataset.s, share: Number(b.dataset.share) });
   });
   addEventListener("argus:selected", () => setTimeout(loadQuote, 0));
   show(state.on);

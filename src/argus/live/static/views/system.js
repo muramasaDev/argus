@@ -7,7 +7,7 @@ const ago = (ts) => (ts == null ? "조회 전" : `${Math.max(0, Math.round((Date
 
 function row(name, kind, state, ok, detail) {
   return `<tr><td class="l"><b>${name}</b></td><td class="l muted">${kind}</td>
-    <td class="l"><span class="dot ${ok ? "ok" : "bad"}"></span> ${state}</td><td class="l muted">${detail}</td></tr>`;
+    <td class="l"><span class="dot ${ok == null ? "" : ok ? "ok" : "bad"}"></span> ${state}</td><td class="l muted">${detail}</td></tr>`;
 }
 
 async function draw() {
@@ -18,10 +18,14 @@ async function draw() {
   try { acct = await getJson("/accounts/upbit"); } catch { /* shown as not linked */ }
   let bybit = { linked: false };
   try { bybit = await getJson("/accounts/bybit"); } catch { /* shown as not linked */ }
+  let fut = null;
+  try { fut = await getJson("/paper/futures"); } catch { /* shown as failed */ }
+  const at = fut && fut.marked_at, began = fut && fut.started;
   root.querySelector(".sys-conn tbody").innerHTML =
     row("업비트 실시간 시세", "WebSocket, 공개", feedText, feedText === "정상", `수신 지연 ${lag}`) +
     row("업비트 전 종목 시세", "REST, 공개, 5초 주기", meta.error ? "실패" : ago(meta.ts), !meta.error && meta.ts != null, meta.error || "키 없이 조회") +
-    row("업비트 봉", "REST, 공개, 요청 시", "요청 시 조회", true, "초당 요청 한도를 넘으면 물러났다가 다시 시도") +
+    row("업비트 봉", "REST, 공개, 요청 시", "요청 시 조회", null, "초당 요청 한도를 넘으면 물러났다가 다시 시도") +
+    row("Bybit 선물 시세", "REST, 공개, 10분 주기", !fut ? "실패" : !began ? "시작 전" : at == null ? "평가 전" : `${Math.round((Date.now() - at) / 60000)}분 전`, fut && (!began || at == null) ? null : !!at && Date.now() - at < 20 * 60000, "배율별 선물 장부의 평가 시각") +
     (acct.linked
       ? row("업비트 계좌", "REST, 인증, 15초 주기", acct.error ? "실패" : ago(acct.ts), !acct.error && acct.ts != null, acct.error || "잔고 조회만 가능. 주문 기능은 연결되지 않음")
       : row("업비트 계좌", "REST, 인증", "연결 안 됨", false, "키 파일이 없으면 실계좌 잔고를 표시하지 않음")) +

@@ -794,14 +794,14 @@
     $("st-rec").textContent = s.recording ? "저장 중" : "꺼짐";
     const auto = $("btn-auto");
     auto.setAttribute("aria-pressed", s.auto);
-    if (!ARMED.has(auto)) auto.innerHTML = "자동 진입 <b>" + (s.auto ? "켜짐" : "꺼짐") + "</b> <kbd>A</kbd>";
+    if (!ARMED.has(auto)) auto.innerHTML = "현물 자동 진입 <b>" + (s.auto ? "켜짐" : "꺼짐") + "</b> <kbd>A</kbd>";
     const late = perp() ? 5 : 3, stale = perp() ? Date.now() - V.at > late * 1000 : s.stale.includes(S.sel);
     document.body.classList.toggle("stale", stale || !live);
     const b = $("banner");
     const kill = S.account && S.account.risk.kill;
     if (!s.connected) { b.hidden = false; b.className = "banner bad"; b.textContent = "거래소 시세 연결이 끊겼습니다. 자동으로 다시 연결하는 중이며, 그동안 신규 진입은 일어나지 않습니다."; }
     else if (stale) { b.hidden = false; b.className = "banner warn"; b.textContent = code() + " 호가가 " + late + "초 넘게 갱신되지 않았습니다. 화면의 호가는 마지막으로 받은 값입니다."; }
-    else if (kill) { b.hidden = false; b.className = "banner warn"; b.textContent = "비상 정지 중입니다. 신규 진입은 막혀 있고, 보유분의 매도 규칙은 계속 작동합니다."; }
+    else if (kill) { b.hidden = false; b.className = "banner warn"; b.textContent = "비상 정지 중: 현물과 수동 선물의 신규 진입 차단. 현물 매도 규칙과 배율별 선물 장부는 계속 작동합니다."; }
     else b.hidden = true;
   }
 
@@ -1038,36 +1038,42 @@
   };
   const candidates = (text) => {
     const t = text.trim().toLowerCase();
-    if (!t) return [];
+    if (!t || WORDS.includes(t)) return [];      // a whole command is never completed into another one: kill is not kill off
     const codes = S.markets.map((m) => m.replace("KRW-", "").toLowerCase());
     return [...WORDS, ...codes].filter((w) => w.startsWith(t) && w !== t).slice(0, 6);
   };
-  let cmdFlat = 0;
+  let again = { text: "", until: 0 };      // a command waiting to be typed a second time
   function run(text) {
     const t = text.trim().toLowerCase().replace(/\s+/g, " ");
     if (!t) return;
-    if (t !== "flat") cmdFlat = 0;
+    if (t !== again.text) again = { text: "", until: 0 };
+    const sure = (what) => {
+      const ok = again.text === t && Date.now() < again.until;
+      again = ok ? { text: "", until: 0 } : { text: t, until: Date.now() + 5000 };
+      if (!ok) say(`${what} 실행하려면 5초 안에 한 번 더 입력하세요: ${t}`, "err");
+      return ok;
+    };
     if (t === "help" || t === "?") { toggleHelp(true); return say("도움말을 열었습니다. Esc로 닫습니다."); }
-    if (t === "auto on" || t === "auto off") { send({ cmd: "auto", on: t === "auto on" }); return say("자동 진입 " + (t === "auto on" ? "켜기" : "끄기") + " 요청을 보냈습니다.", "done"); }
+    if (t === "auto on" || t === "auto off") { if (!sure(`현물 자동 진입을 ${t === "auto on" ? "켭" : "끕"}니다.`)) return; send({ cmd: "auto", on: t === "auto on" }); return say("현물 자동 진입 " + (t === "auto on" ? "켜기" : "끄기") + " 요청을 보냈습니다.", "done"); }
     if (t === "kill" || t === "kill on" || t === "kill off") {
+      if (t === "kill off" && !sure("비상 정지를 해제합니다.")) return;
       send({ cmd: "kill", on: t !== "kill off" });
-      return say(t === "kill off" ? "비상 정지 해제 요청을 보냈습니다." : "비상 정지 요청을 보냈습니다. 신규 진입이 막힙니다.", "done");
+      return say(t === "kill off" ? "비상 정지 해제 요청을 보냈습니다." : "비상 정지 요청을 보냈습니다. 현물과 수동 선물의 신규 진입이 막힙니다.", "done");
     }
     if (t === "flat") {
-      if (Date.now() < cmdFlat) { cmdFlat = 0; send({ cmd: "flatten" }); return say("현물 전량 매도 요청을 보냈습니다.", "done"); }
-      cmdFlat = Date.now() + 5000;
-      return say("현물 보유분을 모두 팝니다. 실행하려면 5초 안에 flat을 한 번 더 입력하세요.", "err");
+      if (!sure("현물 보유분을 모두 팝니다.")) return;
+      send({ cmd: "flatten" }); return say("현물 전량 매도 요청을 보냈습니다.", "done");
     }
     if (t === "log" || t === "로그") return say(toggleConsole() ? "로그를 열었습니다. log를 다시 입력하거나 L로 닫습니다." : "로그를 닫았습니다.", "done");
     if (VIEW_WORDS[t]) { dispatchEvent(new CustomEvent("argus:go", { detail: VIEW_WORDS[t] })); return say("화면 이동: " + t, "done"); }
     if (t === "order" || t === "주문창") { $($("view-order").hidden ? "pp-margin" : "tk-krw").focus(); return say("주문 창으로 이동했습니다.", "done"); }
     // Paper orders for perpetuals: "long 500 5" posts 500 USDT of margin at 5x on the contract of the market shown; "close btc" closes one.
-    const po = t.match(/^(long|short|롱|숏) ([0-9.]+) ([0-9]+)x?$/), pc = t.match(/^close ([a-z0-9]+)$/);
+    const po = t.match(/^(long|short|롱|숏) ([0-9.]+) ([0-9]+)x?$/), pc = t.match(/^close ([a-z0-9]+)(?: ([1-9][0-9]?|100)%?)?$/);
     if (po || pc) {
       if (!ws || ws.readyState !== 1) return say("터미널과 연결이 끊겨 주문을 보내지 못했습니다.", "err");
       if (po && !S.sel) return say("종목을 먼저 고르세요.", "err");
       const symbol = (po ? S.sel.replace(/^KRW-/, "") : pc[1].toUpperCase().replace(/USDT$/, "")) + "USDT";
-      send(po ? { cmd: "perp_order", symbol, side: po[1] === "long" || po[1] === "롱" ? "long" : "short", margin: Number(po[2]), leverage: Number(po[3]) } : { cmd: "perp_close", symbol, share: 1 });
+      send(po ? { cmd: "perp_order", symbol, side: po[1] === "long" || po[1] === "롱" ? "long" : "short", margin: Number(po[2]), leverage: Number(po[3]) } : { cmd: "perp_close", symbol, share: pc[2] ? Number(pc[2]) / 100 : 1 });
       showLower("perp");
       return say(`${symbol} 선물 모의 ${po ? "주문을" : "종료 요청을"} 보냈습니다. 결과는 수동 선물 탭에 나옵니다.`, "done");
     }

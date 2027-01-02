@@ -12,6 +12,8 @@ const TOPS = [10, 20, 30];
 const DIR = { bullish: ["상승형", "up"], bearish: ["하락형", "down"], neutral: ["중립", "muted"] };
 // A close through the line: above it is 돌파, below it is 이탈. Channels and triangles say which side; the rest follow their direction.
 const broke = (r) => ((r.breakout_direction || (r.direction === "bearish" ? "down" : "up")) === "up" ? "상향 돌파" : "하향 이탈");
+// It broke the other way: the direction in its name no longer holds, so it is neither coloured nor filtered as one.
+const against = (r) => r.status === "breakout" && !!r.breakout_direction && r.direction !== "neutral" && (r.breakout_direction === "up") !== (r.direction === "bullish");
 // A pattern whose target or stop has been touched since is over: by the closed bars first, then by the price now.
 function overBy(r, now) {
   if (r.reached || r.direction === "neutral") return r.reached;
@@ -20,7 +22,7 @@ function overBy(r, now) {
   return r.target != null && s * (now - r.target) >= 0 ? "target" : null;
 }
 const OVER = { target: "목표 도달", stop: "손절 이탈" };
-const statusOf = (r, now) => OVER[overBy(r, now)] || (r.status === "breakout" ? broke(r) : "확정");
+const statusOf = (r, now) => OVER[overBy(r, now)] || (against(r) ? (r.breakout_direction === "up" ? "반대 돌파" : "반대 이탈") : r.status === "breakout" ? broke(r) : "확정");
 
 let root, state, timer = null, seq = 0, data = null;
 
@@ -44,7 +46,7 @@ function controls() {
 function draw() {
   const tb = root.querySelector(".wt-table tbody");
   const live = new Map(markets().map((m) => [m.market, m]));
-  const facing = (data?.rows || []).filter((r) => state.direction === "all" || r.direction === state.direction);
+  const facing = (data?.rows || []).filter((r) => state.direction === "all" || (r.direction === state.direction && !against(r)));
   const rows = state.over ? facing : facing.filter((r) => !overBy(r, live.get(r.market)?.price ?? r.last_close));      // a pattern past its target or stop is history
   tb.replaceChildren(...rows.map((r) => {
     const tr = document.createElement("tr");
@@ -52,7 +54,7 @@ function draw() {
     const [dir, dc] = DIR[r.direction] || DIR.neutral;
     const now = live.get(r.market)?.price ?? r.last_close;
     const cells = [
-      [r.market.slice(4), "l wt-sym"], ["", "l wt-name"], [r.name_ko, "l wt-pat"], [dir, "l " + dc], [statusOf(r, now), "l"],
+      [r.market.slice(4), "l wt-sym"], ["", "l wt-name"], [r.name_ko, "l wt-pat"], [dir, "l " + (against(r) ? "muted" : dc)], [statusOf(r, now), against(r) ? "l warn" : "l"],
       [kst(r.event_time), "num l"], [r.bars_ago === 0 ? "직전 봉" : `${r.bars_ago}봉 전`, "num"],
       [fmtPrice(now), "num"], [r.target == null ? "--" : fmtPrice(r.target), "num"], [gap(r.target, now), "num wt-gap"],
       [r.stop == null ? "--" : fmtPrice(r.stop), "num"], [gap(r.stop, now), "num wt-gap"],

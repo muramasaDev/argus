@@ -87,8 +87,11 @@ async function drawPane(my) {
 
 // A close through the line: above it is 돌파, below it is 이탈. Channels and triangles say which side; the rest follow their direction.
 const broke = (p) => ((p.breakout_direction || (p.direction === "bearish" ? "down" : "up")) === "up" ? "상향 돌파" : "하향 이탈");
+// It broke the other way, so the direction in its name no longer holds.
+const against = (p) => !!p.breakout_time && !!p.breakout_direction && p.direction !== "neutral" && (p.breakout_direction === "up") !== (p.direction === "bullish");
 function statusOf(p) {
   if (p.invalidated_time) return ["무효", "muted"];
+  if (against(p)) return [p.breakout_direction === "up" ? "반대 돌파" : "반대 이탈", "warn"];
   if (p.breakout_time) return [broke(p), ""];
   return ["확정", ""];
 }
@@ -102,7 +105,7 @@ function drawList() {
     tr.tabIndex = 0;
     tr.setAttribute("aria-selected", i === picked);
     const [st, stc] = statusOf(p), [dir, dc] = DIR[p.direction] || DIR.neutral;
-    for (const [text, cls] of [[kst(p.confirmed_time), "num l"], [p.name_ko, "l"], [dir, "l " + dc], [st, "l " + stc]]) {
+    for (const [text, cls] of [[kst(p.confirmed_time), "num l"], [p.name_ko, "l"], [dir, "l " + (against(p) ? "muted" : dc)], [st, "l " + stc]]) {
       const td = tr.insertCell(); td.textContent = text; td.className = cls;
     }
     tr.onclick = () => { picked = picked === i ? -1 : i; drawList(); drawPicked(); };
