@@ -233,8 +233,9 @@ async function drawHedge() {
     return el;
   }));
   const b = d.books.find((x) => x.leverage === hedgeLev), f = b.last_form, v = d.verdict, bp = b.cost == null ? null : b.cost * 1e4, assumed = d.assumed_cost * 1e4;
-  note.hidden = !d.note && b.positions.length > 0;
-  note.textContent = d.note || (b.positions.length ? "" : f ? `보유 쌍 없음 (편입 ${f.eligible}쌍)` : "첫 형성 대기 (월요일 09:05 KST 이후)");
+  const short = f && !f.k;      // too few pairs met the conditions: the week opens nothing new, which is the rule and not a fault
+  note.hidden = !d.note && !short && b.positions.length > 0;
+  note.textContent = d.note || (short ? `이번 주 신규 진입 없음: 편입 ${f.eligible}쌍, 최소 기준 미달` : b.positions.length ? "" : f ? `보유 쌍 없음 (편입 ${f.eligible}쌍)` : "첫 형성 대기 (월요일 09:05 KST 이후)");
   stats.innerHTML = stat("평가자산", usd(b.equity), pnlClass(b.return), `투자원금 대비 ${fmtPct(b.return)}`) +
     stat("펀딩비 수입", usd(b.funding_income, true), pnlClass(b.funding_income), `보유 ${b.held}쌍`) +
     stat("강제 청산", `${b.liquidations}회`, b.liquidations ? "loss" : "", `잃은 증거금 ${usd(b.lost)}`) +
