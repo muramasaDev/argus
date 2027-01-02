@@ -4,7 +4,7 @@ import { getJson } from "./http.js";
 import { markets, fmtPrice, fmtPct, pnlClass, go } from "../shell.js";
 import { open as openAnalysis } from "./analysis.js";
 
-const KEY = "argus.watch.v1";
+const KEY = "argus.patterns.v1";
 const KST = 9 * 3600;
 const UNITS = [["15", "15분"], ["60", "1시간"], ["240", "4시간"], ["D", "일"]];
 const SENS = [[0.01, "1%"], [0.02, "2%"], [0.03, "3%"]];

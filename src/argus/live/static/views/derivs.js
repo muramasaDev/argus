@@ -51,10 +51,12 @@ function drawBuckets(b, name = "dv-buckets") {
 }
 
 async function draw() {
+  const sym = symbol;
   let d, q;
   try {
     [d, q] = await Promise.all([getJson("/derivs/summary", { symbol }), getJson("/derivs/liquidations", { symbol })]);
-  } catch (e) { root.querySelector(".dv-err").hidden = false; root.querySelector(".dv-err").textContent = "조회 실패: " + e.message; return; }
+  } catch (e) { if (sym !== symbol) return; root.querySelector(".dv-err").hidden = false; root.querySelector(".dv-err").textContent = "조회 실패: " + e.message; return; }
+  if (sym !== symbol) return;      // another coin was picked while this one was on its way
   root.querySelector(".dv-err").hidden = true;
   if (!symbolsDrawn) {
     const g = root.querySelector(".dv-symbols");
@@ -104,16 +106,18 @@ async function drawEstimate() {
   // The estimate changes slowly (hourly inputs), so it is asked for once a minute or on a symbol change.
   if (estimateFor === symbol && Date.now() - estimateAt < 60000) return;
   const fresh = estimateFor !== symbol;
-  estimateAt = Date.now(); estimateFor = symbol;
+  const sym = symbol;
+  estimateAt = Date.now(); estimateFor = sym;
   const note = root.querySelector(".dv-est-note");
   try {
     const m = await getJson("/derivs/liqmap", { symbol });
+    if (sym !== symbol) return;
     drawBuckets(m, "dv-est");
     const box = root.querySelector(".dv-est"), now = box.querySelector(".dv-now, .now"), pane = box.closest(".dv-map");
     if (fresh && now) pane.scrollTop += now.getBoundingClientRect().top - pane.getBoundingClientRect().top - pane.clientHeight / 2;      // opens at the price, longs below and shorts above
     note.textContent = `${m.hours}시간, 현재가 ${px(m.last)}`;
     note.title = `최근 ${m.hours}시간의 미결제약정 증가분, 레버리지 ${m.leverages.join("·")}배 균등 가정`;
-  } catch (e) { note.textContent = "조회 실패: " + e.message; }
+  } catch (e) { if (sym === symbol) note.textContent = "조회 실패: " + e.message; }
 }
 
 export function mount(el) {
@@ -148,6 +152,7 @@ export function mount(el) {
 // The coin picked in the top bar is the coin shown here, when the exchange feed covers it.
 let asked = null;
 addEventListener("argus:selected", (e) => {
+  if (e.auto) return;
   asked = e.detail.replace(/^KRW-/, "") + "USDT";
   if (root && document.body.dataset.view === "derivs") follow();
 });

@@ -235,6 +235,7 @@ export function open(market, unit, threshold, pattern = null) {
 
 // The coin picked in the top bar is the coin shown here.
 addEventListener("argus:selected", (e) => {
+  if (e.auto) return;      // a reconnect, not a choice: the market picked here stays
   if (!state) load();
   if (state.market === e.detail) return;
   open(e.detail, state.unit, state.threshold);

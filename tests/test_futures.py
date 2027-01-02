@@ -85,6 +85,31 @@ def test_score_sign_sets_the_side_and_leverage_multiplies_the_notional(tmp_path)
     assert len((tmp_path / "x1" / "ledger.jsonl").read_text(encoding="utf-8").splitlines()) == 2
 
 
+def test_a_book_counts_as_valued_only_when_every_held_contract_has_a_mark(tmp_path):
+    now = START + 10 * 60_000
+    ex = Exchange({"AAAUSDT": 100.0, "BBBUSDT": 50.0}, spread=0.0)
+    ledger(tmp_path, ex, {"AAAUSDT": 0.5, "BBBUSDT": -0.2}, now).step(now)
+    later = now + 600_000
+    led = ledger(tmp_path, ex, {"AAAUSDT": 0.5, "BBBUSDT": -0.2}, later)      # a restart: no mark is known yet
+    assert led.marked_at is None
+    get, down = led._get, {"BBBUSDT"}
+
+    def partly(path, params):
+        if path == "tickers" and params.get("symbol") in down:
+            raise OSError("down")
+        return get(path, params)
+
+    led._get = partly
+    led.step(later)
+    assert led.marks.keys() == {"AAAUSDT"} and led.marked_at is None          # one is missing: its value would be the entry price
+    down.clear()
+    led.step(later + 600_000)
+    assert led.marked_at == later + 600_000
+    down.add("BBBUSDT")
+    led.step(later + 1_200_000)
+    assert led.marked_at == later + 600_000                                   # the oldest mark in use
+
+
 def test_a_flat_score_closes_and_a_flip_reverses_with_the_loss_capped_at_the_margin(tmp_path):
     now = START + 10 * 60_000
     ex = Exchange({"AAAUSDT": 100.0, "BBBUSDT": 50.0}, spread=0.0)

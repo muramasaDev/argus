@@ -33,7 +33,7 @@
 | `/api/v1/accounts/upbit` | GET | 없음 | 실계좌 잔고 스냅샷 | 키 없이 시작했으면 `{"linked": false}` |
 | `/api/v1/accounts/bybit` | GET | 없음 | 바이비트 실계좌 지갑 스냅샷 | 키 없이 시작했으면 `{"linked": false}`. 조회 전용 키만 쓴다 |
 | `/api/v1/market/tickers` | GET | 없음 | 전 KRW 종목 시세 스냅샷 | 서버가 5초마다 받아 둔 값을 그대로 준다 |
-| `/api/v1/market/candles` | GET | 쿼리 `market`, `unit`, `count` | 봉 배열 | 요청 시 거래소에서 받는다. 같은 요청은 2초 동안 캐시. `market`에 `BTCUSDT`를 넣으면 바이비트 USDT 무기한 봉(`volume` 수량, `value` USDT)을 준다. 화면 표시용이며 저장하지 않는다 |
+| `/api/v1/market/candles` | GET | 쿼리 `market`, `unit`, `count` | 봉 배열 | 요청 시 거래소에서 받는다. 같은 요청은 2초 동안 캐시. `market`에 `BTCUSDT`를 넣으면 바이비트 USDT 무기한 봉(`volume` 수량, `value` USDT)을 준다. 계약이 없으면 404. 화면 표시용이며 저장하지 않는다 |
 | `/api/v1/market/lift` | GET | 쿼리 `market` | `market`, `time`(직전에 닫힌 15분 봉의 시작, UTC 초), `ratio`(그 봉의 거래대금 ÷ 앞선 23개 봉 자리의 평균, 거래가 없었으면 null), `ret`(봉 수익률), `lift`(EXP-056의 전조 봉이면 true), `in_universe`(그날 거래량 표의 대상 종목인지, 표가 없으면 null) | 표시용. 최근 봉 200개를 거래소에서 받아 메모리에서만 계산한다. 종목마다 15분 봉 하나에 한 번 묻는다. 과거 빈도이고 예측이 아니다 |
 | `/api/v1/paper/trades` | GET | 없음 | `seed`, `stats`, `trades` | 모의 원장의 청산 거래 최근 500건과 요약 수치(`live/perf.py`). 계산할 수 없는 비율은 `null` |
 | `/api/v1/paper/shadow` | GET | 없음 | `id`, `rule`, `rule_status`, `started`, `note`와, 시작 뒤에는 `equity`, `ret`, `benchmark_ret`, `markets`, `curve`, `events`, `verdict` | 알트코인 관찰 장부(EXP-036, `live/shadow.py`). 본 모의 계좌와 현금·포지션을 공유하지 않는다. 2027-01-01 00:00 UTC 전에는 종목도 고르지 않는다. `verdict`는 2027-12-31 전에는 `null`. 실주문 실행에서는 404 |

@@ -188,6 +188,7 @@ def test_a_comparison_closes_on_its_last_day_with_a_table_and_then_stands_still(
     st = later.status(last + 3 * D)
     assert len(ex.calls) == calls and (tmp_path / "x20" / "ledger.jsonl").read_text(encoding="utf-8") == before and "마감" in later.note
     assert [b["equity"] for b in st["books"]] == pytest.approx([b["equity"] for b in table["books"]]) and st["closing"]["books"] == table["books"]
+    assert st["marked_at"] == last                                       # the time of the closing marks, not "not valued yet"
 
 
 def test_a_restart_keeps_the_days_contracts(tmp_path):

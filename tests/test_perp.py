@@ -1,6 +1,7 @@
 """The paper account for perpetuals that takes typed orders: fills, isolated margin, funding and liquidation against a fake exchange."""
 import asyncio
 import json
+import threading
 from types import SimpleNamespace
 
 import pytest
@@ -284,6 +285,41 @@ def test_board_is_read_once_a_second_and_shows_the_contracts_own_tick(ex, tmp_pa
     a.board("BTCUSDT")
     assert ex.calls.count(("orderbook", "BTCUSDT")) == 2
     assert a.board("XYZUSDT") == {"symbol": "XYZUSDT", "listed": False} and not (tmp_path / "p").exists()      # nothing is saved
+
+
+def test_a_slow_contract_does_not_hold_up_another(ex, tmp_path):
+    release, entered = threading.Event(), threading.Event()
+
+    def get(path, params):
+        if path == "orderbook" and params["symbol"] == "BTCUSDT":
+            entered.set()
+            assert release.wait(10)
+        return {"list": []} if path == "recent-trade" else ex(path, params)
+
+    a = perp.PerpAccount(tmp_path / "p", get=get)
+    slow = threading.Thread(target=a.board, args=("BTCUSDT",))
+    slow.start()
+    try:
+        assert entered.wait(10)
+        other = threading.Thread(target=a.board, args=("ETHUSDT",))
+        other.start()
+        other.join(5)
+        assert not other.is_alive()
+    finally:
+        release.set()
+        slow.join()
+
+
+def test_the_last_contract_list_stays_in_use_while_it_cannot_be_read(acct, ex, monkeypatch):
+    clock = [1_000.0]
+    monkeypatch.setattr(perp.time, "time", lambda: clock[0])
+    assert acct._contract("BTCUSDT")
+    ex.down, before = True, len(ex.calls)
+    clock[0] += acct.cfg["instruments_s"] + 1
+    assert acct._contract("BTCUSDT") and acct._contract("ETHUSDT") and len(ex.calls) == before + 1      # one try, then a pause
+    ex.down = False
+    clock[0] += acct.cfg["instruments_retry_s"] + 1
+    assert acct._contract("BTCUSDT") and len(ex.calls) == before + 2
 
 
 def test_quote_gives_what_the_form_needs(acct):

@@ -74,6 +74,10 @@ def fetch_candles(market: str, unit: str, count: int, get=_get) -> list[dict]:
     return normalize_candles(rows)
 
 
+class NoContract(Exception):
+    """The exchange lists no such contract."""
+
+
 def fetch_perp_candles(symbol: str, unit: str, count: int, get=None) -> list[dict]:
     """Up to `count` most recent candles of a Bybit USDT perpetual, in the same shape. Shown on the screen only, never saved."""
     if get is None:
@@ -81,7 +85,13 @@ def fetch_perp_candles(symbol: str, unit: str, count: int, get=None) -> list[dic
 
         get = derivs._get
     out = {}
-    for t, o, h, lo, c, volume, value, *_ in get("kline", {"category": "linear", "symbol": symbol, "interval": unit, "limit": count})["list"]:
+    try:
+        rows = get("kline", {"category": "linear", "symbol": symbol, "interval": unit, "limit": count})["list"]
+    except RuntimeError as e:                    # the exchange answered and refused: an unknown contract is told apart from a passing failure
+        if "symbol" in str(e).lower():
+            raise NoContract(symbol) from None
+        raise
+    for t, o, h, lo, c, volume, value, *_ in rows:
         out[int(t) // 1000] = {"time": int(t) // 1000, "open": float(o), "high": float(h), "low": float(lo), "close": float(c), "volume": float(volume), "value": float(value)}
     return [out[t] for t in sorted(out)]
 
@@ -239,8 +249,8 @@ class MarketData:
             return hit[1]
         rows = fetch_candles(market, unit, count, self._get) if MARKET_RE.match(market) else fetch_perp_candles(market, unit, count, self.perp_get)
         self._candles[key] = (now, rows)
-        for k in [k for k, v in self._candles.items() if now - v[0] > 60]:
-            del self._candles[k]
+        for k in [k for k, v in list(self._candles.items()) if now - v[0] > 60]:
+            self._candles.pop(k, None)           # several worker threads share this dict
         return rows
 
 
@@ -273,6 +283,8 @@ async def candles_handler(request: web.Request) -> web.Response:
     md: MarketData = request.app["market_data"]
     try:
         rows = await asyncio.to_thread(md.candles, market, unit, count)
+    except NoContract:
+        raise web.HTTPNotFound(text=f"{market} 무기한 계약이 없습니다") from None
     except Exception as e:
         raise web.HTTPBadGateway(text=f"거래소 조회 실패: {type(e).__name__}") from None
     return _json({"market": market, "unit": unit, "candles": rows})

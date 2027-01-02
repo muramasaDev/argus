@@ -20,5 +20,5 @@ export async function getJson(path, params) {
   if (r.ok) return r.json();
   let message = `HTTP ${r.status}`;
   try { message = (await r.json()).error.message || message; } catch { /* a refusal without the usual body keeps the status */ }
-  throw new Error(message);
+  throw Object.assign(new Error(message), { status: r.status });
 }

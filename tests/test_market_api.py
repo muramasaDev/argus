@@ -54,6 +54,12 @@ def test_perpetual_candles_use_the_same_shape_and_only_where_allowed():
     rows = md.candles("BTCUSDT", "1", 2)
     assert [r["time"] for r in rows] == [60, 120] and rows[1] == {"time": 120, "open": 2.0, "high": 4.0, "low": 1.0, "close": 3.0, "volume": 10.0, "value": 30.0}
     assert asked == [("kline", {"category": "linear", "symbol": "BTCUSDT", "interval": "1", "limit": 2})]
+    for text, kind in (("Bybit kline: params error: Symbol Is Invalid", m.NoContract), ("Bybit kline: Too many visits", RuntimeError)):
+        def refuse(path, params, text=text):
+            raise RuntimeError(text)
+
+        with pytest.raises(kind):
+            m.fetch_perp_candles("XYZUSDT", "1", 2, refuse)
     assert m.parse_candle_query({"market": "BTCUSDT"}, perp=True) == ("BTCUSDT", "1", 300)
     for bad in ("BTCUSDT", "BTC-USDT", "btcusdt"):                     # a pattern's past outcomes were measured on Upbit: no perpetual there
         with pytest.raises(web.HTTPBadRequest):

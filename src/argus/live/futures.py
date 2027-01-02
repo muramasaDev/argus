@@ -173,7 +173,7 @@ class FuturesLedger:
         self._mmr: dict[str, tuple[str, float]] = {}
         self._checked: dict[tuple, int] = {}       # (leverage, symbol, opened_at) -> hourly bars checked up to here
         self.marks: dict[str, float] = {}
-        self.marked_at: int | None = None          # when the marks were last read: the books are valued at these, not at the live price
+        self._marked: dict[str, int] = {}          # symbol -> when its mark was read: the books are valued at these, not at the live price
         self.events: deque = deque(maxlen=200)
         self.note = ""
         self._closing: dict | None = None
@@ -231,8 +231,7 @@ class FuturesLedger:
                 self._say(now_ms, "WARN", s, f"시세를 받지 못함 ({type(e).__name__})")
         with self._lock:
             self.marks.update(marks)
-            if marks:
-                self.marked_at = now_ms
+            self._marked.update(dict.fromkeys(marks, now_ms))
             cache: dict = {}
             for book in self.books.values():
                 for s in list(book.pos):
@@ -370,6 +369,7 @@ class FuturesLedger:
         if self._closing is None and not self.cfg.get("judged", True) and p.exists():
             self._closing = json.loads(p.read_text(encoding="utf-8"))
             self.marks.update(self._closing["marks"])
+            self._marked.update(dict.fromkeys(self._closing["marks"], self._closing["closed_at"]))
         return self._closing
 
     def _close_record(self, now_ms: int, over: bool) -> None:
@@ -412,6 +412,15 @@ class FuturesLedger:
         self.root.mkdir(parents=True, exist_ok=True)
         p.write_text(json.dumps(out, ensure_ascii=False), encoding="utf-8")
         return out
+
+    @property
+    def marked_at(self) -> int | None:
+        """The oldest mark among the held contracts, or None while any of them has no mark yet: its value would be the entry price."""
+        held = {s for b in self.books.values() for s in b.pos}
+        if not held:
+            return max(self._marked.values(), default=None)
+        times = [self._marked.get(s) for s in held]
+        return None if None in times else min(times)
 
     def status(self, now_ms: int) -> dict:
         with self._lock:

@@ -35,6 +35,7 @@ CONFIG = {
     "leverages": [1, 3, 5, 10, 20],     # the steps offered on the screen; any whole number up to the contract's limit is taken
     "every_s": 15,                      # how often open positions are looked at
     "instruments_s": 600,               # how long the contract list is kept
+    "instruments_retry_s": 30,          # after a failed refresh the last list stays in use this long before the next try
 }
 SIDES = {"long": 1, "short": -1}
 
@@ -86,7 +87,8 @@ class PerpAccount:
         self._mmr: dict[str, float] = {}
         self._bars_at: dict[str, int] = {}         # symbol -> when its mark bars were last read
         self._boards: dict[str, tuple[float, dict]] = {}      # symbol -> when read, the board shown on the order screen
-        self._board_lock = threading.Lock()
+        self._board_locks: dict[str, threading.Lock] = {}     # one per contract: a slow answer for one must not hold up another
+        self._insts_lock = threading.Lock()
         self._lock = threading.Lock()              # orders and the periodic pass run in worker threads
         self._tasks: set = set()                   # orders that are being worked on
         if self.path.exists():
@@ -141,25 +143,42 @@ class PerpAccount:
     # ---- what the exchange says about a contract ----
 
     def _instruments(self) -> dict[str, dict]:
+        """Every contract the exchange lists. One thread refreshes it; the others, and everyone after a failure, use the last full list."""
+        keep = self.cfg["instruments_s"]
         at, rows = self._insts
-        if not rows or time.time() - at > self.cfg["instruments_s"]:
-            rows, cursor = {}, ""
-            while True:
-                params = {"category": "linear", "limit": 1000}
-                if cursor:
-                    params["cursor"] = cursor
-                r = self._get("instruments-info", params)
-                for i in r["list"]:
-                    lot = i.get("lotSizeFilter") or {}
-                    rows[i["symbol"]] = {"status": i.get("status"), "type": i.get("contractType"), "quote": i.get("quoteCoin"),
-                                         "zone": i.get("symbolType") or "", "max_leverage": carry._f((i.get("leverageFilter") or {}).get("maxLeverage")) or 1.0,
-                                         "step": carry._f(lot.get("qtyStep")) or 0.0, "min_qty": carry._f(lot.get("minOrderQty")) or 0.0,
-                                         "base": i.get("baseCoin") or ""}
-                cursor = r.get("nextPageCursor") or ""
-                if not cursor or not r["list"]:
-                    break
-            self._insts = (time.time(), rows)
-        return rows
+        if rows and time.time() - at <= keep:
+            return rows
+        if not self._insts_lock.acquire(blocking=not rows):
+            return rows
+        try:
+            at, rows = self._insts
+            if not rows or time.time() - at > keep:
+                try:
+                    self._insts = (time.time(), self._read_instruments())
+                except Exception:
+                    if not rows:
+                        raise
+                    self._insts = (time.time() - keep + self.cfg["instruments_retry_s"], rows)
+            return self._insts[1]
+        finally:
+            self._insts_lock.release()
+
+    def _read_instruments(self) -> dict[str, dict]:
+        rows, cursor = {}, ""
+        while True:
+            params = {"category": "linear", "limit": 1000}
+            if cursor:
+                params["cursor"] = cursor
+            r = self._get("instruments-info", params)
+            for i in r["list"]:
+                lot = i.get("lotSizeFilter") or {}
+                rows[i["symbol"]] = {"status": i.get("status"), "type": i.get("contractType"), "quote": i.get("quoteCoin"),
+                                     "zone": i.get("symbolType") or "", "max_leverage": carry._f((i.get("leverageFilter") or {}).get("maxLeverage")) or 1.0,
+                                     "step": carry._f(lot.get("qtyStep")) or 0.0, "min_qty": carry._f(lot.get("minOrderQty")) or 0.0,
+                                     "base": i.get("baseCoin") or ""}
+            cursor = r.get("nextPageCursor") or ""
+            if not cursor or not r["list"]:
+                return rows
 
     def _contract(self, symbol: str) -> dict | None:
         """The contract when it is a USDT perpetual that trades now, else None."""
@@ -206,7 +225,7 @@ class PerpAccount:
         """The contract's public book, last trades and 24-hour figures for the order screen. Read at most once a second per contract; nothing is saved."""
         if self._contract(symbol) is None:
             return {"symbol": symbol, "listed": False}
-        with self._board_lock:
+        with self._board_locks.setdefault(symbol, threading.Lock()):
             at, data = self._boards.get(symbol, (0.0, None))
             if data and time.monotonic() - at < BOARD_TTL_S:
                 return data
@@ -219,7 +238,7 @@ class PerpAccount:
                     "trades": [{"ts": int(x["time"]), "p": float(x["price"]), "v": float(x["size"]), "b": x["side"] == "Buy"} for x in reversed(trades["list"])],      # oldest first
                     "price": carry._f(t.get("lastPrice")), "prev": carry._f(t.get("prevPrice24h")), "high": carry._f(t.get("highPrice24h")), "low": carry._f(t.get("lowPrice24h")),
                     "value_24h": carry._f(t.get("turnover24h")), "mark": carry._f(t.get("markPrice"))}
-            self._boards = {k: v for k, v in self._boards.items() if time.monotonic() - v[0] < 60} | {symbol: (time.monotonic(), data)}
+            self._boards[symbol] = (time.monotonic(), data)
             return data
 
     # ---- orders typed on the screen ----

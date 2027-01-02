@@ -68,7 +68,7 @@
   // ---------- which market the chart, the book and the trades show ----------
   // With the futures ticket open they show the Bybit perpetual that ticket trades; with the spot ticket, Upbit won.
   // Spot is pushed by the engine; the perpetual is asked for once a second while the order screen is visible.
-  const V = { want: false, d: null, pos: null, est: null };
+  const V = { want: false, d: null, at: 0, pos: null, est: null };      // at: when the perpetual last answered
   const perpOf = (m) => (m ? m.replace(/^KRW-/, "") + "USDT" : null);
   const perp = () => V.want && V.d && V.d.listed && V.d.symbol === perpOf(S.sel);
   const code = () => (perp() ? V.d.symbol : S.sel);
@@ -97,11 +97,11 @@
       let d = null;
       try { const r = await fetch(`${API}/paper/perp/board?${new URLSearchParams({ symbol: sym })}`); d = r.ok ? await r.json() : null; } catch { d = null; }
       if (d && V.want && d.symbol === perpOf(S.sel)) {
-        V.d = d;
+        V.d = d; V.at = Date.now();
         const was = venueKey; venue();
         if (perp() && was === venueKey) { drawHeader(); drawBook(); drawTape(); followPerp(); }
       }
-    }
+    } else V.at = Date.now();      // nothing was asked, so nothing is late
   }
   const pollPerp = () => readPerp().finally(() => setTimeout(pollPerp, 1000));
   // The last trade moves the last bar until the 15-second refresh brings the exchange's own figure.
@@ -136,8 +136,9 @@
       const r = await fetch(`${API}/market/candles?${new URLSearchParams({ market, unit: U.unit, count: full ? 300 : 3 })}`);
       if (!r.ok) throw new Error("HTTP " + r.status);
       rows = (await r.json()).candles;
-    } catch { if (full) $("ch-note-t").textContent = "봉 조회 실패. 15초 뒤 다시 시도합니다"; return; }
+    } catch { if (full && seq === U.seq && key === code() + "|" + U.unit) $("ch-note-t").textContent = "봉 조회 실패. 15초 뒤 다시 시도합니다"; return; }
     if (seq !== U.seq || key !== code() + "|" + U.unit) return;          // another market or timeframe was chosen meanwhile
+    if (!full && U.key === key && rows.length && U.rows.length && rows[0].time > U.rows[U.rows.length - 1].time) return loadUnit(true);      // away for longer than the short refresh covers: the bars between are missing
     if (full || U.key !== key) { U.rows = rows; U.key = key; }
     else for (const k of rows) {
       const i = U.rows.findIndex((x) => x.time === k.time);
@@ -402,8 +403,8 @@
       const g = S.status && S.status.trend && S.status.trend[S.sel];
       if (!S.strategy.params.markets.includes(S.sel)) setNum($("f-imb"), "대상 종목 아님");
       else if (!g) setNum($("f-imb"), "일봉 대기 중");
-      else if (S.strategy.combo) { setNum($("f-imb"), score2(g.score), g.score); $("f-imb").title = `0 초과면 보유. 전일 종가 ${krw(g.close)}, ${S.strategy.params.ma_days}일 평균 대비 ${pct(g.close / g.ma - 1)}`; }
-      else { setNum($("f-imb"), pct(g.close / g.ma - 1), g.on ? 1 : undefined); $("f-imb").title = `전일 종가 ${krw(g.close)} / 평균 ${krw(g.ma)}`; }
+      else if (S.strategy.combo) { setNum($("f-imb"), score2(g.score), g.score); $("f-imb").title = `0 초과면 보유. 전일 종가 ${wonPx(g.close)}, ${S.strategy.params.ma_days}일 평균 대비 ${pct(g.close / g.ma - 1)}`; }
+      else { setNum($("f-imb"), pct(g.close / g.ma - 1), g.on ? 1 : undefined); $("f-imb").title = `전일 종가 ${wonPx(g.close)} / 평균 ${wonPx(g.ma)}`; }
       drawVotes(S.strategy.combo && S.strategy.params.markets.includes(S.sel) ? g : null);
       $("f-cost").textContent = ((2 * S.fee + (ask - bid) / ((ask + bid) / 2)) * 100).toFixed(3) + "%";
     } else if (S.strategy && S.strategy.passive) {
@@ -498,7 +499,7 @@
     }
     if (S.strategy.passive) {
       const o = ((S.account && S.account.orders) || []).find((x) => x.market === S.sel);
-      $("f-flow").textContent = o ? `${o.side === "buy" ? "매수" : "매도"} ${krw(o.price)}, 앞 물량 ${qty(o.queue)}` : "없음";
+      $("f-flow").textContent = o ? `${o.side === "buy" ? "매수" : "매도"} ${wonPx(o.price)}, 앞 물량 ${qty(o.queue)}` : "없음";
       return;
     }
     const w = S.strategy.params.flow_window_s * 1000, now = Date.now();
@@ -660,8 +661,8 @@
     const r = document.createElement("div");
     r.className = "lg " + l.kind;
     let extra = "";
-    if (l.kind === "ENTRY") extra = `<small>${krw(l.px)}원 × ${qty(l.qty)} = ${krw(l.value)}원, 수수료 ${krw(l.fee)}원</small>`;
-    if (l.kind === "EXIT") extra = `<small>${krw(l.px)}원, 손익 <b class="${pnl(l.pnl)}">${signed(l.pnl)}원 (${pct(l.ret)})</b>, 수수료 ${krw(l.fee)}원</small>`;
+    if (l.kind === "ENTRY") extra = `<small>${wonPx(l.px)}원 × ${qty(l.qty)} = ${krw(l.value)}원, 수수료 ${krw(l.fee)}원</small>`;
+    if (l.kind === "EXIT") extra = `<small>${wonPx(l.px)}원, 손익 <b class="${pnl(l.pnl)}">${signed(l.pnl)}원 (${pct(l.ret)})</b>, 수수료 ${krw(l.fee)}원</small>`;
     r.innerHTML = `<span class="t">${clock(l.ts, "Asia/Seoul")}</span><span class="k ${l.kind}">${KIND[l.kind] || l.kind}</span><span class="m">${(l.market || "").replace("KRW-", "")}</span><span class="x"></span>`;
     r.lastChild.textContent = l.text;
     r.lastChild.insertAdjacentHTML("beforeend", extra);
@@ -690,7 +691,7 @@
     const r = document.createElement("tr");
     const hold = Math.round((t.exit_ts - t.entry_ts) / 1000);
     const day = new Date(t.exit_ts + KST * 1000).toISOString().slice(5, 10);      // the list runs over more than one day
-    r.innerHTML = `<td title="${day} ${clock(t.exit_ts, "Asia/Seoul")}">${day} ${clock(t.exit_ts, "Asia/Seoul").slice(0, 5)}</td><td>${t.market.replace("KRW-", "")}</td><td>${qty(t.qty)}</td><td>${krw(t.entry_px)}</td><td>${krw(t.exit_px)}</td><td>${holdText(hold)}</td><td>${krw(t.fees)}</td><td class="${pnl(t.pnl)}">${signed(t.pnl)}</td><td class="${pnl(t.ret)}">${pct(t.ret)}</td><td class="l"></td>`;
+    r.innerHTML = `<td title="${day} ${clock(t.exit_ts, "Asia/Seoul")}">${day} ${clock(t.exit_ts, "Asia/Seoul").slice(0, 5)}</td><td>${t.market.replace("KRW-", "")}</td><td>${qty(t.qty)}</td><td>${wonPx(t.entry_px)}</td><td>${wonPx(t.exit_px)}</td><td>${holdText(hold)}</td><td>${krw(t.fees)}</td><td class="${pnl(t.pnl)}">${signed(t.pnl)}</td><td class="${pnl(t.ret)}">${pct(t.ret)}</td><td class="l"></td>`;
     r.lastChild.textContent = (WHY.find(([re]) => re.test(t.exit_reason)) || [0, t.exit_reason])[1];
     r.lastChild.title = t.exit_reason;      // the cell is cut to the panel's width; the full reason is one hover away
     r.lastChild.classList.add("why");
@@ -753,7 +754,7 @@
     drawHoldings(a.positions);
     const body = $("pos");
     if (!a.positions.length) body.innerHTML = '<tr><td class="none" colspan="5">보유 종목 없음</td></tr>';
-    else body.innerHTML = a.positions.map((p) => `<tr><td>${p.market.replace("KRW-", "")}</td><td>${qty(p.qty)}</td><td>${krw(p.avg_cost)}</td><td>${krw(p.value)}</td><td class="${pnl(p.ret)}">${pct(p.ret)}</td></tr>`).join("");
+    else body.innerHTML = a.positions.map((p) => `<tr><td>${p.market.replace("KRW-", "")}</td><td>${qty(p.qty)}</td><td>${wonPx(p.avg_cost)}</td><td>${krw(p.value)}</td><td class="${pnl(p.ret)}">${pct(p.ret)}</td></tr>`).join("");
     const r = a.risk;
     setNum($("r-day"), pct(r.day_pnl), r.day_pnl, pnl);
     $("r-daylim").textContent = "-" + (r.daily_loss * 100).toFixed(1) + "%";
@@ -793,12 +794,12 @@
     const auto = $("btn-auto");
     auto.setAttribute("aria-pressed", s.auto);
     auto.innerHTML = "자동 진입 <b>" + (s.auto ? "켜짐" : "꺼짐") + "</b> <kbd>A</kbd>";
-    const stale = s.stale.includes(S.sel);
+    const late = perp() ? 5 : 3, stale = perp() ? Date.now() - V.at > late * 1000 : s.stale.includes(S.sel);
     document.body.classList.toggle("stale", stale || !live);
     const b = $("banner");
     const kill = S.account && S.account.risk.kill;
     if (!s.connected) { b.hidden = false; b.className = "banner bad"; b.textContent = "거래소 시세 연결이 끊겼습니다. 자동으로 다시 연결하는 중이며, 그동안 신규 진입은 일어나지 않습니다."; }
-    else if (stale) { b.hidden = false; b.className = "banner warn"; b.textContent = S.sel + " 호가가 3초 넘게 갱신되지 않았습니다. 화면의 호가는 마지막으로 받은 값입니다."; }
+    else if (stale) { b.hidden = false; b.className = "banner warn"; b.textContent = code() + " 호가가 " + late + "초 넘게 갱신되지 않았습니다. 화면의 호가는 마지막으로 받은 값입니다."; }
     else if (kill) { b.hidden = false; b.className = "banner warn"; b.textContent = "비상 정지 중입니다. 신규 진입은 막혀 있고, 보유분의 매도 규칙은 계속 작동합니다."; }
     else b.hidden = true;
   }
@@ -853,17 +854,17 @@
   $("tabs").addEventListener("wheel", (e) => { if (!e.deltaX && e.deltaY) { $("tabs").scrollLeft += e.deltaY; e.preventDefault(); } }, { passive: false });
   addEventListener("resize", tabsNav);
 
-  function select(m) {
+  function select(m, auto = false) {      // auto: the server's first message chose it, not the user
     if (!S.markets.includes(m)) return;
+    if (m !== S.sel) V.pos = V.est = null;
     S.sel = m;
-    V.pos = V.est = null;
     delete S.lastPx[m];
     venueKey = ""; venue(); readPerp();
     drawFlow(); drawStatus(); drawTicket(); drawContext();
     $("tk-lift").textContent = "--"; $("tk-lift").className = "num"; drawLift();
     chart.timeScale().scrollToRealTime();
     tabIntoView();
-    dispatchEvent(new CustomEvent("argus:selected", { detail: m }));
+    dispatchEvent(Object.assign(new CustomEvent("argus:selected", { detail: m }), { auto }));
   }
 
   // ---------- socket ----------
@@ -933,18 +934,20 @@
     S.added = m.added || [];
     for (const code of watchStore()) if (!m.markets.includes(code) && !asked.has(code)) { asked.add(code); send({ cmd: "watch", market: code }); }
     const want = pendingSel && m.markets.includes(pendingSel) ? pendingSel : S.sel;
-    if (want === pendingSel) pendingSel = null;
-    select(want && m.markets.includes(want) ? want : m.markets[0]);
+    const chosen = !!want && want === pendingSel;
+    if (chosen) pendingSel = null;
+    select(want && m.markets.includes(want) ? want : m.markets[0], !chosen);
     dispatchEvent(new CustomEvent("argus:markets", { detail: { markets: m.markets, added: S.added } }));
   }
 
   // ---------- watch list: markets added from the pair search ----------
   // The server forgets added markets when it restarts, so the page keeps the list and asks again once per load.
-  const WATCH_KEY = "argus.watch.v1", asked = new Set();
+  // Until 2027-01-02 this list shared its key with the favourites and alerts; a list still found there is taken over.
+  const WATCH_KEY = "argus.markets.v1", asked = new Set();
   let pendingSel = null;
   function watchStore(next) {
     if (next) { try { localStorage.setItem(WATCH_KEY, JSON.stringify(next)); } catch { /* private mode */ } return next; }
-    try { const v = JSON.parse(localStorage.getItem(WATCH_KEY)); return Array.isArray(v) ? v.filter((c) => /^KRW-[A-Z0-9]{1,12}$/.test(c)) : []; } catch { return []; }
+    try { const v = JSON.parse(localStorage.getItem(WATCH_KEY) || localStorage.getItem("argus.watch.v1")); return Array.isArray(v) ? v.filter((c) => /^KRW-[A-Z0-9]{1,12}$/.test(c)) : []; } catch { return []; }
   }
   addEventListener("argus:open", (e) => {
     const code = String(e.detail || "");

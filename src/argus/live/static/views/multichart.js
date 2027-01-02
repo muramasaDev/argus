@@ -4,6 +4,16 @@ import { markets, fmtPrice, fmtPct, signClass } from "../shell.js";
 import * as drawing from "./drawing.js";
 import { API } from "./http.js";
 
+// With the futures ticket open the panes show the same kind of market as the main chart: the Bybit USDT perpetual.
+// A coin without a contract there keeps its won chart.
+let perp = false;
+const cells = new Set();
+addEventListener("argus:ticket", (e) => {
+  if (e.detail.on === perp) return;
+  perp = e.detail.on;
+  for (const c of cells) { c.quote(); c.reload(true); }
+});
+
 const MA = [[20, INK.level], [60, INK.muted]];
 
 // One chart with its own market, timeframe, averages and drawing tools. `cfg` is a plain object the caller stores;
@@ -53,9 +63,10 @@ export function pane(cfg, save, onClose) {
   mark.onerror = () => mark.classList.add("none");
   const setLogo = () => { mark.classList.remove("none"); mark.src = `${API}/market/logo?symbol=${cfg.market.slice(4)}`; };
   setLogo();
-  sel.onchange = () => { cfg.market = sel.value; save(); setLogo(); cell.reload(true); };
+  sel.onchange = () => { cfg.market = sel.value; unlisted = false; save(); setLogo(); cell.reload(true); };
   const msg = el.querySelector(".mc-msg");
-  let req = 0, inflight = 0, loaded = false, alive = true;
+  let req = 0, inflight = 0, loaded = false, alive = true, unlisted = false, bars = [];
+  const code = () => (perp && !unlisted ? cfg.market.slice(4) + "USDT" : cfg.market);
   const cell = {
     el, kit, cfg,
     fillMarkets() {
@@ -68,12 +79,19 @@ export function pane(cfg, save, onClose) {
     quote() {
       const m = markets().find((x) => x.market === cfg.market);
       if (!m) return;
-      const px = el.querySelector(".mc-px"), chg = el.querySelector(".mc-chg");
-      px.textContent = fmtPrice(m.price); px.className = "num mc-px " + signClass(m.change);
-      chg.textContent = fmtPct(m.change); chg.className = "num mc-chg " + signClass(m.change);
       const young = el.querySelector(".mc-young");       // EXP-018: new listings lagged BTC for at least a month
       young.hidden = m.young_days == null;
       if (m.young_days != null) { young.textContent = `상장 ${m.young_days}일`; young.title = "상장 180일 이내 종목은 과거에 기존 종목보다 약했습니다 (EXP-018, EXP-020)"; }
+      const px = el.querySelector(".mc-px"), chg = el.querySelector(".mc-chg");
+      if (code() !== cfg.market) {                       // the last bar is the price; the change needs a bar from 24 hours ago
+        const last = loaded ? bars[bars.length - 1] : null, day = last && bars.findLast((b) => b.time <= last.time - 86400), c = day ? last.close / day.close - 1 : null;
+        px.textContent = !last ? "--" : last.close >= 100 ? last.close.toLocaleString("en-US", { minimumFractionDigits: 1, maximumFractionDigits: 2 }) : fmtPrice(last.close); px.className = "num mc-px " + (c == null ? "" : signClass(c)); px.title = "바이비트 무기한, USDT";
+        chg.textContent = c == null ? "" : fmtPct(c); chg.className = "num mc-chg " + (c == null ? "" : signClass(c)); chg.title = "24시간 전 대비";
+        return;
+      }
+      px.title = chg.title = "";
+      px.textContent = fmtPrice(m.price); px.className = "num mc-px " + signClass(m.change);
+      chg.textContent = fmtPct(m.change); chg.className = "num mc-chg " + signClass(m.change);
     },
     // full: load the whole window again (market or timeframe changed). Otherwise fetch only the newest bars and merge them.
     async reload(full) {
@@ -83,17 +101,23 @@ export function pane(cfg, save, onClose) {
       if (full) { loaded = false; kit.setData([], false); msg.hidden = false; msg.className = "mc-msg"; msg.textContent = "봉 불러오는 중"; }
       inflight++;
       try {
-        const rows = await getCandles(cfg.market, cfg.unit, full ? 300 : 3);
+        const asked = code();
+        let rows;
+        try { rows = await getCandles(asked, cfg.unit, full ? 300 : 3); }
+        catch (e) { if (!full || e.status !== 404 || asked === cfg.market || seq !== req) throw e; unlisted = true; rows = await getCandles(cfg.market, cfg.unit, 300); }
         if (!alive || seq !== req) return;                 // the cell was closed or switched to another market meanwhile
-        if (full) { kit.setData(rows, true); draw.use(cfg.market, cfg.unit); loaded = true; }
-        else kit.merge(rows);
+        if (full) { kit.setData(rows, true); draw.use(code(), cfg.unit); loaded = true; bars = rows; }
+        else if (rows.length && bars.length && rows[0].time > bars[bars.length - 1].time) return cell.reload(true);      // away for longer than the short refresh covers
+        else { kit.merge(rows); const from = rows.length ? rows[0].time : Infinity; bars = [...bars.filter((b) => b.time < from), ...rows]; }
+        cell.quote();
         msg.hidden = true;
       } catch (e) {
         if (!alive || seq !== req) return;
         msg.hidden = false; msg.className = "mc-msg warn"; msg.textContent = "봉 조회 실패: " + e.message;
       } finally { inflight--; }
     },
-    close() { alive = false; requestAnimationFrame(() => requestAnimationFrame(() => kit.destroy())); },
+    close() { alive = false; cells.delete(cell); requestAnimationFrame(() => requestAnimationFrame(() => kit.destroy())); },
   };
+  cells.add(cell);
   return cell;
 }
