@@ -1,6 +1,7 @@
 // Order form and positions of the paper account for perpetual contracts: side, leverage, isolated margin, liquidation price.
 // Nothing here reaches an exchange account. The terminal fills a typed order against the public order book.
 import { getJson } from "./http.js";
+import { contracts, contractFor } from "./contracts.js";
 
 const $ = (id) => document.getElementById(id);
 const KEY = "argus.perp.v2";
@@ -14,10 +15,11 @@ const pnl = (x) => (x > 0 ? "gain" : x < 0 ? "loss" : "");
 const num = (v) => Number(String(v).replace(/,/g, "")) || 0;
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ on: state.on, side: state.side, lev: state.lev })); } catch { /* private mode */ } };
 
-// The contract of the market shown on the order screen: KRW-BTC is traded there as BTCUSDT.
+// The contract of the market shown on the order screen: KRW-BTC is traded there as BTCUSDT, KRW-PEPE as 1000PEPEUSDT.
+let listed = [];
 function selected() {
   const tab = document.querySelector('#tabs [aria-selected="true"]');
-  return tab && tab.dataset.m ? tab.dataset.m.replace(/^KRW-/, "") + "USDT" : null;
+  return tab && tab.dataset.m ? contractFor(tab.dataset.m, listed) || tab.dataset.m.replace(/^KRW-/, "") + "USDT" : null;
 }
 
 function say(text, kind) { const m = $("pp-msg"); m.textContent = text; m.className = "tk-msg" + (kind ? " " + kind : ""); }
@@ -29,11 +31,12 @@ const typed = (id) => { const v = $(id).value.trim(); return v ? num(v) : null; 
 const CLOSES = [["0.5", "절반", "절반 종료"], ["1", "종료", "전량 종료"]];
 
 // The same checks the terminal makes: both levels on their own side of the market, the stop before the liquidation price.
-function wrongLevel(sign, q, liq) {
-  const stop = typed("pp-stop"), target = typed("pp-target");
-  if (stop != null && sign * (stop - (sign > 0 ? q.bid : q.ask)) >= 0) return `손절가는 현재가보다 ${sign > 0 ? "낮아야" : "높아야"} 함`;
+function wrongLevel(sign, q, liq, held) {
+  const stop = typed("pp-stop") ?? (held ? held.stop : null), target = typed("pp-target") ?? (held ? held.target : null);      // a level left empty stays as it is
+  const low = Math.min(q.bid, q.mark ?? q.bid), high = Math.max(q.ask, q.mark ?? q.ask);      // the levels are watched on the mark price
+  if (stop != null && sign * (stop - (sign > 0 ? low : high)) >= 0) return `손절가는 현재가보다 ${sign > 0 ? "낮아야" : "높아야"} 함`;
   if (stop != null && sign * (stop - liq) <= 0) return "손절가가 강제 청산가보다 멂";
-  if (target != null && sign * (target - (sign > 0 ? q.ask : q.bid)) <= 0) return `목표가는 현재가보다 ${sign > 0 ? "높아야" : "낮아야"} 함`;
+  if (target != null && sign * (target - (sign > 0 ? high : low)) <= 0) return `목표가는 현재가보다 ${sign > 0 ? "높아야" : "낮아야"} 함`;
   return "";
 }
 
@@ -47,12 +50,17 @@ function estimate() {
   const size = q.step > 0 ? steps * q.step : (margin * state.lev) / price;
   const out = { price, size, value: size * price, fee: size * price * q.fee, liq: price * (1 - sign * (1 / state.lev - q.mmr)) };
   const held = ((state.acct && state.acct.positions) || []).find((p) => p.symbol === state.symbol);
+  if (held && held.side === state.side && held.leverage === state.lev) {      // an addition: the liquidation price of the whole position, as it will be
+    const all = held.qty + size, entry = (held.qty * held.entry + out.value) / all;
+    out.liq = entry - sign * ((held.margin + out.value / state.lev) / all - q.mmr * entry);
+    out.held = held;
+  }
   if (state.lev > q.max_leverage) out.why = `레버리지 한도 ${q.max_leverage}배`;
   else if (held && held.side !== state.side) out.why = `${held.side === "long" ? "롱" : "숏"} 보유 중, 먼저 종료`;
   else if (held && held.leverage !== state.lev) out.why = `${held.leverage}배로 보유 중, 같은 배율만 추가`;
   else if (!margin) { out.why = ""; out.hint = "증거금 입력"; }
   else if (size < q.min_qty || out.value < q.min_notional) out.why = "최소 주문 수량 미만";
-  else if (wrongLevel(sign, q, out.liq)) out.why = wrongLevel(sign, q, out.liq);
+  else if (wrongLevel(sign, q, out.liq, out.held)) out.why = wrongLevel(sign, q, out.liq, out.held);
   else if (free != null && margin * (1 + state.lev * q.fee) > free + 1e-9) out.why = "가용 증거금 부족";
   else out.ok = true;
   return out;
@@ -81,6 +89,7 @@ function drawForm() {
   $("pp-liq").textContent = e.liq > 0 ? `${px(e.liq)} USDT (${(Math.abs(e.liq / e.price - 1) * 100).toFixed(1)}%)` : "--";
   $("pp-fee").textContent = e.size ? `${usd(e.fee)} USDT` : q && q.listed ? `${(q.fee * 100).toFixed(3)}%` : "--";
   for (const k of ["stop", "target"]) {      // what each level would bring, both fees taken off
+    $("pp-" + k).placeholder = e.held && e.held[k] != null ? px(e.held[k]) : "없음";
     const at = typed("pp-" + k), dd = $(`pp-${k}-pnl`), v = at && e.size ? (long ? 1 : -1) * (at - e.price) * e.size - (e.value + at * e.size) * q.fee : null;
     $(`pp-${k}-row`).hidden = v == null;
     if (v != null) { dd.textContent = `${signed(v)} USDT`; dd.className = "num " + pnl(v); }
@@ -137,6 +146,7 @@ function drawAccount() {
     last.textContent = `${two(d.getHours())}:${two(d.getMinutes())}:${two(d.getSeconds())} ${a.last.ok ? "" : "거절: "}${a.last.text}`;
     last.className = "pp-last" + (a.last.ok ? "" : " err");
   }
+  $("pp-all").hidden = a.positions.length < 2;
   $("pp-empty").hidden = a.positions.length > 0;
   $("pp-empty").textContent = a.note || "보유 포지션 없음";
   document.querySelector(".pp-table").hidden = !a.positions.length;
@@ -182,7 +192,10 @@ async function loadAccount() {
 }
 async function loadQuote() {
   const s = selected();
-  if (s !== state.symbol) { state.symbol = s; state.quote = null; drawForm(); }
+  if (s !== state.symbol) {
+    $("pp-stop").value = $("pp-target").value = "";      // prices of another contract
+    state.symbol = s; state.quote = null; drawForm();
+  }
   if (!s || !state.on) return;
   try { const q = await getJson("/paper/perp/quote", { symbol: s }); if (q.symbol === state.symbol) state.quote = q; }
   catch { if (s === state.symbol) state.quote = null; }
@@ -260,6 +273,22 @@ export function init() {
     b.classList.remove("sure"); b.textContent = b.dataset.text;
     send({ cmd: "perp_close", symbol: b.dataset.s, share: Number(b.dataset.share) });
   });
+  const all = $("pp-all");
+  let armed = 0;
+  const rest = () => { clearTimeout(armed); armed = 0; all.classList.remove("sure"); all.textContent = "전체 종료"; };
+  all.onclick = () => {
+    if (!armed) { all.classList.add("sure"); all.textContent = "확인"; armed = setTimeout(rest, 3000); return; }
+    rest();
+    for (const p of state.acct.positions) if (!send({ cmd: "perp_close", symbol: p.symbol, share: 1 })) return;
+  };
+  // The book beside the form is read every second, the quote every three: the fill price follows the book.
+  addEventListener("argus:board", (e) => {
+    const d = e.detail;
+    if (!state.quote || !state.quote.listed || d.symbol !== state.quote.symbol) return;
+    Object.assign(state.quote, { bid: d.bid, ask: d.ask, mark: d.mark ?? state.quote.mark });
+    drawForm();
+  });
+  contracts().then((c) => { listed = c; loadQuote(); }, () => {});
   addEventListener("argus:selected", () => setTimeout(loadQuote, 0));
   show(state.on);
   loadAccount();

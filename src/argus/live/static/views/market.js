@@ -149,6 +149,7 @@ export function mount(el) {
   el.innerHTML = `
     <header class="view-bar">
       <h1>시세</h1>
+      <span class="wt-lbl">업비트 현물, 원화</span>
       <dl class="mk-sum"></dl>
       <span class="view-note mk-age"></span>
     </header>

@@ -8,6 +8,18 @@ const COLOR = { level: INK.level, trend: INK.text, fib: INK.muted };
 const loadAll = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } };
 const saveAll = (all) => localStorage.setItem(KEY, JSON.stringify(all));
 
+/** Erasing every drawing takes two presses of the button, the second within three seconds. */
+export function eraser(b, draw) {
+  const text = b.textContent;
+  let timer = 0;
+  const rest = () => { clearTimeout(timer); timer = 0; b.textContent = text; };
+  b.onclick = () => {
+    if (timer) { rest(); draw.clear(); return; }
+    if (!draw.count()) return;
+    b.textContent = "확인"; timer = setTimeout(rest, 3000);
+  };
+}
+
 export function attach(kit, onChange) {
   let slot = null, items = [], drawn = [], tool = null, first = null;
 

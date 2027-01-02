@@ -75,12 +75,24 @@ def round_down(qty: float, step: float) -> float:
     return math.floor(qty / step + 1e-9) * step
 
 
-def mark_bars(get, symbol: str, start_ms: int, end_ms: int) -> tuple[int, list[tuple[int, float, float, float]]]:
-    """(bar length, [(start, open, high, low)]) of mark-price bars from start_ms on: minutes, or hours over a long gap."""
-    hourly = end_ms - start_ms > 900 * MINUTE_MS
-    rows = get("mark-price-kline", {"category": "linear", "symbol": symbol, "interval": "60" if hourly else "1",
-                                    "start": start_ms, "end": end_ms, "limit": 1000})["list"]
-    return (HOUR_MS if hourly else MINUTE_MS), sorted((int(r[0]), float(r[1]), float(r[2]), float(r[3])) for r in rows)
+def mark_bars(get, symbol: str, start_ms: int, end_ms: int) -> list[tuple[int, int, float, float, float]]:
+    """(start, length, open, high, low) of mark-price bars starting in [start_ms, end_ms], oldest first.
+
+    Minutes; over a long gap hours, with minutes for the part hours at both ends. The exchange answers 1,000 bars at a time.
+    """
+    def read(size: int, a: int, b: int) -> list[tuple[int, int, float, float, float]]:
+        out = []
+        while a <= b:
+            rows = get("mark-price-kline", {"category": "linear", "symbol": symbol, "interval": "60" if size == HOUR_MS else "1",
+                                            "start": a, "end": min(b, a + 999 * size), "limit": 1000})["list"]
+            out += [(int(r[0]), size, float(r[1]), float(r[2]), float(r[3])) for r in rows]
+            a += 1000 * size
+        return sorted(out)
+
+    if end_ms - start_ms <= 900 * MINUTE_MS:
+        return read(MINUTE_MS, start_ms, end_ms)
+    first, last = -(-start_ms // HOUR_MS) * HOUR_MS, end_ms // HOUR_MS * HOUR_MS
+    return read(MINUTE_MS, start_ms, first - 1) + read(HOUR_MS, first, last - 1) + read(MINUTE_MS, last, end_ms)
 
 
 def decimals(price: str) -> int:
@@ -137,18 +149,22 @@ class PerpAccount:
                 self.pos[s] = {"side": ev["side"], "qty": ev["qty"], "entry": ev["price"], "margin": ev["margin"], "leverage": ev["leverage"],
                                "mmr": ev["mmr"], "zone": ev.get("zone", ""), "step": ev.get("step", 0.0), "opened_at": ev["ts"], "since": ev["ts"],
                                "funded_to": ev["ts"], "checked_to": ev["ts"], "funding": 0.0, "fee": ev["fee"],
-                               "stop": ev.get("stop"), "target": ev.get("target"), "levels_at": ev["ts"]}
+                               "stop": ev.get("stop"), "target": ev.get("target"), "armed_at": dict.fromkeys(("stop", "target"), ev["ts"])}
             else:      # the same side again: one position at the average price
                 qty = p["qty"] + ev["qty"]
                 p.update(entry=(p["entry"] * p["qty"] + ev["price"] * ev["qty"]) / qty, qty=qty, margin=p["margin"] + ev["margin"],
                          mmr=ev["mmr"], since=ev["ts"], checked_to=ev["ts"], fee=p["fee"] + ev["fee"])
                 p.update({k: ev[k] for k in ("stop", "target") if ev.get(k) is not None})      # a level left empty stays as it was
         elif kind == "levels" and p:
-            p.update(stop=ev["stop"], target=ev["target"], levels_at=ev["ts"])
+            for k in ("stop", "target"):
+                if ev[k] != p[k]:
+                    p[k], p["armed_at"][k] = ev[k], ev["ts"]
+            p["checked_to"] = max(p["checked_to"], ev["ts"] // MINUTE_MS * MINUTE_MS)      # every finished bar was judged before this line was written
         elif kind == "funding" and p:
             p["margin"] += ev["paid"]
             p["funding"] += ev["paid"]
             p["funded_to"] = ev["settled_at"]
+            p["checked_to"] = max(p["checked_to"], ev["settled_at"])      # bars before it were judged with the margin of their time; a restart must not repeat that with today's
             self.funding += ev["paid"]
         elif kind == "close" and p:
             self.cash += ev["returned"]
@@ -299,6 +315,8 @@ class PerpAccount:
             return False, f"배율은 1배부터 {c['max_leverage']:g}배까지 정수로 고릅니다"
         if symbol in self.pos:
             self._settle(symbol, now_ms, bars=True)        # funding and liquidation up to now belong to the position as it was
+            if symbol not in self.pos:
+                return False, self._gone(symbol)
         p = self.pos.get(symbol)
         if p and p["side"] != sign:
             return False, "반대 방향 포지션이 있습니다. 먼저 청산하세요"
@@ -319,16 +337,19 @@ class PerpAccount:
         if price is None or qty < c["min_qty"] or qty * price < self.cfg["min_notional"]:
             return False, "최소 주문 수량에 못 미칩니다"
         value = qty * price
-        if stop is not None or target is not None:
+        in_force = [x if x is not None or p is None else p[k] for k, x in (("stop", stop), ("target", target))]      # a level left empty stays as it is
+        if any(x is not None for x in in_force):
+            mark = self._ticker(symbol)["mark"] or price      # the levels are watched on the mark price, which can stand away from the book
             held_q, held_v, held_m = (p["qty"], p["qty"] * p["entry"], p["margin"]) if p else (0.0, 0.0, 0.0)      # the whole position, as it will be
             liq = liquidation_price(sign, (held_v + value) / (held_q + qty), held_q + qty, held_m + value / leverage, self._maintenance(symbol))
-            why = levels_refused(sign, bids[0][0] if bids else price, asks[0][0] if asks else price, liq, stop, target)
+            why = levels_refused(sign, min(mark, bids[0][0] if bids else price), max(mark, asks[0][0] if asks else price), liq, *in_force)
             if why:
                 return False, why
         self._write({"kind": "open", "symbol": symbol, "ts": now_ms, "side": sign, "qty": qty, "price": price, "leverage": leverage,
                      "margin": value / leverage, "fee": value * rate, "mmr": self._maintenance(symbol), "zone": c["zone"], "step": c["step"],
                      "bid": bids[0][0] if bids else None, "ask": asks[0][0] if asks else None, "stop": stop, "target": target})
-        self.marks.setdefault(symbol, price)
+        if p is None:
+            self.marks[symbol] = price      # not the mark of an earlier position in the same contract
         return True, f"{symbol} {'롱' if sign > 0 else '숏'} {leverage:g}배 {qty:g} @ {price:,.6g}"
 
     def protect(self, symbol: str, levels: dict, now_ms: int) -> tuple[bool, str]:
@@ -431,30 +452,29 @@ class PerpAccount:
         mark = self._ticker(symbol)["mark"]
         if mark is not None:
             self.marks[symbol] = mark
-        rows: list[tuple[int, float, float, float]] = []
-        length = MINUTE_MS
-        if bars:
-            length, rows = mark_bars(self._get, symbol, p["checked_to"], now_ms)
+        funds = carry.fundings(self._get, symbol, p["funded_to"], now_ms) if now_ms // HOUR_MS > p["funded_to"] // HOUR_MS else []
+        rows = []
+        if bars or funds:      # a settlement changes the margin, so the bars before it are judged first
+            rows = mark_bars(self._get, symbol, p["checked_to"], now_ms)
             self._bars_at[symbol] = now_ms
-        funds = futures.fundings(self._get, symbol, p["funded_to"], now_ms) if now_ms // HOUR_MS > p["funded_to"] // HOUR_MS else []
-        opens = {t: o for t, o, _, _ in rows}
+        opens = {t: o for t, _, o, _, _ in rows}
         # Bars that began after the position last changed. The bar in which it changed also holds prices from before the change.
-        # Each step is (time, order at the same time, high, low, funding rate): a finished bar, then a settlement, then the price now.
-        steps = [(t + length, 0, hi, lo, None) for t, _, hi, lo in rows if t >= p["since"] and t + length <= now_ms]
-        steps += [(ts, 1, None, None, rate) for ts, rate in funds]
+        # Each step is (time, order at the same time, high, low, funding rate, start): a finished bar, then a settlement, then the price now.
+        steps = [(t + length, 0, hi, lo, None, t) for t, length, _, hi, lo in rows if t >= p["since"] and t + length <= now_ms]
+        steps += [(ts, 1, None, None, rate, ts) for ts, rate in funds]
         if mark is not None:
-            steps.append((now_ms, 2, mark, mark, None))
+            steps.append((now_ms, 2, mark, mark, None, now_ms))
         done_to = p["checked_to"]
-        for ts, kind, hi, lo, rate in sorted(steps, key=lambda x: x[:2]):
+        for ts, kind, hi, lo, rate, start in sorted(steps, key=lambda x: x[:2]):
             if rate is not None:
-                m = opens.get(ts // length * length) or self.marks.get(symbol) or p["entry"]
+                m = opens.get(ts // MINUTE_MS * MINUTE_MS) or self.marks.get(symbol) or p["entry"]
                 self._write({"kind": "funding", "symbol": symbol, "ts": now_ms, "settled_at": ts, "rate": rate, "mark": m, "paid": -p["side"] * p["qty"] * m * rate})
                 continue
             liq = liquidation_price(p["side"], p["entry"], p["qty"], p["margin"], p["mmr"])
             worst, best = (lo, hi) if p["side"] > 0 else (hi, lo)
-            bar_open = opens.get(ts - length) if kind == 0 else None
-            armed = kind == 2 or ts - length >= p["levels_at"]                     # a bar that began before the levels were set holds older prices
-            hit = {k: armed and p[k] is not None and p["side"] * (x - p[k]) * s >= 0 for k, x, s in (("stop", worst, -1), ("target", best, 1))}
+            bar_open = opens[start] if kind == 0 else None
+            # A bar that began before a level was set holds older prices.
+            hit = {k: start >= p["armed_at"][k] and p[k] is not None and p["side"] * (x - p[k]) * s >= 0 for k, x, s in (("stop", worst, -1), ("target", best, 1))}
             dead = p["side"] * (worst - liq) <= 0
             if dead and hit["stop"] and kind == 0 and p["side"] * (p["stop"] - liq) > 0 and p["side"] * (bar_open - liq) > 0:
                 dead = False      # the bar opened short of both, so the price passed the stop first
@@ -469,13 +489,16 @@ class PerpAccount:
                 return
             if kind == 0:
                 done_to = max(done_to, ts)
-        p["checked_to"] = done_to
+        p["checked_to"] = max(p["checked_to"], done_to)
 
     def step(self, now_ms: int) -> None:
         with self._lock:
             self.note = ""
             for s in list(self.pos):
-                self._settle(s, now_ms, bars=now_ms - self._bars_at.get(s, 0) >= MINUTE_MS)
+                try:
+                    self._settle(s, now_ms, bars=now_ms - self._bars_at.get(s, 0) >= MINUTE_MS)
+                except Exception as e:      # one contract that cannot be read must not leave the others unwatched
+                    self.note = f"{s} 확인 실패: {type(e).__name__}"
 
     async def keep_running(self) -> None:
         while True:

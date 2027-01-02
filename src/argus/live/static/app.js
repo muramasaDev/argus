@@ -70,7 +70,11 @@
   // Spot is pushed by the engine; the perpetual is asked for once a second while the order screen is visible.
   const ARMED = new Map();      // a top-bar button waiting for its second press -> the command it will send
   const V = { want: false, d: null, at: 0, pos: null, est: null };      // at: when the perpetual last answered
-  const perpOf = (m) => (m ? m.replace(/^KRW-/, "") + "USDT" : null);
+  // Small coins are listed by the thousand (1000PEPEUSDT): the contract list knows the name. Until it has arrived the plain name is used.
+  const CON = { list: [], find: null };
+  import("/static/views/contracts.js").then(async (c) => { CON.list = await c.contracts(); CON.find = c.contractFor; readPerp(); drawContext(); }).catch(() => {});
+  const contractOf = (coin) => (CON.find && CON.find(coin, CON.list)) || coin + "USDT";
+  const perpOf = (m) => (m ? contractOf(m.replace(/^KRW-/, "")) : null);
   const perp = () => V.want && V.d && V.d.listed && V.d.symbol === perpOf(S.sel);
   const code = () => (perp() ? V.d.symbol : S.sel);
   const px = (v) => (v == null ? "--" : perp() ? v.toLocaleString("en-US", { minimumFractionDigits: V.d.decimals, maximumFractionDigits: V.d.decimals }) : wonPx(v));
@@ -99,6 +103,7 @@
       try { const r = await fetch(`${API}/paper/perp/board?${new URLSearchParams({ symbol: sym })}`); d = r.ok ? await r.json() : null; } catch { d = null; }
       if (d && V.want && d.symbol === perpOf(S.sel)) {
         V.d = d; V.at = Date.now();
+        if (d.listed && d.a.length && d.b.length) dispatchEvent(new CustomEvent("argus:board", { detail: { symbol: d.symbol, bid: d.b[0][0], ask: d.a[0][0], mark: d.mark } }));
         const was = venueKey; venue();
         if (perp() && was === venueKey) { drawHeader(); drawBook(); drawTape(); followPerp(); }
       }
@@ -459,7 +464,7 @@
   const CTX = { symbols: null, seq: 0 };
   const usd = (x) => (x >= 1e9 ? (x / 1e9).toFixed(2) + "B" : x >= 1e6 ? (x / 1e6).toFixed(1) + "M" : x >= 1e3 ? (x / 1e3).toFixed(1) + "K" : x.toFixed(0)) + " USD";
   async function drawContext() {
-    const seq = ++CTX.seq, sym = S.sel ? S.sel.slice(4) + "USDT" : "";
+    const seq = ++CTX.seq, sym = perpOf(S.sel) || "";
     const show = (on) => { $("ctx").hidden = $("ctx-h").hidden = !on; };
     if (!sym || (CTX.symbols && !CTX.symbols.includes(sym))) return show(false);
     let d, liq;
@@ -1071,25 +1076,25 @@
     if (VIEW_WORDS[t]) { dispatchEvent(new CustomEvent("argus:go", { detail: VIEW_WORDS[t] })); return say("화면 이동: " + t, "done"); }
     if (t === "order" || t === "주문창") { $($("view-order").hidden ? "pp-margin" : "tk-krw").focus(); return say("주문 창으로 이동했습니다.", "done"); }
     // Paper orders for perpetuals: "long 500 5" posts 500 USDT of margin at 5x on the contract of the market shown; "close btc" closes one.
-    const po = t.match(/^(long|short|롱|숏) ([0-9.]+) ([0-9]+)x?$/), pc = t.match(/^close ([a-z0-9]+)(?: ([1-9][0-9]?|100)%?)?$/);
+    const po = t.match(/^(long|short|롱|숏) ([0-9]+(?:\.[0-9]+)?) ([0-9]+)x?$/), pc = t.match(/^close ([a-z0-9]+)(?: ([1-9][0-9]?|100)%?)?$/);
     if (po || pc) {
       if (!ws || ws.readyState !== 1) return say("터미널과 연결이 끊겨 주문을 보내지 못했습니다.", "err");
       if (po && !S.sel) return say("종목을 먼저 고르세요.", "err");
-      const symbol = (po ? S.sel.replace(/^KRW-/, "") : pc[1].toUpperCase().replace(/USDT$/, "")) + "USDT";
+      const symbol = po ? perpOf(S.sel) : contractOf(pc[1].toUpperCase().replace(/USDT$/, ""));
       send(po ? { cmd: "perp_order", symbol, side: po[1] === "long" || po[1] === "롱" ? "long" : "short", margin: Number(po[2]), leverage: Number(po[3]) } : { cmd: "perp_close", symbol, share: pc[2] ? Number(pc[2]) / 100 : 1 });
       showLower("perp");
       return say(`${symbol} 선물 모의 ${po ? "주문을" : "종료 요청을"} 보냈습니다. 결과는 수동 선물 탭에 나옵니다.`, "done");
     }
-    const pl = t.match(/^(stop|target|손절|목표) ([a-z0-9]+) ([0-9.]+|off)$/);
+    const pl = t.match(/^(stop|target|손절|목표) ([a-z0-9]+) ([0-9]+(?:\.[0-9]+)?|off)$/);
     if (pl) {
       if (!ws || ws.readyState !== 1) return say("터미널과 연결이 끊겨 보내지 못했습니다.", "err");
-      const symbol = pl[2].toUpperCase().replace(/USDT$/, "") + "USDT", key = pl[1] === "stop" || pl[1] === "손절" ? "stop" : "target";
+      const symbol = contractOf(pl[2].toUpperCase().replace(/USDT$/, "")), key = pl[1] === "stop" || pl[1] === "손절" ? "stop" : "target";
       send({ cmd: "perp_levels", symbol, [key]: pl[3] === "off" ? null : Number(pl[3]) });
       showLower("perp");
       return say(`${symbol} ${key === "stop" ? "손절가" : "목표가"} ${pl[3] === "off" ? "해제" : pl[3]} 요청을 보냈습니다. 결과는 수동 선물 탭에 나옵니다.`, "done");
     }
-    const half = t.match(/^(stop|target)( .*)?$/);
-    if (half) return say(`예: ${half[1]} btc ${half[1] === "stop" ? "46000" : "50000"}, 해제는 ${half[1]} btc off`, "err");
+    const half = t.match(/^(stop|target|손절|목표)( .*)?$/);
+    if (half) return say(`예: ${half[1]} btc ${half[1] === "stop" || half[1] === "손절" ? "46000" : "50000"}, 해제는 ${half[1]} btc off`, "err");
     if (t === "long" || t === "short" || t === "close") return say(t === "close" ? "예: close btc" : `예: ${t} 500 5 (증거금 500 USDT, 5배)`, "err");
     if (LOWER[t]) { showLower(LOWER[t]); return say("아래 표: " + $("tab-" + LOWER[t]).textContent.trim(), "done"); }
     const m = findMarket(t);

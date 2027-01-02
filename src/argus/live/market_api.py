@@ -378,7 +378,14 @@ async def patterns_handler(request: web.Request) -> web.Response:
 
     def run(rows):
         found = api.detect_patterns(rows, kinds, params)
-        return {"patterns": [{**x, "past": outcomes.lookup(table, x, unit, threshold)} for x in found], "note_ko": patterns.NOTE_KO}
+        at = {r["time"]: i for i, r in enumerate(rows)}
+
+        def reached(x):      # a pattern whose target or stop the later bars have touched is over, as in the pattern watch
+            if x["kind"] not in ("harmonic", "classical"):
+                return None
+            conv, event = x.get("convention") or {}, x.get("breakout_time") or x["confirmed_time"]
+            return level_reached(rows[at[event] + 1:], x["direction"], conv.get("target", conv.get("target1")), conv.get("stop"))
+        return {"patterns": [{**x, "past": outcomes.lookup(table, x, unit, threshold), "reached": reached(x)} for x in found], "note_ko": patterns.NOTE_KO}
     return await _analysis(request, run, perp=True)
 
 

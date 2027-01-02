@@ -14,7 +14,7 @@ const KINDS = [["harmonic", "하모닉"], ["classical", "고전 패턴"], ["cand
 const SENS = [[0.005, "0.5%"], [0.01, "1%"], [0.02, "2%"], [0.03, "3%"]];
 const COUNT = 500;
 
-let root, kit, sub, state, catalog = [], found = [], picked = -1, timer = null, priceTimer = null, seq = 0, draw = null, drawnFor = "";
+let root, kit, sub, state, catalog = [], found = [], picked = -1, timer = null, priceTimer = null, seq = 0, draw = null, drawnFor = "", framed = "", nowLine = null;
 let overlays = [], subSeries = [], patternMarks = [];
 
 function load() {
@@ -91,6 +91,7 @@ const broke = (p) => ((p.breakout_direction || (p.direction === "bearish" ? "dow
 const against = (p) => !!p.breakout_time && !!p.breakout_direction && p.direction !== "neutral" && (p.breakout_direction === "up") !== (p.direction === "bullish");
 function statusOf(p) {
   if (p.invalidated_time) return ["무효", "muted"];
+  if (p.reached) return [p.reached === "target" ? "목표 도달" : "손절 이탈", "muted"];      // over, as on the 패턴 screen
   if (against(p)) return [p.breakout_direction === "up" ? "반대 돌파" : "반대 이탈", "warn"];
   if (p.breakout_time) return [broke(p), ""];
   return ["확정", ""];
@@ -127,7 +128,7 @@ function drawPicked() {
   const p = found[picked];
   const detail = root.querySelector(".an-detail");
   detail.hidden = !p;
-  if (!p) { kit.candles.setMarkers([]); return; }
+  if (!p) { framed = ""; kit.candles.setMarkers([]); return; }
   if (p.points) {
     const s = kit.chart.addLineSeries({ color: INK.text, lineWidth: 2, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false });
     s.setData(p.points.map((x) => ({ time: x.time + KST, value: x.price })));
@@ -161,7 +162,10 @@ function drawPicked() {
   detail.innerHTML = `<h3></h3><dl>${rows.map(() => "<div><dt></dt><dd class='num'></dd></div>").join("")}</dl>`;
   detail.querySelector("h3").textContent = `${p.name_ko}, ${(DIR[p.direction] || DIR.neutral)[0]}`;
   detail.querySelectorAll("dl div").forEach((el, i) => { el.children[0].textContent = rows[i][0]; el.children[1].textContent = rows[i][1]; });
-  if (p.points) kit.chart.timeScale().setVisibleRange({ from: p.points[0].time + KST - 40 * UNIT_S[state.unit], to: p.confirmed_time + KST + 40 * UNIT_S[state.unit] });
+  // The view moves to a pattern once, when it is picked; the 30-second refresh leaves it where the user put it.
+  const frame = [state.market, state.unit, p.name, p.confirmed_time].join("|");
+  if (p.points && frame !== framed) kit.chart.timeScale().setVisibleRange({ from: p.points[0].time + KST - 40 * UNIT_S[state.unit], to: p.confirmed_time + KST + 40 * UNIT_S[state.unit] });
+  framed = frame;
 }
 
 async function drawPatterns(my) {
@@ -200,6 +204,9 @@ async function drawPrice() {
     if (sym !== state.market) return;
   }
   const px = root.querySelector(".an-px"), chg = root.querySelector(".an-chg");
+  // The chart library labels the last bar in view; this line stays at the price now, wherever the chart is scrolled.
+  if (nowLine) { kit.candles.removePriceLine(nowLine); nowLine = null; }
+  if (kit && m && m.price != null) nowLine = kit.candles.createPriceLine({ price: m.price, color: m.change < 0 ? INK.down : INK.gain, lineWidth: 1, lineStyle: 1, axisLabelVisible: true, title: "" });
   px.textContent = m ? price(m.price) : ""; px.className = "num mc-px an-px " + (m ? signClass(m.change) : "");
   chg.textContent = m ? (perp() ? "24시간 " : "") + fmtPct(m.change) : ""; chg.title = perp() ? "24시간 전 대비" : "전일 종가 대비"; chg.className = "num mc-chg an-chg " + (m ? signClass(m.change) : "");
 }
@@ -287,7 +294,7 @@ export async function mount(el) {
             <button type="button" data-tool="level" aria-pressed="false" title="수평선: 차트에서 가격을 한 번 누릅니다">수평선</button>
             <button type="button" data-tool="trend" aria-pressed="false" title="추세선: 두 지점을 차례로 누릅니다">추세선</button>
             <button type="button" data-tool="fib" aria-pressed="false" title="피보나치 되돌림: 시작점과 끝점을 차례로 누릅니다">피보나치</button>
-            <button type="button" data-clear title="이 종목·주기의 작도를 모두 지웁니다">지우기</button>
+            <button type="button" data-clear title="이 종목·주기의 작도를 모두 지웁니다. 두 번 눌러야 지워집니다">모두 지우기</button>
           </div>
           <span class="an-hint" role="status"></span>
         </div>
@@ -308,12 +315,13 @@ export async function mount(el) {
       </section>
     </div>`;
   kit = makeChart(el.querySelector(".an-chart"));
+  nowLine = null; kit.candles.applyOptions({ lastValueVisible: false, priceLineVisible: false });
   draw = drawing.attach(kit, ({ tool, step }) => {
     el.querySelectorAll(".an-draw [data-tool]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.tool === tool)));
     el.querySelector(".an-hint").textContent = !tool ? "" : tool === "level" ? "가격을 누르세요" : step === 2 ? "끝점을 누르세요" : "시작점을 누르세요";
   });
   el.querySelectorAll(".an-draw [data-tool]").forEach((b) => (b.onclick = () => draw.start(b.dataset.tool)));
-  el.querySelector(".an-draw [data-clear]").onclick = () => draw.clear();
+  drawing.eraser(el.querySelector(".an-draw [data-clear]"), draw);
   const base = makeChart(el.querySelector(".an-sub-chart"));
   base.chart.removeSeries(base.candles);
   sub = base.chart;
@@ -354,5 +362,5 @@ export async function mount(el) {
   controls();
   await refresh(true);
 }
-export function show() { if (kit) { controls(); refresh(false); } timer = setInterval(() => { controls(); if (picked < 0) refresh(false); }, 30000); priceTimer = setInterval(drawPrice, 5000); }
+export function show() { if (kit) { controls(); refresh(false); } timer = setInterval(() => { controls(); refresh(false); }, 30000); priceTimer = setInterval(drawPrice, 5000); }
 export function hide() { clearInterval(timer); clearInterval(priceTimer); }

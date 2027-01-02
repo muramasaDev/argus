@@ -508,7 +508,7 @@ def test_levels_are_set_moved_and_cleared_one_at_a_time(acct, ex):
     assert "강제 청산가" in acct.protect("BTCUSDT", {"stop": 89}, T0 + 2 * M)[1]
     assert (acct.pos["BTCUSDT"]["stop"], acct.pos["BTCUSDT"]["target"]) == (96.0, 108.0)
     again = reopen(acct, ex)
-    assert again.pos["BTCUSDT"]["stop"] == 96.0 and again.pos["BTCUSDT"]["levels_at"] == T0 + 2 * M
+    assert again.pos["BTCUSDT"]["stop"] == 96.0 and again.pos["BTCUSDT"]["armed_at"] == {"stop": T0 + M, "target": T0 + 2 * M}
     assert acct.protect("BTCUSDT", {"stop": None}, T0 + 3 * M)[0] and acct.pos["BTCUSDT"]["stop"] is None and acct.pos["BTCUSDT"]["target"] == 108.0
 
 
@@ -546,3 +546,108 @@ def test_closing_what_the_stop_already_closed_says_so_and_the_socket_sets_levels
     acct.protect = lambda s, m, now: seen.append((s, m["stop"], "target" in m))
     asyncio.run(acct.command({"cmd": "perp_levels", "symbol": "BTCUSDT", "stop": None}))
     assert seen == [("BTCUSDT", None, False)]
+
+
+# ---- order of events: what the bars, the settlements, a restart and a broken contract may not do ----
+
+def stay_open_over_funding(acct, ex, low, rate):
+    """A long at 10x bought before 08:00 whose minute 07:59 comes near the liquidation price of that time."""
+    acct.order("BTCUSDT", "long", 1000, 10, DAY + 7 * H + 50 * M)
+    ex.rate["BTCUSDT"] = rate
+    ex.bars["BTCUSDT"] = {DAY + 8 * H - M: (100.0, low)}
+
+
+def test_bars_before_a_settlement_are_judged_with_the_margin_of_their_time(acct, ex):
+    stay_open_over_funding(acct, ex, 90.8, 0.005)                      # liquidation 90.52 before the settlement, about 91.02 after it
+    acct.step(DAY + 8 * H - 10_000)
+    acct.step(DAY + 8 * H + 5_000)                                     # less than a minute later: no bars are due, a settlement is
+    acct.step(DAY + 8 * H + 65_000)
+    assert "BTCUSDT" in acct.pos and acct.liquidations == 0 and acct.pos["BTCUSDT"]["funding"] < 0
+
+
+def test_a_restart_does_not_judge_old_bars_with_the_margin_of_today(acct, ex):
+    stay_open_over_funding(acct, ex, 90.8, 0.005)
+    acct.step(DAY + 8 * H + 2 * M)
+    assert "BTCUSDT" in acct.pos
+    again = reopen(acct, ex)
+    again.step(DAY + 8 * H + 4 * M)
+    assert "BTCUSDT" in again.pos and again.liquidations == 0
+
+
+def test_a_contract_that_cannot_be_read_does_not_stop_the_others(acct, ex):
+    acct.order("BTCUSDT", "long", 1000, 10, T0)
+    acct.order("ETHUSDT", "long", 1000, 5, T0, 48)
+    del ex.mark["BTCUSDT"]
+    ex.mark["ETHUSDT"] = 47.0
+    acct.step(T0 + 15_000)
+    assert list(acct.pos) == ["BTCUSDT"] and last_line(acct)["why"] == "stop" and "BTCUSDT" in acct.note and "KeyError" in acct.note
+
+
+@pytest.mark.parametrize("at", [DAY + 40 * M, DAY + 5 * H + 20 * M, DAY + 20 * H + 10 * M])      # before the first full hour, between, after the last one
+def test_a_long_gap_leaves_no_minute_out(acct, ex, at):
+    ex.rate["BTCUSDT"] = 0.0
+    acct.order("BTCUSDT", "long", 1000, 10, T0, 97)
+    ex.bars["BTCUSDT"] = {at: (100.0, 96.0), at // H * H: (100.0, 96.0)} if DAY + H <= at < DAY + 20 * H else {at: (100.0, 96.0)}
+    acct.step(DAY + 20 * H + 30 * M)
+    assert not acct.pos and last_line(acct)["why"] == "stop"
+
+
+def test_a_gap_of_months_is_read_to_its_start(acct, ex):
+    ex.rate["BTCUSDT"] = 0.0
+    acct.order("BTCUSDT", "long", 1000, 10, T0, 97)
+    ex.bars["BTCUSDT"] = {DAY + 30 * H: (100.0, 96.0)}
+    acct.step(DAY + 90 * 24 * H)
+    assert last_line(acct)["why"] == "stop" and last_line(acct)["ts"] == DAY + 31 * H
+
+
+def test_every_settlement_of_a_gap_is_charged(acct, ex):
+    full = ex.__call__
+    acct._get = lambda path, params: {"list": full(path, params)["list"][:200]} if path == "funding/history" else full(path, params)
+    ex.rate["BTCUSDT"] = 0.000001
+    acct.order("BTCUSDT", "long", 1000, 1, T0)
+    acct.step(DAY + 250 * 8 * H)
+    assert sum('"funding"' in line for line in acct.path.read_text(encoding="utf-8").splitlines()) == 250
+
+
+def test_moving_the_target_leaves_the_stop_armed(acct, ex):
+    acct.order("BTCUSDT", "long", 1000, 10, T0, 97)
+    ex.bars["BTCUSDT"] = {DAY + 15 * M: (100.0, 96.0)}
+    acct.protect("BTCUSDT", {"stop": 97, "target": 110}, T0 + 5 * M)      # half a minute into 00:15; the stop is the same
+    acct.step(T0 + 8 * M)
+    assert last_line(acct)["why"] == "stop"
+
+
+def test_an_added_order_is_checked_with_the_levels_that_stay(acct, ex):
+    acct.order("BTCUSDT", "long", 1000, 10, T0, 91)
+    ex.mark["BTCUSDT"] = 110.0
+    done, text = acct.order("BTCUSDT", "long", 2000, 10, T0 + 15_000)      # the average rises, and with it the liquidation price, past 91
+    assert not done and "강제 청산가" in text and acct.pos["BTCUSDT"]["margin"] < 1001
+    assert acct.order("BTCUSDT", "long", 2000, 10, T0 + 30_000, 105)[0] and acct.pos["BTCUSDT"]["stop"] == 105.0
+
+
+def test_an_order_after_the_stop_was_reached_opens_nothing(acct, ex):
+    acct.order("BTCUSDT", "long", 1000, 10, T0, 97)
+    ex.mark["BTCUSDT"] = 96.0
+    done, text = acct.order("BTCUSDT", "long", 1000, 10, T0 + 15_000)
+    assert not done and "손절가에서 닫힌" in text and not acct.pos
+
+
+def test_levels_of_an_order_are_checked_against_the_mark_too(acct, ex):
+    full = ex.__call__
+
+    def apart(path, params):      # the mark stands 1% under the book
+        r = full(path, params)
+        if path == "tickers":
+            r["list"][0]["markPrice"] = "99.0"
+        return r
+    acct._get = apart
+    done, text = acct.order("BTCUSDT", "long", 1000, 10, T0, 99.5)
+    assert not done and "낮아야" in text and not acct.pos
+
+
+def test_a_reopened_contract_is_not_valued_at_its_old_mark(acct, ex):
+    acct.order("BTCUSDT", "long", 1000, 10, T0)
+    acct.close("BTCUSDT", 1, T0 + 15_000)
+    ex.mark["BTCUSDT"] = 120.0
+    acct.order("BTCUSDT", "long", 1000, 10, T0 + 30_000)
+    assert abs(acct.status(0)["positions"][0]["pnl"]) < 5

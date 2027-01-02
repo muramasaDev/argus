@@ -3,16 +3,19 @@ import { UNITS, INK, makeChart, getCandles } from "./chartkit.js";
 import { markets, fmtPrice, fmtPct, signClass } from "../shell.js";
 import * as drawing from "./drawing.js";
 import { API } from "./http.js";
+import { contracts, contractFor } from "./contracts.js";
 
 // With the futures ticket open the panes show the same kind of market as the main chart: the Bybit USDT perpetual.
 // A coin without a contract there keeps its won chart.
-let perp = false;
+let perp = false, listed = [];
 const cells = new Set();
 addEventListener("argus:ticket", (e) => {
   if (e.detail.on === perp) return;
   perp = e.detail.on;
   for (const c of cells) { c.quote(); c.reload(true); }
 });
+
+contracts().then((c) => { listed = c; for (const x of cells) x.reload(true); }, () => {});
 
 const MA = [[20, INK.level], [60, INK.muted]];
 
@@ -31,7 +34,7 @@ export function pane(cfg, save, onClose) {
         <button data-tool="level" aria-pressed="false" title="수평선: 차트에서 가격을 한 번 누릅니다">수평선</button>
         <button data-tool="trend" aria-pressed="false" title="추세선: 두 지점을 차례로 누릅니다">추세선</button>
         <button data-tool="fib" aria-pressed="false" title="피보나치 되돌림: 시작점과 끝점을 차례로 누릅니다">피보나치</button>
-        <button data-clear title="이 종목·주기의 작도를 모두 지웁니다">지우기</button>
+        <button data-clear title="이 종목·주기의 작도를 모두 지웁니다. 두 번 눌러야 지워집니다">모두 지우기</button>
       </div>
       <button class="mc-close" hidden aria-label="이 차트 창 닫기" title="창 닫기"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
     </header>
@@ -55,7 +58,7 @@ export function pane(cfg, save, onClose) {
     hint().textContent = !tool ? "" : tool === "level" ? "가격을 누르세요" : step === 2 ? "끝점을 누르세요" : "시작점을 누르세요";
   });
   el.querySelectorAll(".mc-tools [data-tool]").forEach((b) => (b.onclick = () => draw.start(b.dataset.tool)));
-  el.querySelector(".mc-tools [data-clear]").onclick = () => draw.clear();
+  drawing.eraser(el.querySelector(".mc-tools [data-clear]"), draw);
   const applyMa = () => MA.forEach(([n, color]) => (cfg.ma ? kit.setOverlay("ma" + n, kit.maOverlay(n), color) : kit.removeOverlay("ma" + n)));
   applyMa();
   el.querySelector(".mc-ma").onclick = (e) => { cfg.ma = !cfg.ma; e.currentTarget.setAttribute("aria-pressed", cfg.ma); save(); applyMa(); };
@@ -66,7 +69,7 @@ export function pane(cfg, save, onClose) {
   sel.onchange = () => { cfg.market = sel.value; unlisted = false; save(); setLogo(); cell.reload(true); };
   const msg = el.querySelector(".mc-msg");
   let req = 0, inflight = 0, loaded = false, alive = true, unlisted = false, bars = [];
-  const code = () => (perp && !unlisted ? cfg.market.slice(4) + "USDT" : cfg.market);
+  const code = () => (perp && !unlisted ? contractFor(cfg.market, listed) || cfg.market.slice(4) + "USDT" : cfg.market);
   const cell = {
     el, kit, cfg,
     fillMarkets() {

@@ -64,7 +64,7 @@ function draw() {
 function drawHeader(lev) {
   const got = data.map((d) => book(d, lev));
   $("p-fut").hidden = !got.some(Boolean);
-  $("p-fut-k").textContent = `선물 누적 ${lev}배`;
+  $("p-fut-k").textContent = `선물 전략 ${lev}배`;
   $("p-fut-v").replaceChildren(...got.flatMap((x, i) => {
     if (!x) return [];
     const el = document.createElement("span"), k = document.createElement("small"), pct = round(x.return * 100, 2), wait = unvalued(data[i], x);

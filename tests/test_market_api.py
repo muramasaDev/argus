@@ -532,3 +532,25 @@ def test_each_market_is_shown_beside_its_own_past_outcome():
     finally:
         outcomes.lookup = real
     assert seen[0] is md.outcomes and seen[-1] is md.perp_outcomes
+
+
+def test_the_chart_list_marks_a_pattern_whose_target_was_touched_as_over():
+    import asyncio
+    import json
+    from types import SimpleNamespace
+
+    from argus.live import market_api as m
+
+    rows = _double_bottom_candles()
+    md = m.MarketData(get=lambda *a: [], clock=lambda: 0.0)
+    step = rows[1]["time"] - rows[0]["time"]
+
+    def reached(high):
+        last = rows[-1]
+        md.candles = lambda *a: rows + [{**last, "time": last["time"] + step * (i + 1), "high": max(high, last["high"])} for i in range(3)]
+        q = {"market": "KRW-BTC", "unit": "60", "count": "100", "kinds": "classical", "threshold": "0.02"}
+        body = json.loads(asyncio.run(m.patterns_handler(SimpleNamespace(query=q, app={"market_data": md}))).body)
+        return [(x["convention"]["target"], x["reached"]) for x in body["patterns"] if x["direction"] == "bullish" and x["convention"].get("target")]
+    before = reached(0)
+    assert before and before[0][1] is None
+    assert reached(before[0][0] * 1.001)[0][1] == "target"
