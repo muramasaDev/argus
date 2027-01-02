@@ -268,6 +268,21 @@ def cmd_exp035(a: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_exp060(a: argparse.Namespace) -> int:
+    from argus.experiments import exp060
+
+    if a.count:
+        c = exp060.count(Path(a.data) / "raw" / "bybit" / "liquidations-alts")
+        share = "-" if c["covered_share"] is None else f"{c['covered_share'] * 100:.1f}%"
+        print(f"events: {c['events']}; weeks with events: {c['blocks']}; covered {share} of {c['elapsed_bars']} bars; run due: {c['run_due']}")
+        return 0
+    res = exp060.main(Path(a.data), a.out)
+    for c in res["cells"]:
+        print(f"{c['side']} {c['horizon_bars']} bars: {c['verdict']}")
+    print(f"report: {a.out / 'report.md'}")
+    return 0
+
+
 def cmd_exp038(a: argparse.Namespace) -> int:
     from argus.experiments import exp038
 
@@ -888,6 +903,10 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--count", action="store_true", help="print the number of events so far; reads no price")
     s.add_argument("--out", type=Path, default=Path("docs/experiments/EXP-035"))
     s.set_defaults(fn=cmd_exp035)
+    s = sub.add_parser("exp060", help="returns after liquidation bursts in fifty altcoins against bars of the same size (forward study, runs once)")
+    s.add_argument("--count", action="store_true", help="print the number of events so far; reads no price")
+    s.add_argument("--out", type=Path, default=Path("docs/experiments/EXP-060"))
+    s.set_defaults(fn=cmd_exp060)
     s = sub.add_parser("exp038", help="the combined score long and short on five perpetuals, 2021-2025, with leverage books (files on disk only)")
     s.add_argument("--out", type=Path, default=Path("docs/experiments/EXP-038"))
     s.set_defaults(fn=cmd_exp038)
