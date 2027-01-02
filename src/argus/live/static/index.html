@@ -11,7 +11,7 @@
 <link rel="apple-touch-icon" href="/static/brand/web/app-dark.png">
 <link rel="manifest" href="/static/brand/manifest.webmanifest">
 <meta name="theme-color" content="#000000">
-<link rel="stylesheet" href="/static/style.css?v=117">
+<link rel="stylesheet" href="/static/style.css?v=121">
 </head>
 <body>
 <header class="top">
@@ -165,12 +165,18 @@
           <span class="tk-quick" role="group" aria-label="가용 증거금 대비 비율" id="pp-fracs">
           <button type="button" class="chip" data-f="0.1">10%</button><button type="button" class="chip" data-f="0.25">25%</button><button type="button" class="chip" data-f="0.5">50%</button><button type="button" class="chip" data-f="1">전액</button>
         </span>
+        <div class="pp-lv" title="마크 가격이 닿으면 전량을 시장가로 닫습니다. 비워 두면 걸지 않습니다">
+          <label class="tk-field"><span>손절가</span><input class="num" id="pp-stop" inputmode="decimal" placeholder="없음" aria-describedby="pp-msg"></label>
+          <label class="tk-field"><span>목표가</span><input class="num" id="pp-target" inputmode="decimal" placeholder="없음" aria-describedby="pp-msg"></label>
+        </div>
         </div>
         <dl class="kv tk-est">
           <div title="지금 호가로 본 예상 체결가"><dt>체결가</dt><dd class="num" id="pp-px">--</dd></div>
           <div title="포지션 규모: 증거금 × 레버리지"><dt>규모</dt><dd class="num" id="pp-size">--</dd></div>
           <div title="예상 강제 청산가와 체결가에서의 거리"><dt>강제 청산가</dt><dd class="num" id="pp-liq">--</dd></div>
           <div><dt>수수료</dt><dd class="num" id="pp-fee">--</dd></div>
+          <div id="pp-stop-row" title="손절가에 닫힐 때의 손익. 왕복 수수료 포함, 미끄러짐과 펀딩비 제외" hidden><dt>손절 손익</dt><dd class="num loss" id="pp-stop-pnl">--</dd></div>
+          <div id="pp-target-row" title="목표가에 닫힐 때의 손익. 왕복 수수료 포함, 미끄러짐과 펀딩비 제외" hidden><dt>목표 손익</dt><dd class="num" id="pp-target-pnl">--</dd></div>
         </dl>
         <div class="pp-past" id="pp-past" role="group" aria-labelledby="pp-past-ttl" hidden title="2021~2025년 바이낸스 일봉. 날마다 시가에 들어갔다고 볼 때, 보유 기간 안에 청산가에 닿은 진입의 비율입니다. 추가 증거금 없음. 예측이 아닙니다">
           <div class="tk-line"><span class="tk-label" id="pp-past-ttl">과거 청산</span><span class="sub" id="pp-past-note"></span></div>
@@ -286,8 +292,14 @@
         <div><dt>펀딩비</dt><dd class="num" id="pp-fund">--</dd></div>
       </dl>
       <p class="pp-last" id="pp-last" role="status" hidden></p>
+      <form class="pp-edit" id="pp-edit" autocomplete="off" hidden>
+        <span class="tk-mkt" id="pp-edit-symbol"></span>
+        <label class="tk-field"><span>손절가</span><input class="num" id="pp-edit-stop" inputmode="decimal" placeholder="없음"></label>
+        <label class="tk-field"><span>목표가</span><input class="num" id="pp-edit-target" inputmode="decimal" placeholder="없음"></label>
+        <button type="submit" class="btn">적용</button><button type="button" class="btn" id="pp-edit-x">취소</button>
+      </form>
       <table class="tbl dense pp-table">
-        <thead><tr><th>종목</th><th>수량</th><th>진입가</th><th title="강제 청산을 판단하는 기준 가격">마크 가격</th><th>강제 청산가</th><th>증거금</th><th>평가손익</th><th>펀딩비</th><th aria-label="종료"></th></tr></thead>
+        <thead><tr><th>종목</th><th>수량</th><th>진입가</th><th title="강제 청산을 판단하는 기준 가격">마크 가격</th><th>강제 청산가</th><th>증거금</th><th>평가손익</th><th>펀딩비</th><th title="누르면 바꿉니다. 마크 가격이 닿으면 전량을 시장가로 닫습니다">손절 / 목표</th><th aria-label="종료"></th></tr></thead>
         <tbody id="pp-rows"></tbody>
       </table>
       <p class="empty" id="pp-empty">보유 포지션 없음</p>
@@ -341,6 +353,7 @@
       <tr><td>research / ready</td><td>화면 이동: 검증, 시스템</td></tr>
       <tr><td>long 500 5 / short 500 5</td><td>선물 모의 주문. 증거금 500 USDT, 5배, 선택한 종목의 무기한</td></tr>
       <tr><td>close btc / close btc 50</td><td>선물 모의 포지션 종료. 뒤의 숫자는 비율(%)</td></tr>
+      <tr><td>stop btc 46000 / target btc 50000</td><td>선물 모의 포지션의 손절가, 목표가. 가격 대신 off를 쓰면 해제</td></tr>
       <tr><td>multi, depth, analysis, watch, market, derivs, review, system, trade</td><td>화면 이동. 주문, 차트, 패턴, 시세, 파생, 검증, 시스템도 됩니다</td></tr>
       <tr><td>log</td><td>로그 열기 / 닫기</td></tr>
       <tr><td>help</td><td>이 도움말</td></tr>
@@ -382,7 +395,7 @@
 
 <script src="/static/vendor/lightweight-charts.js"></script>
 <script src="/static/position.js?v=4"></script>
-<script src="/static/app.js?v=74"></script>
+<script src="/static/app.js?v=77"></script>
 <!-- No version query here: the views import this module by its plain address, and a second address would load it twice. The server sends no-cache for every static file. -->
 <script type="module" src="/static/shell.js"></script>
 </body>

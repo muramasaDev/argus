@@ -435,3 +435,114 @@ def test_terminal_emergency_stop_reaches_the_account(tmp_path):
     engine.command({"cmd": "kill", "on": False})
     assert app["perp"].halted() is False
     assert make_app(Engine(["KRW-X"], PaperBroker(1e7, 0.0005), None), 8787)["perp"] is None      # no ledger folder, no account
+
+
+# ---- stop and target ----
+
+def last_line(a):
+    return json.loads(a.path.read_text(encoding="utf-8").splitlines()[-1])
+
+
+@pytest.mark.parametrize("side, stop, target, why", [
+    ("long", 101, None, "낮아야"), ("long", None, 99, "높아야"), ("short", 99, None, "높아야"), ("short", None, 101, "낮아야"),
+    ("long", 90, None, "강제 청산가"), ("short", 110, None, "강제 청산가"), ("long", -1, None, "0보다 큰"), ("long", "x", None, "0보다 큰"), ("long", None, float("inf"), "0보다 큰"),
+])
+def test_a_level_on_the_wrong_side_refuses_the_order(acct, side, stop, target, why):
+    done, text = acct.order("BTCUSDT", side, 1000, 10, T0, stop, target)
+    assert not done and why in text and not acct.pos and not acct.path.exists()
+
+
+def test_the_mark_reaching_the_stop_closes_everything_at_the_book(acct, ex):
+    assert acct.order("BTCUSDT", "long", 1000, 10, T0, 97, 110)[0]
+    row = acct.status(T0)["positions"][0]
+    assert (row["stop"], row["target"]) == (97.0, 110.0)
+    ex.mark["BTCUSDT"] = 97.01
+    acct.step(T0 + 15_000)
+    assert "BTCUSDT" in acct.pos
+    ex.mark["BTCUSDT"] = 96.5
+    acct.step(T0 + 30_000)
+    ev = last_line(acct)
+    assert not acct.pos and ev["kind"] == "close" and ev["why"] == "stop" and ev["price"] == pytest.approx(96.5 * 0.9998)      # the bid, not the level
+    assert acct.liquidations == 0 and acct.status(0)["events"][-1]["kind"] == "STOP" and balanced(acct)
+    assert acct.realized == pytest.approx(99.98 * (96.5 * 0.9998 - 100.02))
+
+
+def test_a_short_takes_its_target_below_the_entry(acct, ex):
+    acct.order("BTCUSDT", "short", 1000, 10, T0, None, 95)
+    ex.mark["BTCUSDT"] = 95.0
+    acct.step(T0 + 15_000)
+    assert not acct.pos and last_line(acct)["why"] == "target" and acct.realized > 0 and balanced(acct)
+
+
+def test_a_finished_bar_fills_at_the_level_less_slippage_and_both_touched_counts_as_stopped(acct, ex):
+    acct.order("BTCUSDT", "long", 1000, 10, T0, 97, 103)
+    ex.bars["BTCUSDT"] = {DAY + 10 * M: (104.0, 96.0), DAY + 12 * M: (104.0, 96.0)}      # the first is the minute of the order itself
+    acct.step(T0 + 4 * M)
+    ev = last_line(acct)
+    assert ev["why"] == "stop" and ev["ts"] == DAY + 13 * M and ev["price"] == pytest.approx(97 * 0.9997) and balanced(acct)
+
+
+def test_a_bar_that_opens_past_the_stop_fills_at_its_open(acct, ex):
+    acct.order("BTCUSDT", "long", 1000, 10, T0, 97)
+    ex.mark["BTCUSDT"] = 95.0                                                              # every bar of the fake opens at the mark
+    acct.step(T0 + 4 * M)
+    assert last_line(acct)["price"] == pytest.approx(95 * 0.9997)
+
+
+def test_the_stop_comes_before_the_liquidation_price_unless_the_bar_opened_beyond_it(acct, ex):
+    acct.order("BTCUSDT", "long", 1000, 10, T0, 97)
+    ex.bars["BTCUSDT"] = {DAY + 12 * M: (100.0, 85.0)}                                     # opened at 100: passed 97 before 90.5
+    acct.step(T0 + 4 * M)
+    assert last_line(acct)["why"] == "stop" and acct.liquidations == 0
+    acct.order("BTCUSDT", "long", 1000, 10, T0 + 5 * M, 97)
+    ex.mark["BTCUSDT"] = 85.0
+    acct.step(T0 + 9 * M)
+    assert last_line(acct)["kind"] == "liquidation" and acct.liquidations == 1 and balanced(acct)
+
+
+def test_levels_are_set_moved_and_cleared_one_at_a_time(acct, ex):
+    acct.order("BTCUSDT", "long", 1000, 10, T0)
+    assert "보유 포지션이 없습니다" in acct.protect("ETHUSDT", {"stop": 1}, T0)[1]
+    assert acct.protect("BTCUSDT", {"stop": "96"}, T0 + M) == (True, "BTCUSDT 손절가 96, 목표가 없음")
+    assert acct.protect("BTCUSDT", {"target": 108}, T0 + 2 * M)[0]
+    assert "강제 청산가" in acct.protect("BTCUSDT", {"stop": 89}, T0 + 2 * M)[1]
+    assert (acct.pos["BTCUSDT"]["stop"], acct.pos["BTCUSDT"]["target"]) == (96.0, 108.0)
+    again = reopen(acct, ex)
+    assert again.pos["BTCUSDT"]["stop"] == 96.0 and again.pos["BTCUSDT"]["levels_at"] == T0 + 2 * M
+    assert acct.protect("BTCUSDT", {"stop": None}, T0 + 3 * M)[0] and acct.pos["BTCUSDT"]["stop"] is None and acct.pos["BTCUSDT"]["target"] == 108.0
+
+
+def test_a_bar_from_before_the_level_was_set_does_not_trigger_it(acct, ex):
+    acct.order("BTCUSDT", "long", 1000, 10, T0)
+    ex.bars["BTCUSDT"] = {DAY + 15 * M: (100.0, 94.0)}
+    acct.protect("BTCUSDT", {"stop": 95}, T0 + 5 * M)                                      # half a minute into 00:15
+    acct.step(T0 + 8 * M)
+    assert "BTCUSDT" in acct.pos
+
+
+def test_added_order_keeps_the_levels_and_a_partial_close_too(acct, ex):
+    acct.order("BTCUSDT", "long", 1000, 10, T0, 96, 108)
+    acct.order("BTCUSDT", "long", 1000, 10, T0 + M, None, 109)
+    acct.close("BTCUSDT", 0.5, T0 + 2 * M)
+    assert (acct.pos["BTCUSDT"]["stop"], acct.pos["BTCUSDT"]["target"]) == (96.0, 109.0)
+
+
+def test_a_thin_book_leaves_the_position_for_the_next_pass(acct, ex):
+    acct.order("BTCUSDT", "long", 1000, 10, T0, 97)
+    ex.mark["BTCUSDT"], ex.depth["BTCUSDT"] = 96.0, 1.0
+    acct.step(T0 + 15_000)
+    assert "BTCUSDT" in acct.pos and "잔량 부족" in acct.note
+    ex.depth["BTCUSDT"] = 1e6
+    acct.step(T0 + 30_000)
+    assert not acct.pos and acct.note == ""
+
+
+def test_closing_what_the_stop_already_closed_says_so_and_the_socket_sets_levels(acct, ex):
+    acct.order("BTCUSDT", "long", 1000, 10, T0, 97)
+    ex.mark["BTCUSDT"] = 96.0
+    done, text = acct.close("BTCUSDT", 1, T0 + 20_000)
+    assert not done and "손절가에서 닫힌" in text
+    seen = []
+    acct.protect = lambda s, m, now: seen.append((s, m["stop"], "target" in m))
+    asyncio.run(acct.command({"cmd": "perp_levels", "symbol": "BTCUSDT", "stop": None}))
+    assert seen == [("BTCUSDT", None, False)]

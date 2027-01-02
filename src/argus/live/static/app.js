@@ -271,12 +271,15 @@
   let levelLines = [], levelKey = "";
   function drawPerpLevels() {
     const p = V.pos, e = p ? null : V.est;
-    const key = `${V.d.symbol}|${p ? p.side + p.entry + "|" + p.liquidation : ""}|${e ? e.liq : ""}`;
+    const key = `${V.d.symbol}|${p ? p.side + p.entry + "|" + p.liquidation + "|" + p.stop + "|" + p.target : ""}|${e ? [e.liq, e.stop, e.target] : ""}`;
     if (key === levelKey) return;
     levelKey = key;
     for (const l of levelLines) candle.removePriceLine(l);
     levelLines = []; levelPrices = [];
     const add = (price, title, color, style) => levelPrices.push(price) && levelLines.push(candle.createPriceLine({ price, title, color, lineWidth: 1, lineStyle: style, axisLabelVisible: true }));
+    const at = p || e;
+    if (at && at.stop) add(at.stop, "손절가", C("--loss"), 0);
+    if (at && at.target) add(at.target, "목표가", C("--gain"), 0);
     if (p) { add(p.entry, `${p.side === "long" ? "롱" : "숏"} ${p.leverage}배 진입가`, C("--amber"), 0); add(p.liquidation, "강제 청산가", C("--loss"), 2); }
     else if (e) add(e.liq, "예상 강제 청산가", C("--loss"), 1);
   }
@@ -301,7 +304,7 @@
   function drawPosition() {
     // Status box over the chart: what is held in this market and how far the exits are. The figures come from position.js.
     if (perp()) {
-      const q = V.pos, rows = q ? [["수동 선물", `${q.side === "long" ? "롱" : "숏"} ${q.leverage}배`, q.side === "long" ? "up" : "down"], ["손익", `${q.pnl > 0 ? "+" : ""}${q.pnl.toFixed(2)} USDT`, pnl(q.pnl)], ["청산 거리", q.distance == null ? "--" : (q.distance * 100).toFixed(1) + "%", ""]] : [["수동 선물", "없음", ""]];
+      const q = V.pos, rows = q ? [["수동 선물", `${q.side === "long" ? "롱" : "숏"} ${q.leverage}배`, q.side === "long" ? "up" : "down"], ["손익", `${q.pnl > 0 ? "+" : ""}${q.pnl.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USDT`, pnl(q.pnl)], ["청산 거리", q.distance == null ? "--" : (q.distance * 100).toFixed(1) + "%", ""]] : [["수동 선물", "없음", ""]];
       $("ch-pos").innerHTML = rows.map(([k, v, c]) => `<div><dt>${k}</dt><dd class="num ${c}">${v}</dd></div>`).join("");
       return;
     }
@@ -1026,7 +1029,7 @@
   const LOWER = { tiers: "tiers", "배율": "tiers", account: "account", "계좌": "account", decisions: "log", "기록": "log", trades: "blotter", "거래": "blotter", perp: "perp", "선물": "perp" };
   const VIEW_WORDS = { trade: "trade", "주문": "trade", multi: "multi", "멀티": "multi", depth: "depth", "히트맵": "depth", analysis: "analysis", "분석": "analysis", "차트": "analysis", "패턴": "watch", "시스템": "system", "호가 히트맵": "depth",
     watch: "watch", "감시": "watch", market: "market", "시세": "market", derivs: "derivs", "파생": "derivs", review: "review", research: "review", "검증": "review", system: "system", "점검": "system", ready: "system", "준비": "system" };
-  const WORDS = ["auto on", "auto off", "kill", "kill off", "flat", "order", "tiers", "trades", "research", "ready", "perp", "long", "short", "close", "log", "help",
+  const WORDS = ["auto on", "auto off", "kill", "kill off", "flat", "order", "tiers", "trades", "research", "ready", "perp", "long", "short", "close", "stop", "target", "log", "help",
     "trade", "multi", "depth", "analysis", "watch", "market", "derivs", "review", "system"];
   const toggleConsole = (on) => { const c = $("console"); c.hidden = on === undefined ? !c.hidden : !on; return !c.hidden; };
   const say = (text, kind) => { const o = $("cmd-out"); o.textContent = text; o.className = "out " + (kind || ""); };
@@ -1077,6 +1080,16 @@
       showLower("perp");
       return say(`${symbol} 선물 모의 ${po ? "주문을" : "종료 요청을"} 보냈습니다. 결과는 수동 선물 탭에 나옵니다.`, "done");
     }
+    const pl = t.match(/^(stop|target|손절|목표) ([a-z0-9]+) ([0-9.]+|off)$/);
+    if (pl) {
+      if (!ws || ws.readyState !== 1) return say("터미널과 연결이 끊겨 보내지 못했습니다.", "err");
+      const symbol = pl[2].toUpperCase().replace(/USDT$/, "") + "USDT", key = pl[1] === "stop" || pl[1] === "손절" ? "stop" : "target";
+      send({ cmd: "perp_levels", symbol, [key]: pl[3] === "off" ? null : Number(pl[3]) });
+      showLower("perp");
+      return say(`${symbol} ${key === "stop" ? "손절가" : "목표가"} ${pl[3] === "off" ? "해제" : pl[3]} 요청을 보냈습니다. 결과는 수동 선물 탭에 나옵니다.`, "done");
+    }
+    const half = t.match(/^(stop|target)( .*)?$/);
+    if (half) return say(`예: ${half[1]} btc ${half[1] === "stop" ? "46000" : "50000"}, 해제는 ${half[1]} btc off`, "err");
     if (t === "long" || t === "short" || t === "close") return say(t === "close" ? "예: close btc" : `예: ${t} 500 5 (증거금 500 USDT, 5배)`, "err");
     if (LOWER[t]) { showLower(LOWER[t]); return say("아래 표: " + $("tab-" + LOWER[t]).textContent.trim(), "done"); }
     const m = findMarket(t);

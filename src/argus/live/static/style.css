@@ -201,10 +201,11 @@ kbd {
 .chart-box { flex: 1; min-height: 0; }
 .chart-note { padding: 4px 12px 4px; color: var(--faint); font-size: 13px; }
 /* Holdings strip: what is held and its open result, under the chart whatever tab is showing. */
-.hold { flex: none; display: flex; align-items: center; gap: 16px; height: 32px; padding: 0 12px; border-top: 1px solid var(--line-soft); font-size: 14px; white-space: nowrap; overflow: hidden; }
+.hold { flex: none; display: flex; align-items: center; gap: 16px; height: 32px; padding: 0 12px; border-top: 1px solid var(--line-soft); font-size: 14px; white-space: nowrap; overflow-x: auto; scrollbar-width: none; }
 .hold-l, .hold-none { color: var(--faint); }
-.hold-g { display: flex; align-items: center; gap: 16px; min-width: 0; }
+.hold-g { display: flex; align-items: center; gap: 16px; flex: none; }
 .hold-g:empty { display: none; }
+#hold-perp:not(:empty)::before { content: "선물"; color: var(--faint); }
 .hold-i { display: inline-flex; align-items: baseline; gap: 8px; height: 24px; padding: 0 4px; background: none; border: 0; border-radius: 2px; color: var(--ink); font: inherit; }
 .hold-i b { font-weight: 500; }
 button.hold-i { cursor: pointer; }
@@ -945,6 +946,16 @@ input::placeholder { color: var(--faint); opacity: 1; }
 .tk-seg #pp-long[aria-pressed="true"] { background: var(--up); color: var(--black); }
 .tk-seg #pp-short[aria-pressed="true"] { background: var(--down); color: var(--black); }
 .pp-levs { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.pp-lv { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.pp-lv .tk-field { padding: 0 8px; }
+.pp-lv .tk-field span, .pp-edit .tk-field span { white-space: nowrap; }
+.pp-edit { display: flex; align-items: center; gap: 8px; padding: 4px 12px 8px; }
+.pp-edit[hidden] { display: none; }
+.pp-edit .tk-field { flex: 1 1 0; min-width: 0; height: 32px; padding: 0 8px; }
+.pp-set { height: 24px; padding: 0; background: none; border: 0; color: var(--text); font: 500 13px var(--mono); font-variant-numeric: tabular-nums; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 4px; cursor: pointer; }
+.pp-set span { display: block; line-height: 18px; text-align: right; }
+.pp-set:has(span) { height: auto; padding: 4px 0; }
+.pp-set:hover { color: var(--ink); text-decoration-color: var(--ink); }
 .pp-levs .chip[aria-pressed="true"] { border-color: var(--ink); }
 #pp-send { width: 100%; height: 40px; border: 0; border-radius: 2px; font: 600 14px var(--sans); color: var(--black); background: var(--up); }
 #pp-send.short { background: var(--down); }
@@ -1060,9 +1071,13 @@ section.view .tbl th:last-child, section.view .tbl td:last-child { padding-right
 @media (max-width: 1800px) {
   .mk-table th:nth-child(7), .mk-table td:nth-child(7), .mk-table th:nth-child(8), .mk-table td:nth-child(8) { display: none; }
 }
-/* Open positions of the paper perpetual account: margin and funding stay in the row's title until the panel is wide enough for nine columns. */
+/* Open positions of the paper perpetual account: mark price, margin and funding (and on the narrowest screens the quantity) stay in the row's title until the panel is wide enough for nine columns. */
 @media (max-width: 1700px) {
-  .pp-table th:nth-child(6), .pp-table td:nth-child(6), .pp-table th:nth-child(8), .pp-table td:nth-child(8) { display: none; }
+  .pp-table th:nth-child(4), .pp-table td:nth-child(4), .pp-table th:nth-child(6), .pp-table td:nth-child(6), .pp-table th:nth-child(8), .pp-table td:nth-child(8) { display: none; }
+}
+@media (max-width: 1400px) {
+  .pp-table th:nth-child(2), .pp-table td:nth-child(2) { display: none; }
+  .pp-table .pp-side, .pp-table .pp-roe { display: block; margin-left: 0; }
 }
 /* Pattern list beside the chart: a long pattern name is cut, the row's detail below carries it in full. */
 .an-list td:nth-child(2) { width: 100%; max-width: 0; min-width: 96px; overflow: hidden; text-overflow: ellipsis; }

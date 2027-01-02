@@ -4,6 +4,7 @@ It follows what the exchange does with an isolated position. An order is filled 
 the contract, rounded down to the contract's quantity step, and pays the taker fee. The position posts its value
 divided by the leverage as margin and is closed at a loss of that margin when the mark price reaches its
 liquidation price. Funding is settled into the margin at every settlement the exchange reports.
+A stop and a target can be set on a position: the mark price reaching one closes all of it at the market.
 
 This is a practice account, not an experiment: an order typed by hand is no evidence for or against a rule, so no
 verdict is attached and no study may read this ledger. Nothing here can send an order and no key is used.
@@ -33,6 +34,7 @@ CONFIG = {
     "min_notional": 5.0,                # the exchange's smallest order value, USDT
     "max_positions": 10,
     "leverages": [1, 3, 5, 10, 20],     # the steps offered on the screen; any whole number up to the contract's limit is taken
+    "trigger_slip": 0.0003,             # assumed slippage of a stop or target found in a finished bar, where no book can be read
     "every_s": 15,                      # how often open positions are looked at
     "instruments_s": 600,               # how long the contract list is kept
     "instruments_retry_s": 30,          # after a failed refresh the last list stays in use this long before the next try
@@ -43,6 +45,27 @@ SIDES = {"long": 1, "short": -1}
 def liquidation_price(side: int, entry: float, qty: float, margin: float, mmr: float) -> float:
     """Mark price at which the margin left equals the maintenance margin: entry -/+ margin/qty +/- mmr x entry."""
     return entry - side * (margin / qty - mmr * entry)
+
+
+def level(x) -> float | None:
+    """A typed stop or target: a positive price, None when left empty. Anything else raises ValueError."""
+    if x is None or x == "":
+        return None
+    v = float(x)
+    if not math.isfinite(v) or v <= 0:
+        raise ValueError(x)
+    return v
+
+
+def levels_refused(side: int, bid: float, ask: float, liq: float, stop: float | None, target: float | None) -> str | None:
+    """Why a stop or target cannot stand at these prices, or None. Both must lie on their own side of the market, the stop before the liquidation price."""
+    if stop is not None and side * (stop - (bid if side > 0 else ask)) >= 0:
+        return f"손절가는 현재가보다 {'낮아야' if side > 0 else '높아야'} 합니다"
+    if stop is not None and side * (stop - liq) <= 0:
+        return f"손절가가 강제 청산가({liq:,.6g})보다 멉니다"
+    if target is not None and side * (target - (ask if side > 0 else bid)) <= 0:
+        return f"목표가는 현재가보다 {'높아야' if side > 0 else '낮아야'} 합니다"
+    return None
 
 
 def round_down(qty: float, step: float) -> float:
@@ -113,11 +136,15 @@ class PerpAccount:
             if p is None:
                 self.pos[s] = {"side": ev["side"], "qty": ev["qty"], "entry": ev["price"], "margin": ev["margin"], "leverage": ev["leverage"],
                                "mmr": ev["mmr"], "zone": ev.get("zone", ""), "step": ev.get("step", 0.0), "opened_at": ev["ts"], "since": ev["ts"],
-                               "funded_to": ev["ts"], "checked_to": ev["ts"], "funding": 0.0, "fee": ev["fee"]}
+                               "funded_to": ev["ts"], "checked_to": ev["ts"], "funding": 0.0, "fee": ev["fee"],
+                               "stop": ev.get("stop"), "target": ev.get("target"), "levels_at": ev["ts"]}
             else:      # the same side again: one position at the average price
                 qty = p["qty"] + ev["qty"]
                 p.update(entry=(p["entry"] * p["qty"] + ev["price"] * ev["qty"]) / qty, qty=qty, margin=p["margin"] + ev["margin"],
                          mmr=ev["mmr"], since=ev["ts"], checked_to=ev["ts"], fee=p["fee"] + ev["fee"])
+                p.update({k: ev[k] for k in ("stop", "target") if ev.get(k) is not None})      # a level left empty stays as it was
+        elif kind == "levels" and p:
+            p.update(stop=ev["stop"], target=ev["target"], levels_at=ev["ts"])
         elif kind == "funding" and p:
             p["margin"] += ev["paid"]
             p["funding"] += ev["paid"]
@@ -243,15 +270,15 @@ class PerpAccount:
 
     # ---- orders typed on the screen ----
 
-    def order(self, symbol: str, side: str, margin, leverage, now_ms: int) -> tuple[bool, str]:
-        """Open or add to a position with `margin` USDT at `leverage`. Returns (done, message)."""
+    def order(self, symbol: str, side: str, margin, leverage, now_ms: int, stop=None, target=None) -> tuple[bool, str]:
+        """Open or add to a position with `margin` USDT at `leverage`, with a stop and a target when given. Returns (done, message)."""
         with self._lock:
-            done, text = self._order(symbol, side, margin, leverage, now_ms)
+            done, text = self._order(symbol, side, margin, leverage, now_ms, stop, target)
             self.last = {"ts": now_ms, "ok": done, "text": text}
             self._say(now_ms, "ENTRY" if done else "WARN", symbol if SYMBOL.match(symbol or "") else "", text if done else "주문 거절: " + text)
             return done, text
 
-    def _order(self, symbol: str, side: str, margin, leverage, now_ms: int) -> tuple[bool, str]:
+    def _order(self, symbol: str, side: str, margin, leverage, now_ms: int, stop=None, target=None) -> tuple[bool, str]:
         sign = SIDES.get(side)
         try:
             margin, leverage = float(margin), float(leverage)
@@ -259,6 +286,10 @@ class PerpAccount:
             return False, "증거금과 배율을 입력하세요"
         if sign is None or not math.isfinite(margin) or not math.isfinite(leverage) or margin <= 0:
             return False, "증거금과 배율을 입력하세요"
+        try:
+            stop, target = level(stop), level(target)
+        except (TypeError, ValueError):
+            return False, "손절가와 목표가는 0보다 큰 가격입니다"
         if self.halted():
             return False, "비상 정지 중에는 포지션을 열 수 없습니다"
         c = self._contract(symbol)
@@ -288,11 +319,49 @@ class PerpAccount:
         if price is None or qty < c["min_qty"] or qty * price < self.cfg["min_notional"]:
             return False, "최소 주문 수량에 못 미칩니다"
         value = qty * price
+        if stop is not None or target is not None:
+            held_q, held_v, held_m = (p["qty"], p["qty"] * p["entry"], p["margin"]) if p else (0.0, 0.0, 0.0)      # the whole position, as it will be
+            liq = liquidation_price(sign, (held_v + value) / (held_q + qty), held_q + qty, held_m + value / leverage, self._maintenance(symbol))
+            why = levels_refused(sign, bids[0][0] if bids else price, asks[0][0] if asks else price, liq, stop, target)
+            if why:
+                return False, why
         self._write({"kind": "open", "symbol": symbol, "ts": now_ms, "side": sign, "qty": qty, "price": price, "leverage": leverage,
                      "margin": value / leverage, "fee": value * rate, "mmr": self._maintenance(symbol), "zone": c["zone"], "step": c["step"],
-                     "bid": bids[0][0] if bids else None, "ask": asks[0][0] if asks else None})
+                     "bid": bids[0][0] if bids else None, "ask": asks[0][0] if asks else None, "stop": stop, "target": target})
         self.marks.setdefault(symbol, price)
         return True, f"{symbol} {'롱' if sign > 0 else '숏'} {leverage:g}배 {qty:g} @ {price:,.6g}"
+
+    def protect(self, symbol: str, levels: dict, now_ms: int) -> tuple[bool, str]:
+        """Set, move or clear the stop and the target of a position. A key left out keeps its level, None or an empty text clears it."""
+        with self._lock:
+            done, text = self._protect(symbol, levels, now_ms)
+            self.last = {"ts": now_ms, "ok": done, "text": text}
+            self._say(now_ms, "LEVEL" if done else "WARN", symbol if SYMBOL.match(symbol or "") else "", text if done else "손절·목표 거절: " + text)
+            return done, text
+
+    def _protect(self, symbol: str, levels: dict, now_ms: int) -> tuple[bool, str]:
+        if symbol not in self.pos:
+            return False, "보유 포지션이 없습니다"
+        try:
+            new = {k: level(levels[k]) for k in ("stop", "target") if k in levels}
+        except (TypeError, ValueError):
+            return False, "손절가와 목표가는 0보다 큰 가격입니다"
+        self._settle(symbol, now_ms, bars=True)        # what the old levels and the liquidation price already took comes first
+        p = self.pos.get(symbol)
+        if p is None:
+            return False, self._gone(symbol)
+        mark, liq = self.marks.get(symbol, p["entry"]), liquidation_price(p["side"], p["entry"], p["qty"], p["margin"], p["mmr"])
+        why = levels_refused(p["side"], mark, mark, liq, new.get("stop"), new.get("target"))
+        if why:
+            return False, why
+        now = {"stop": p["stop"], "target": p["target"], **new}
+        self._write({"kind": "levels", "symbol": symbol, "ts": now_ms, **now})
+        return True, f"{symbol} " + ", ".join(f"{name} {now[k]:,.10g}" if now[k] is not None else f"{name} 없음" for k, name in (("stop", "손절가"), ("target", "목표가")))
+
+    def _gone(self, symbol: str) -> str:
+        """What the pass just before an order did to the position the order was for."""
+        how = next((e["kind"] for e in reversed(self.events) if e["symbol"] == symbol and e["kind"] in ("LIQ", "STOP", "TARGET")), "LIQ")
+        return {"LIQ": "이미 강제 청산된 포지션입니다", "STOP": "이미 손절가에서 닫힌 포지션입니다", "TARGET": "이미 목표가에서 닫힌 포지션입니다"}[how]
 
     def close(self, symbol: str, share, now_ms: int) -> tuple[bool, str]:
         """Close `share` of a position (1 = all) against the order book. Returns (done, message)."""
@@ -312,7 +381,7 @@ class PerpAccount:
         self._settle(symbol, now_ms, bars=True)        # a position the mark price already took is not closed at a better price
         p = self.pos.get(symbol)
         if p is None:
-            return False, "이미 강제 청산된 포지션입니다"
+            return False, self._gone(symbol)
         qty = p["qty"] if share >= 1 else round_down(p["qty"] * share, p["step"])
         if qty <= 0:
             return False, "청산 수량이 수량 단위에 못 미칩니다"
@@ -320,18 +389,44 @@ class PerpAccount:
         price = futures.take_qty(bids if p["side"] > 0 else asks, qty)
         if price is None:
             return False, "호가 잔량이 모자랍니다"
+        got = self._exit(symbol, qty, price, now_ms)
+        return True, f"{symbol} 청산 {qty:g} @ {price:,.6g}, 손익 {got:+,.2f} USDT"
+
+    def _exit(self, symbol: str, qty: float, price: float, ts: int, **extra) -> float:
+        """Write the close of `qty` at `price` and return what it gained after the fee."""
+        p = self.pos[symbol]
         zone = (self._instruments().get(symbol) or {}).get("zone", p["zone"])
         part = qty / p["qty"]
         pnl, fee = p["side"] * (price - p["entry"]) * qty, qty * price * self._rate(zone)
         returned = max(0.0, p["margin"] * part + pnl - fee)      # isolated: a position cannot lose more than its margin
-        self._write({"kind": "close", "symbol": symbol, "ts": now_ms, "qty": qty, "price": price, "pnl": returned - p["margin"] * part + fee,
-                     "fee": fee, "returned": returned})
-        return True, f"{symbol} 청산 {qty:g} @ {price:,.6g}, 손익 {returned - p['margin'] * part:+,.2f} USDT"
+        gain = returned - p["margin"] * part
+        self._write({"kind": "close", "symbol": symbol, "ts": ts, "qty": qty, "price": price, "pnl": gain + fee, "fee": fee, "returned": returned, **extra})
+        return gain
+
+    def _trigger(self, symbol: str, why: str, ts: int, now_ms: int, bar_open: float | None) -> bool:
+        """Close the whole position because its stop or target was reached. False when the book is too thin for it now; the next pass tries again.
+
+        In a finished bar the fill is the level, or the bar's open when that is already past it, less the assumed slippage. Now it is the public book.
+        """
+        p = self.pos[symbol]
+        if ts == now_ms and bar_open is None:
+            asks, bids = futures.order_book(self._get, symbol)
+            price = futures.take_qty(bids if p["side"] > 0 else asks, p["qty"])
+            if price is None:
+                self.note = f"{symbol} 호가 잔량 부족, 다음 확인에서 다시 시도"
+                return False
+        else:
+            past = p["side"] * (bar_open - p[why]) * (-1 if why == "stop" else 1) > 0
+            price = (bar_open if past else p[why]) * (1 - p["side"] * self.cfg["trigger_slip"])
+        at, qty = p[why], p["qty"]
+        gain = self._exit(symbol, qty, price, ts, why=why, level=at, seen_at=now_ms)
+        self._say(now_ms, why.upper(), symbol, f"{symbol} {'손절' if why == 'stop' else '목표 도달'} {qty:g} @ {price:,.6g}, 손익 {gain:+,.2f} USDT")
+        return True
 
     # ---- funding and liquidation of open positions ----
 
     def _settle(self, symbol: str, now_ms: int, bars: bool) -> None:
-        """Funding and liquidation of one position since it was last looked at, in time order."""
+        """Funding, liquidation, stop and target of one position since it was last looked at, in time order."""
         p = self.pos[symbol]
         mark = self._ticker(symbol)["mark"]
         if mark is not None:
@@ -356,10 +451,21 @@ class PerpAccount:
                 self._write({"kind": "funding", "symbol": symbol, "ts": now_ms, "settled_at": ts, "rate": rate, "mark": m, "paid": -p["side"] * p["qty"] * m * rate})
                 continue
             liq = liquidation_price(p["side"], p["entry"], p["qty"], p["margin"], p["mmr"])
-            if lo <= liq if p["side"] > 0 else hi >= liq:
+            worst, best = (lo, hi) if p["side"] > 0 else (hi, lo)
+            bar_open = opens.get(ts - length) if kind == 0 else None
+            armed = kind == 2 or ts - length >= p["levels_at"]                     # a bar that began before the levels were set holds older prices
+            hit = {k: armed and p[k] is not None and p["side"] * (x - p[k]) * s >= 0 for k, x, s in (("stop", worst, -1), ("target", best, 1))}
+            dead = p["side"] * (worst - liq) <= 0
+            if dead and hit["stop"] and kind == 0 and p["side"] * (p["stop"] - liq) > 0 and p["side"] * (bar_open - liq) > 0:
+                dead = False      # the bar opened short of both, so the price passed the stop first
+            if dead:
                 lost = p["margin"]
                 self._write({"kind": "liquidation", "symbol": symbol, "ts": ts, "seen_at": now_ms, "price": liq, "margin": lost})
                 self._say(now_ms, "LIQ", symbol, f"{symbol} 강제 청산 @ {liq:,.6g}, 증거금 {lost:,.2f} USDT 손실")
+                return
+            # A bar that touched both counts as stopped.
+            why = next((k for k in ("stop", "target") if hit[k]), None)
+            if why and self._trigger(symbol, why, ts, now_ms, bar_open):
                 return
             if kind == 0:
                 done_to = max(done_to, ts)
@@ -367,9 +473,9 @@ class PerpAccount:
 
     def step(self, now_ms: int) -> None:
         with self._lock:
+            self.note = ""
             for s in list(self.pos):
                 self._settle(s, now_ms, bars=now_ms - self._bars_at.get(s, 0) >= MINUTE_MS)
-            self.note = ""
 
     async def keep_running(self) -> None:
         while True:
@@ -391,7 +497,10 @@ class PerpAccount:
         now = int(time.time() * 1000)
         try:
             if msg.get("cmd") == "perp_order":
-                await asyncio.to_thread(self.order, str(msg.get("symbol", "")), str(msg.get("side", "")), msg.get("margin"), msg.get("leverage"), now)
+                await asyncio.to_thread(self.order, str(msg.get("symbol", "")), str(msg.get("side", "")), msg.get("margin"), msg.get("leverage"), now,
+                                        msg.get("stop"), msg.get("target"))
+            elif msg.get("cmd") == "perp_levels":
+                await asyncio.to_thread(self.protect, str(msg.get("symbol", "")), msg, now)
             elif msg.get("cmd") == "perp_close":
                 await asyncio.to_thread(self.close, str(msg.get("symbol", "")), msg.get("share", 1), now)
         except Exception as e:      # the exchange did not answer: nothing was written
@@ -411,7 +520,7 @@ class PerpAccount:
                 rows.append({"symbol": s, "side": "long" if p["side"] > 0 else "short", "leverage": p["leverage"], "qty": p["qty"], "entry": p["entry"],
                              "mark": mark, "value": mark * p["qty"], "liquidation": liq, "distance": p["side"] * (mark - liq) / mark if mark else None,
                              "margin": p["margin"], "funding": p["funding"], "pnl": pnl, "roe": pnl / p["margin"] if p["margin"] > 0 else None,
-                             "opened_at": p["opened_at"]})
+                             "opened_at": p["opened_at"], "stop": p["stop"], "target": p["target"]})
             return {"seed": self.cfg["seed"], "equity": self.cash + used + open_pnl, "available": self.cash, "margin": used, "open_pnl": open_pnl,
                     "realized": self.realized, "fees": self.fees, "funding": self.funding, "liquidations": self.liquidations,
                     "positions": rows, "max_positions": self.cfg["max_positions"], "leverages": self.cfg["leverages"],

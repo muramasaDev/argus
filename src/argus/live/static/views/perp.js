@@ -25,7 +25,17 @@ function say(text, kind) { const m = $("pp-msg"); m.textContent = text; m.classN
 // What the order would be if it were filled at the best price. The terminal walks the book, so a large order fills worse.
 const GROUPS = { BTC: "BTC", ETH: "ETH", large: "대형 종목", mid: "중형 종목", small: "소형 종목" };
 
+const typed = (id) => { const v = $(id).value.trim(); return v ? num(v) : null; };      // an empty level is none
 const CLOSES = [["0.5", "절반", "절반 종료"], ["1", "종료", "전량 종료"]];
+
+// The same checks the terminal makes: both levels on their own side of the market, the stop before the liquidation price.
+function wrongLevel(sign, q, liq) {
+  const stop = typed("pp-stop"), target = typed("pp-target");
+  if (stop != null && sign * (stop - (sign > 0 ? q.bid : q.ask)) >= 0) return `손절가는 현재가보다 ${sign > 0 ? "낮아야" : "높아야"} 함`;
+  if (stop != null && sign * (stop - liq) <= 0) return "손절가가 강제 청산가보다 멂";
+  if (target != null && sign * (target - (sign > 0 ? q.ask : q.bid)) <= 0) return `목표가는 현재가보다 ${sign > 0 ? "높아야" : "낮아야"} 함`;
+  return "";
+}
 
 function estimate() {
   const q = state.quote, margin = num($("pp-margin").value), free = state.acct ? state.acct.available : null;
@@ -42,6 +52,7 @@ function estimate() {
   else if (held && held.leverage !== state.lev) out.why = `${held.leverage}배로 보유 중, 같은 배율만 추가`;
   else if (!margin) { out.why = ""; out.hint = "증거금 입력"; }
   else if (size < q.min_qty || out.value < q.min_notional) out.why = "최소 주문 수량 미만";
+  else if (wrongLevel(sign, q, out.liq)) out.why = wrongLevel(sign, q, out.liq);
   else if (free != null && margin * (1 + state.lev * q.fee) > free + 1e-9) out.why = "가용 증거금 부족";
   else out.ok = true;
   return out;
@@ -69,6 +80,11 @@ function drawForm() {
   $("pp-size").textContent = e.size ? `${qty(e.size)} (${usd(e.value)} USDT)` : "--";
   $("pp-liq").textContent = e.liq > 0 ? `${px(e.liq)} USDT (${(Math.abs(e.liq / e.price - 1) * 100).toFixed(1)}%)` : "--";
   $("pp-fee").textContent = e.size ? `${usd(e.fee)} USDT` : q && q.listed ? `${(q.fee * 100).toFixed(3)}%` : "--";
+  for (const k of ["stop", "target"]) {      // what each level would bring, both fees taken off
+    const at = typed("pp-" + k), dd = $(`pp-${k}-pnl`), v = at && e.size ? (long ? 1 : -1) * (at - e.price) * e.size - (e.value + at * e.size) * q.fee : null;
+    $(`pp-${k}-row`).hidden = v == null;
+    if (v != null) { dd.textContent = `${signed(v)} USDT`; dd.className = "num " + pnl(v); }
+  }
   const past = q && q.listed && q.past, rates = past && past[state.side] && past[state.side][String(state.lev)];
   $("pp-past").hidden = !rates;
   if (rates) {
@@ -86,8 +102,8 @@ function drawForm() {
 // The chart, the book and the trades follow this ticket: its contract, the position in it and the liquidation price being estimated.
 function tell(e = estimate()) {
   const p = state.acct && state.acct.enabled ? state.acct.positions.find((x) => x.symbol === state.symbol) : null;
-  const typed = num($("pp-margin").value) > 0 && e.size && e.liq > 0;
-  dispatchEvent(new CustomEvent("argus:ticket", { detail: { on: state.on && !(state.acct && !state.acct.enabled), position: p || null, estimate: typed ? { liq: e.liq } : null } }));
+  const shown = num($("pp-margin").value) > 0 && e.size && e.liq > 0;
+  dispatchEvent(new CustomEvent("argus:ticket", { detail: { on: state.on && !(state.acct && !state.acct.enabled), position: p || null, estimate: shown ? { liq: e.liq, stop: typed("pp-stop"), target: typed("pp-target") } : null } }));
 }
 
 function drawAccount() {
@@ -124,7 +140,7 @@ function drawAccount() {
   $("pp-empty").hidden = a.positions.length > 0;
   $("pp-empty").textContent = a.note || "보유 포지션 없음";
   document.querySelector(".pp-table").hidden = !a.positions.length;
-  const sure = $("pp-rows").querySelector(".pp-close.sure"), keep = sure && sure.dataset.s + sure.dataset.share, at = document.activeElement, focus = at && at.classList.contains("pp-close") ? at.dataset.s + at.dataset.share : "";
+  const sure = $("pp-rows").querySelector(".pp-close.sure"), keep = sure && sure.dataset.s + sure.dataset.share, at = document.activeElement, focus = at && at.matches(".pp-close, .pp-set") ? at.dataset.s + at.dataset.share : "";
   $("pp-rows").replaceChildren(...a.positions.map((p) => {
     const tr = document.createElement("tr"), cell = (text, cls) => { const td = document.createElement("td"); td.textContent = text; td.className = "num" + (cls ? " " + cls : ""); tr.append(td); return td; };
     const first = cell(p.symbol), side = document.createElement("span");
@@ -134,8 +150,16 @@ function drawAccount() {
     cell(qty(p.qty)); cell(px(p.entry)); cell(px(p.mark));
     cell(px(p.liquidation)).title = p.distance == null ? "" : `청산 거리 ${(p.distance * 100).toFixed(1)}%`;
     cell(usd(p.margin));
-    cell(`${signed(p.pnl)} (${p.roe == null ? "--" : (p.roe > 0 ? "+" : "") + (p.roe * 100).toFixed(1) + "%"})`, pnl(p.pnl));
+    const roe = document.createElement("span");
+    roe.className = "pp-roe"; roe.textContent = `(${p.roe == null ? "--" : (p.roe > 0 ? "+" : "") + (p.roe * 100).toFixed(1) + "%"})`;
+    cell(signed(p.pnl), pnl(p.pnl)).append(roe);
     cell(signed(p.funding), pnl(p.funding));
+    const lv = document.createElement("button");
+    lv.type = "button"; lv.className = "pp-set"; lv.dataset.s = p.symbol;
+    if (p.stop == null && p.target == null) lv.textContent = "설정";
+    else lv.append(...[["stop", "손절"], ["target", "목표"]].map(([k, name]) => { const s = document.createElement("span"); s.textContent = `${name} ${p[k] == null ? "--" : px(p[k])}`; return s; }));
+    lv.setAttribute("aria-label", `${p.symbol} 손절가와 목표가 변경`);
+    cell("").append(lv);
     const td = document.createElement("td");
     for (const [share, text, spoken] of CLOSES) {
       const b = document.createElement("button");
@@ -145,10 +169,10 @@ function drawAccount() {
       td.append(b);
     }
     tr.append(td);
-    tr.title = `증거금 ${usd(p.margin)} USDT, 펀딩비 ${signed(p.funding)} USDT`;      // the two columns a narrow panel leaves out
+    tr.title = `수량 ${qty(p.qty)}, 마크 가격 ${px(p.mark)}, 증거금 ${usd(p.margin)} USDT, 펀딩비 ${signed(p.funding)} USDT`;      // the two columns a narrow panel leaves out
     return tr;
   }));
-  if (focus) { const again = [...$("pp-rows").querySelectorAll(".pp-close")].find((b) => b.dataset.s + b.dataset.share === focus); if (again) again.focus(); }
+  if (focus) { const again = [...$("pp-rows").querySelectorAll(".pp-close, .pp-set")].find((b) => b.dataset.s + b.dataset.share === focus); if (again) again.focus(); }
   if (a.last && a.last.ts >= state.sentAt - 2000 && state.sentAt && Date.now() - state.sentAt < 8000) say(a.last.text, a.last.ok ? "done" : "err");
 }
 
@@ -204,11 +228,24 @@ export function init() {
   $("pp-form").addEventListener("submit", (e) => {
     e.preventDefault();
     if ($("pp-send").disabled || !state.symbol) return;
-    if (!send({ cmd: "perp_order", symbol: state.symbol, side: state.side, margin: num($("pp-margin").value), leverage: state.lev })) return;      // not sent: what was typed stays
-    $("pp-margin").value = "";
+    if (!send({ cmd: "perp_order", symbol: state.symbol, side: state.side, margin: num($("pp-margin").value), leverage: state.lev, stop: typed("pp-stop"), target: typed("pp-target") })) return;      // not sent: what was typed stays
+    for (const id of ["pp-margin", "pp-stop", "pp-target"]) $(id).value = "";
     $("tab-perp").click();      // where the position and its close buttons are
     drawForm();
   });
+  for (const id of ["pp-stop", "pp-target", "pp-edit-stop", "pp-edit-target"]) $(id).addEventListener("input", (e) => { e.target.value = e.target.value.replace(/[^0-9.]/g, "").replace(/(\..*)\./g, "$1"); state.sentAt = 0; drawForm(); });
+  // The levels of an open position: the cell opens a line above the table, which the refresh of the rows leaves alone.
+  const editor = $("pp-edit"), shut = () => { editor.hidden = true; const b = $("pp-rows").querySelector(`.pp-set[data-s="${editor.dataset.s}"]`); if (b) b.focus(); };
+  $("pp-rows").addEventListener("click", (e) => {
+    const b = e.target.closest(".pp-set"), p = b && state.acct.positions.find((x) => x.symbol === b.dataset.s);
+    if (!p) return;
+    editor.dataset.s = p.symbol; $("pp-edit-symbol").textContent = p.symbol;
+    $("pp-edit-stop").value = p.stop ?? ""; $("pp-edit-target").value = p.target ?? "";
+    editor.hidden = false; $("pp-edit-stop").focus();
+  });
+  editor.addEventListener("submit", (e) => { e.preventDefault(); if (send({ cmd: "perp_levels", symbol: editor.dataset.s, stop: typed("pp-edit-stop"), target: typed("pp-edit-target") })) shut(); });
+  editor.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.stopPropagation(); shut(); } });
+  $("pp-edit-x").onclick = shut;
   // Closing takes two presses of the same button, the second within three seconds.
   $("pp-rows").addEventListener("click", (e) => {
     const b = e.target.closest(".pp-close");
