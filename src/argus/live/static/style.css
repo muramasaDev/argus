@@ -467,7 +467,7 @@ section.view { display: flex; flex-direction: column; }
 .rv-stat dt { color: var(--faint); font-size: 13px; }
 .rv-stat dd { margin: 0; font-size: 20px; font-weight: 600; color: var(--ink); }
 .rv-stat dd.gain { color: var(--gain); } .rv-stat dd.loss { color: var(--loss); }
-.rv-stat span { color: var(--muted); font-size: 13px; }
+.rv-stat span { color: var(--muted); font-size: 13px; } .rv-stat .rv-part { display: inline-block; margin-right: 8px; white-space: nowrap; }
 .tbl td.ok { color: var(--ok); }
 
 /* chart analysis */

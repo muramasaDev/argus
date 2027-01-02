@@ -142,10 +142,10 @@ async function drawFutures() {
   note.hidden = !d.note; note.textContent = d.note || "";
   const v = d.verdict;
   stats.innerHTML = d.books.map((b) => stat(`${b.leverage}배 자산`, usd(b.equity), pnlClass(b.return),
-    `${fmtPct(b.return)}, 강제 청산 ${b.liquidations}회, 낙폭 ${(b.max_drawdown * 100).toFixed(1)}%`)).join("") +
+    [fmtPct(b.return), `강제 청산 ${b.liquidations}회`, `낙폭 ${(b.max_drawdown * 100).toFixed(1)}%`].map((x) => `<span class="rv-part">${x}</span>`).join(" "))).join("") +
     (d.judged === false ? "" : stat("판정", v ? v.verdict : "대기", "", "1배 장부 기준")) + stat("기록", `${d.days}일`, "", `수수료 ${(d.fee * 100).toFixed(3)}%`);
   table.tHead.innerHTML = `<tr><th class="l">종목</th><th>결합 점수</th><th class="l">방향</th>${wide ? '<th class="l" title="전일 업비트 거래량이 평소보다 크게 늘었으면 매수하지 않습니다 (EXP-051)">거래량</th><th title="음수면 매도 쪽이 냅니다. 그때는 매도하지 않습니다 (EXP-054)">펀딩비</th>' : ""}<th>마크 가격</th>${d.books.map((b) =>
-    `<th title="평가손익과, 마크 가격에서 강제 청산가까지의 거리">${b.leverage}배 손익 (청산 거리)</th>`).join("")}</tr>`;
+    `<th title="평가손익(USDT)과, 마크 가격에서 강제 청산가까지의 거리">${b.leverage}배 손익 (청산 거리)</th>`).join("")}</tr>`;
   const held = (g) => d.books.some((b) => b.positions.some((p) => p.symbol === g.symbol));      // positions first, the rest in the server's order
   table.tBodies[0].replaceChildren(...[...d.signals].sort((a, b) => held(b) - held(a)).map((g) => {
     const tr = document.createElement("tr");
@@ -157,7 +157,7 @@ async function drawFutures() {
     for (const b of d.books) {
       const p = b.positions.find((x) => x.symbol === g.symbol);
       const gap = p && p.mark ? Math.abs(p.liq / p.mark - 1) * 100 : null;
-      cells.push([p ? `${usd(p.pnl, true)} (${gap == null ? "--" : gap.toFixed(1) + "%"})` : "--", "num " + (p ? pnlClass(cents(p.pnl)) : "")]);
+      cells.push([p ? `${usd(p.pnl, true).replace(" USDT", "")} (${gap == null ? "--" : gap.toFixed(1) + "%"})` : "--", "num " + (p ? pnlClass(cents(p.pnl)) : "")]);
     }
     for (const [text, cls] of cells) { const td = tr.insertCell(); td.textContent = text; td.className = cls; }
     return tr;
