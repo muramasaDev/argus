@@ -316,3 +316,21 @@ def test_the_status_lists_each_tier_with_its_pairs_and_liquidation_prices(tmp_pa
     assert p["symbol"] == "S59USDT" and p["hedged"] and p["liq"] == pytest.approx(99.98 * 1.1 - 0.9998) and p["margin"] == pytest.approx(size_of(10) / 10)
     assert st["books"][0]["last_form"]["pairs"] == 6 and st["books"][0]["cost"] is not None and st["verdict"] is None
     json.dumps(st)
+
+
+def test_a_restart_does_not_judge_old_bars_with_the_margin_left_after_later_funding(tmp_path):
+    ex = Exchange()
+    led = book_of(tmp_path, ex)
+    led.step(T0)
+    ex.rate["S59USDT"] = -0.002                                        # the short pays: its margin shrinks and its liquidation price falls
+    ex.high["S59USDT"] = {START + 5 * H: 108.8}                        # at ten times: short of 108.98 on Monday, past the price of Tuesday
+    led.step(START + 7 * H)
+    led.step(START + D + 6 * 60_000)
+    p = led.books[10].pos["S59USDT"]
+    assert p["pqty"] > 0 and hedge.liquidation_price(p["pentry"], p["pqty"], p["margin"], p["mmr"]) < 108.8
+    again = book_of(tmp_path, ex)
+    again.step(START + D + 2 * H)
+    assert again.books[10].pos["S59USDT"]["pqty"] > 0 and again.books[10].liquidations == 0
+    ex.high["S59USDT"][START + D + 3 * H] = 108.8                      # a bar after the last settlement is judged as before
+    again.step(START + D + 5 * H)
+    assert again.books[10].liquidations == 1

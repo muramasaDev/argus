@@ -348,7 +348,9 @@ class HedgeLedger:
         if p["pqty"] <= 0:
             return
         key = (book.leverage, s, p["since"])
-        check_from = max(-(-p["since"] // HOUR_MS) * HOUR_MS, self._checked.get(key, 0))      # bars that began after the position last changed
+        # Bars that began after the position last changed. Those before the last booked settlement were judged, with the margin of their
+        # time, before that line was written: after a restart they must not be judged again with the margin of today.
+        check_from = max(-(-max(p["since"], p["funded_to"]) // HOUR_MS) * HOUR_MS, self._checked.get(key, 0))
         liq, mark, hit = liquidation_price(p["pentry"], p["pqty"], p["margin"], p["mmr"]), self.marks.get(s), None
         for t, _, hi, _lo in hours:
             if t >= check_from and t + HOUR_MS <= now_ms and hi >= liq:
