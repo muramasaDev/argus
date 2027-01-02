@@ -351,6 +351,8 @@ async def _analysis(request: web.Request, compute, perp: bool = False) -> web.Re
     md: MarketData = request.app["market_data"]
     try:
         rows = _closed(await asyncio.to_thread(md.candles, market, unit, count))
+    except NoContract:
+        raise web.HTTPNotFound(text=f"{market} 무기한 계약이 없습니다") from None
     except Exception as e:
         raise web.HTTPBadGateway(text=f"거래소 조회 실패: {type(e).__name__}") from None
     try:
@@ -367,13 +369,15 @@ async def patterns_handler(request: web.Request) -> web.Response:
     q = request.query
     kinds = [k for k in q.get("kinds", "").split(",") if k] or None
     params = _params(q, ("market", "unit", "count", "kinds"))
-    table, unit = request.app["market_data"].outcomes, q.get("unit", "")
+    # EXP-015 measured Upbit won markets, so a perpetual is shown without a past outcome
+    table = request.app["market_data"].outcomes if MARKET_RE.match(q.get("market", "")) else None
+    unit = q.get("unit", "")
     threshold = params.get("threshold", patterns.validate_params({})["threshold"])
 
     def run(rows):
         found = api.detect_patterns(rows, kinds, params)
         return {"patterns": [{**x, "past": outcomes.lookup(table, x, unit, threshold)} for x in found], "note_ko": patterns.NOTE_KO}
-    return await _analysis(request, run)
+    return await _analysis(request, run, perp=True)
 
 
 async def indicator_handler(request: web.Request) -> web.Response:

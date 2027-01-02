@@ -54,9 +54,10 @@
 | `/api/v1/market/logo` | GET | 쿼리 `symbol`(영문 대문자와 숫자, 예: `BTC`) | PNG 이미지. 처음 한 번 거래소의 공개 이미지 주소에서 받아 이 PC의 자료 폴더에 두고 그 뒤로는 디스크에서 보낸다. 이미지가 없으면 404, 형식이 틀리면 400 |
 | `/api/v1/analysis/catalog` | GET | 없음 | 지표와 패턴 매개변수 목록 | |
 | `/api/v1/analysis/live/indicator`, `/api/v1/analysis/live/patterns` | GET | 쿼리 `market`, `tf`(분) | 위와 같음 | 터미널이 보관한 1분 봉(종목당 최대 600개)으로 계산 |
+| `/api/v1/derivs/contracts` | GET | 없음 | `venue`, `contracts`(종목마다 `symbol`, `last`, `change_24h`, `funding_rate`, `open_interest_usd`, `turnover_24h_usd`) | 바이비트 USDT 무기한 전 종목, 거래대금 순. 만기가 있는 선물은 뺀다. 60초 보관 |
 | `/api/v1/derivs/summary` | GET | 쿼리 `symbol`(예: `BTCUSDT`) | `summary`, `oi`, `funding`, `ratio`, `upbit`(업비트 원화 가격, KRW-USDT 가격, 테더 환산 괴리. 업비트에 없는 종목은 `null`) | 바이비트 공개 REST. 요약 5초, 계열 60~300초 캐시 |
 | `/api/v1/derivs/liqmap` | GET | 쿼리 `symbol` | `estimate: true`, 가격 구간 경계, 구간별 롱·숏 추정 금액, 가정한 레버리지, 쓴 시간 수 | 추정값이다. 바이비트 미결제약정 1시간 계열과 1시간 봉 200개로 계산. 60초 캐시 |
-| `/api/v1/derivs/liquidations` | GET | 쿼리 `symbol` | 수집 상태, 합계, 가격대별 금액, 최근 200건 | 프로세스 시작 뒤 받은 체결만. 연결이 끊기면 `since_ms`가 `null` |
+| `/api/v1/derivs/liquidations` | GET | 쿼리 `symbol` | 수집 상태, 합계, 가격대별 금액, 최근 200건 | 프로세스 시작 뒤 받은 체결만. 연결이 끊기면 `since_ms`가 `null` 주요 5종목과 연결 때 고른 알트 200종목만 받는다(`tracked`). |
 
 `/api/v1/research/experiments` 응답의 각 원소는 실험 하나이고 필드는 `id`, `title`, `generated_at`, `final_run`(최종 구간 실행 여부), `counts`, `rows`다(`live/research.py` `summary`). `rows`의 각 행은 `market`, `rule`, `kind`, `val`, `trades`, `verdict`를 가진다. 실험 종류에 따라 행에 다른 값이 더 붙는지는 이 문서에서 전부 대조하지 않았다(미확인).
 
@@ -221,7 +222,7 @@ WebSocket은 30초마다 ping을 보내고 20초 안에 응답이 없으면 끊�
 | `https://api.bybit.com/v5/market/{tickers\|open-interest\|funding/history\|account-ratio}` | 파생 지표 화면 | `live/derivs.py` `_get` | 화면이 열려 있을 때 5초마다 요청하되 캐시 시간 안에서는 호출하지 않음 | 오류는 화면에 502로 표시. 재시도 없음 |
 | `https://api.bybit.com/v5/market/{kline\|tickers\|orderbook\|mark-price-kline\|funding/history\|risk-limit}` | 선물 모의 장부(EXP-037)의 신호, 체결 계산, 펀딩비, 강제 청산 점검 | `live/futures.py` → `derivs._get` | 10분마다 한 번. 4시간 봉은 종목마다 하루 한 번, 호가는 포지션이 바뀔 때만 | 실패한 종목은 그 판단에서 빼고 10분 뒤 다시 본다. 정산을 미루면 원장에 아무것도 쓰지 않는다 |
 | `https://api.bybit.com/v5/market/{instruments-info\|tickers\|funding/history\|orderbook\|mark-price-kline}` | 펀딩비 캐리 관찰 장부(EXP-040, EXP-043)의 종목 목록, 7일 펀딩비, 체결 계산, 펀딩비 정산 | `live/carry.py` → `derivs._get` | 10분마다 전 종목 시세 한 번. 월요일 00:05 UTC 뒤 첫 판단에서 종목 목록 한 번과 후보 종목마다 펀딩비 이력 한 번(2026-12-31 점검에서 222종목, 요청 사이 0.05초), 바뀌는 포지션마다 호가 한 번. 하루 한 번 보유 포지션마다 펀딩비 이력 | 펀딩비 이력 실패가 후보의 5%를 넘으면 그 주 형성을 다음 판단으로 미룬다. 정산을 받지 못한 포지션은 닫지 않고 10분 뒤 다시 본다 |
-| `wss://stream.bybit.com/v5/public/linear` 토픽 `allLiquidation.{심볼}` | 청산 체결 수집(BTC, ETH, XRP, SOL, DOGE) | `live/derivs.py` `keep_streaming` | 상시 연결, 20초 하트비트 | 끊기면 1초부터 60초까지 늘려 가며 재연결. 끊긴 구간은 채우지 않는다. 받은 체결과 연결·끊김 표시는 `data/raw/bybit/liquidations/`에 날짜별로 기록 |
+| `wss://stream.bybit.com/v5/public/linear` 토픽 `allLiquidation.{심볼}` | 청산 체결 수집(BTC, ETH, XRP, SOL, DOGE, 별도 연결로 거래대금 상위 알트 200종목) | `live/derivs.py` `keep_streaming` | 상시 연결, 20초 하트비트 | 끊기면 1초부터 60초까지 늘려 가며 재연결. 끊긴 구간은 채우지 않는다. 받은 체결과 연결·끊김 표시는 `data/raw/bybit/liquidations/`에 날짜별로 기록 |
 
 두 로더 모두 2026년 날짜를 요청하면 `ValueError`를 낸다. 파일의 체크섬은 검증하지 않는다.
 

@@ -1,6 +1,7 @@
 // Chart analysis: indicators computed by the server on closed exchange candles, and mechanical pattern detection.
 // Detection is for monitoring. Its predictive value on this market has not been tested, and the screen says so.
 import { getJson } from "./http.js";
+import { contracts, contractFor, marketFor, coinOf, fmtUsdt } from "./contracts.js";
 import { UNITS, INK, makeChart, getCandles } from "./chartkit.js";
 import * as drawing from "./drawing.js";
 import { markets, fmtPrice, fmtPct, signClass } from "../shell.js";
@@ -20,6 +21,9 @@ function load() {
   try { state = JSON.parse(localStorage.getItem(KEY)); } catch { state = null; }
   state = { market: "KRW-BTC", unit: "15", indicators: ["bollinger"], pane: "rsi", kinds: ["harmonic", "classical"], threshold: 0.01, ...(state || {}) };
 }
+const perp = () => !state.market.startsWith("KRW-");      // a Bybit perpetual is kept by its own code, BTCUSDT
+const price = (v) => (perp() ? fmtUsdt(v) : fmtPrice(v));
+let listed = [];      // the perpetuals, empty until first read
 const save = () => localStorage.setItem(KEY, JSON.stringify(state));
 const q = (params) => new URLSearchParams({ market: state.market, unit: state.unit, count: COUNT, ...params });
 const api = (path, params) => getJson(path, q(params));
@@ -134,13 +138,13 @@ function drawPicked() {
   }
   kit.candles.setMarkers(p.start_time ? [{ time: p.end_time + KST, position: "aboveBar", color: INK.text, shape: "arrowDown", text: p.name_ko }] : []);
   const rows = [["확정 시각", kst(p.confirmed_time) + " KST"]];
-  if (p.prz) { levelLine(p.prz.low, "반전 구간 하단", INK.level); if (p.prz.high !== p.prz.low) levelLine(p.prz.high, "반전 구간 상단", INK.level); rows.push(["반전 구간", `${fmtPrice(p.prz.low)} ~ ${fmtPrice(p.prz.high)}`]); }
-  if (p.neckline != null) { levelLine(p.neckline, "넥라인", INK.level); rows.push(["넥라인", fmtPrice(p.neckline)]); }
+  if (p.prz) { levelLine(p.prz.low, "반전 구간 하단", INK.level); if (p.prz.high !== p.prz.low) levelLine(p.prz.high, "반전 구간 상단", INK.level); rows.push(["반전 구간", `${price(p.prz.low)} ~ ${price(p.prz.high)}`]); }
+  if (p.neckline != null) { levelLine(p.neckline, "넥라인", INK.level); rows.push(["넥라인", price(p.neckline)]); }
   const c = p.convention || {};
   for (const [k, label] of [["target", "관례 목표"], ["target1", "관례 목표 1"], ["target2", "관례 목표 2"], ["stop", "관례 손절"]]) {
     if (c[k] == null) continue;
     levelLine(c[k], label, k === "stop" ? INK.down : INK.gain);
-    rows.push([label, fmtPrice(c[k])]);
+    rows.push([label, price(c[k])]);
   }
   if (p.max_error != null) rows.push(["비율 최대 오차", (p.max_error * 100).toFixed(1) + "%"]);
   for (const [k, v] of Object.entries(p.ratios || {})) rows.push([`비율 ${k}`, v.toFixed(3)]);
@@ -165,7 +169,7 @@ async function drawPatterns(my) {
   found = state.kinds.length ? d.patterns : [];
   picked = keep ? found.findIndex((p) => p.name === keep.name && p.confirmed_time === keep.confirmed_time) : -1;
   if (wantedPattern) { const w = wantedPattern; wantedPattern = null; picked = found.findIndex((p) => p.name === w.name && p.direction === w.direction && (p.breakout_time || p.confirmed_time) === w.at); }
-  const note = root.querySelector(".an-note"); note.textContent = "과거 손실 (EXP-015)"; note.title = d.note_ko;
+  const note = root.querySelector(".an-note"); note.textContent = perp() ? "선물 과거 시험 없음" : "과거 손실 (EXP-015)"; note.title = d.note_ko;
   drawList(); drawPicked();
 }
 
@@ -175,7 +179,7 @@ async function refresh(fit) {
   try {
     const rows = await getCandles(state.market, state.unit, COUNT);
     if (my !== seq) return;
-    kit.setData(rows, fit);
+    kit.setData(rows, fit, perp());
     times = rows.map((c) => c.time + KST);
     msg.hidden = true;
     const slot = `${state.market}|${state.unit}`;      // drawings belong to a market and a timeframe
@@ -185,20 +189,35 @@ async function refresh(fit) {
   requestAnimationFrame(follow);      // after the price scale has taken its width
 }
 
-function drawPrice() {
-  const m = markets().find((x) => x.market === state.market);
+async function drawPrice() {
+  const sym = state.market;
+  let m = markets().find((x) => x.market === sym);
+  if (perp()) {
+    try { const s = (await getJson("/derivs/summary", { symbol: sym })).summary; m = { price: s.last, change: s.change_24h }; } catch { m = null; }
+    if (sym !== state.market) return;
+  }
   const px = root.querySelector(".an-px"), chg = root.querySelector(".an-chg");
-  px.textContent = m ? fmtPrice(m.price) : ""; px.className = "num mc-px an-px " + (m ? signClass(m.change) : "");
-  chg.textContent = m ? fmtPct(m.change) : ""; chg.className = "num mc-chg an-chg " + (m ? signClass(m.change) : "");
+  px.textContent = m ? price(m.price) : ""; px.className = "num mc-px an-px " + (m ? signClass(m.change) : "");
+  chg.textContent = m ? (perp() ? "24시간 " : "") + fmtPct(m.change) : ""; chg.title = perp() ? "24시간 전 대비" : "전일 종가 대비"; chg.className = "num mc-chg an-chg " + (m ? signClass(m.change) : "");
 }
 
 function controls() {
-  const sel = root.querySelector(".an-market");
-  const list = markets();
-  if (list.length && sel.options.length !== list.length) {
-    sel.replaceChildren(...list.map((m) => new Option(`${m.market.slice(4)}  ${m.name}`, m.market)));
-    sel.value = state.market;
-  }
+  const sel = root.querySelector(".an-market"), won = markets();
+  const names = new Map(won.map((m) => [m.market.slice(4), m.name]));
+  const list = perp()
+    ? listed.map((c) => [c.symbol, `${c.symbol.slice(0, -4)}  ${names.get(c.symbol.slice(0, -4)) || names.get(coinOf(c.symbol)) || ""}`]).sort((a, b) => a[0].localeCompare(b[0]))
+    : won.map((m) => [m.market, `${m.market.slice(4)}  ${m.name}`]);
+  const slot = perp() + "|" + list.length;
+  if (list.length && sel.dataset.slot !== slot) { sel.replaceChildren(...list.map(([v, text]) => new Option(text, v))); sel.dataset.slot = slot; }
+  sel.value = state.market;
+  // The venue that does not list this coin cannot be picked. Until a list has arrived nothing is ruled out.
+  const other = perp() ? marketFor(state.market, won) : contractFor(state.market, listed), known = perp() ? won.length : listed.length;
+  root.querySelectorAll(".an-venue button").forEach((b) => {
+    const on = (b.dataset.v === "perp") === perp();
+    b.setAttribute("aria-pressed", String(on));
+    b.disabled = !on && !!known && !other;
+    b.title = b.disabled ? (perp() ? "업비트 원화 시장에 없는 종목" : "바이비트 무기한이 없는 종목") : b.dataset.v === "perp" ? "바이비트 USDT 무기한" : "업비트 원화 현물";
+  });
   const press = (group, test) => root.querySelectorAll(`${group} button`).forEach((b) => b.setAttribute("aria-pressed", test(b)));
   press(".an-units", (b) => b.dataset.u === state.unit);
   press(".an-kinds", (b) => state.kinds.includes(b.dataset.k));
@@ -237,8 +256,9 @@ export function open(market, unit, threshold, pattern = null) {
 addEventListener("argus:selected", (e) => {
   if (e.auto) return;      // a reconnect, not a choice: the market picked here stays
   if (!state) load();
-  if (state.market === e.detail) return;
-  open(e.detail, state.unit, state.threshold);
+  const next = (perp() && contractFor(e.detail, listed)) || e.detail;      // futures stay futures where the coin has a contract
+  if (state.market === next) return;
+  open(next, state.unit, state.threshold);
   if (kit && document.body.dataset.view === "analysis") { controls(); refresh(true); }
 });
 
@@ -248,6 +268,7 @@ export async function mount(el) {
   el.innerHTML = `
     <header class="view-bar">
       <h1>차트</h1>
+      <div class="sgroup an-venue" role="group" aria-label="시장"><button type="button" data-v="spot">현물</button><button type="button" data-v="perp">선물</button></div>
       <select class="mc-market an-market" aria-label="종목"></select>
       <span class="an-quote"><span class="num mc-px an-px"></span><span class="num mc-chg an-chg"></span></span>
       <div class="sgroup an-units" role="group" aria-label="봉 주기">${UNITS.map(([u, l]) => `<button data-u="${u}">${l}</button>`).join("")}</div>
@@ -311,7 +332,16 @@ export async function mount(el) {
   if (state.pane && !meta(state.pane)) state.pane = "";
   add.onchange = () => { if (add.value && !state.indicators.includes(add.value)) state.indicators.push(add.value); add.value = ""; save(); controls(); refresh(false); };
   pane.onchange = () => { state.pane = pane.value; save(); refresh(false); };
-  el.querySelector(".an-market").onchange = (e) => { state.market = e.target.value; picked = -1; save(); drawPrice(); refresh(true); };
+  const pick = (market) => { state.market = market; picked = -1; save(); controls(); refresh(true); };
+  el.querySelector(".an-market").onchange = (e) => pick(e.target.value);
+  el.querySelectorAll(".an-venue button").forEach((b) => (b.onclick = async () => {
+    if ((b.dataset.v === "perp") === perp()) return;
+    const from = state.market;
+    try { listed = await contracts(); } catch (e) { const m = el.querySelector(".an-msg"); m.hidden = false; m.textContent = "선물 종목 조회 실패: " + e.message; return; }
+    const to = perp() ? marketFor(from, markets()) : contractFor(from, listed);
+    if (from === state.market) { if (to) pick(to); else controls(); }
+  }));
+  contracts().then((c) => { listed = c; controls(); }, () => {});
   el.querySelectorAll(".an-units button").forEach((b) => (b.onclick = () => { state.unit = b.dataset.u; picked = -1; save(); controls(); refresh(true); }));
   el.querySelectorAll(".an-kinds button").forEach((b) => (b.onclick = () => {
     state.kinds = state.kinds.includes(b.dataset.k) ? state.kinds.filter((k) => k !== b.dataset.k) : [...state.kinds, b.dataset.k];

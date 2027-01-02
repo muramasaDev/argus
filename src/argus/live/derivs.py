@@ -22,10 +22,12 @@ from aiohttp import web
 
 REST = "https://api.bybit.com/v5/market"
 STREAM = "wss://stream.bybit.com/v5/public/linear"
-SYMBOL_RE = re.compile(r"^[A-Z0-9]{2,15}USDT$")
+SYMBOL_RE = re.compile(r"^[A-Z0-9]{1,20}USDT$")
 SYMBOLS = ("BTCUSDT", "ETHUSDT", "XRPUSDT", "SOLUSDT", "DOGEUSDT")
+WIDE = 200          # contracts beside SYMBOLS whose liquidations are received too, the largest by turnover when the stream connects
 KEEP = 5000
-TTL_S = {"summary": 5.0, "oi": 60.0, "funding": 300.0, "ratio": 60.0, "bars": 60.0}
+WIDE_KEEP = 20000
+TTL_S = {"summary": 5.0, "oi": 60.0, "funding": 300.0, "ratio": 60.0, "bars": 60.0, "contracts": 60.0}
 LEVERAGES = (10, 25, 50, 100)      # assumed for the estimated map; the real mix is not public
 
 
@@ -45,6 +47,16 @@ def parse_summary(result: dict) -> dict:
             "change_24h": f("price24hPcnt"), "funding_rate": f("fundingRate"),
             "next_funding_ms": int(t["nextFundingTime"]) if t.get("nextFundingTime") else None,
             "open_interest": f("openInterest"), "open_interest_usd": f("openInterestValue"), "turnover_24h_usd": f("turnover24h")}
+
+
+def parse_contracts(result: dict) -> list[dict]:
+    """Every USDT perpetual in the all-ticker answer, the largest by turnover first. Dated futures carry a dash and are left out."""
+    rows = []
+    for t in result["list"]:
+        if SYMBOL_RE.match(t["symbol"]) and t.get("deliveryTime") in (None, "", "0"):
+            x = parse_summary({"list": [t]})
+            rows.append({k: x[k] for k in ("symbol", "last", "change_24h", "funding_rate", "open_interest_usd", "turnover_24h_usd")})
+    return sorted(rows, key=lambda x: -(x["turnover_24h_usd"] or 0.0))
 
 
 def parse_series(kind: str, result: dict) -> list[list[float]]:
@@ -117,11 +129,12 @@ def price_buckets(rows: list[dict], bins: int = 24) -> dict:
 
 
 class Derivs:
-    def __init__(self, symbols=SYMBOLS, get=_get, clock=time.monotonic, record_dir: Path | None = None):
+    def __init__(self, symbols=SYMBOLS, get=_get, clock=time.monotonic, record_dir: Path | None = None, pick=None, keep: int = KEEP):
         self.symbols, self._get, self._clock = tuple(symbols), get, clock
+        self._pick = pick                            # names the symbols at every connection; None keeps the fixed ones
         self._dir = record_dir                       # liquidation prints are appended here; no free source has their history
         self._cache: dict[tuple, tuple[float, object]] = {}
-        self.liquidations: deque[dict] = deque(maxlen=KEEP)
+        self.liquidations: deque[dict] = deque(maxlen=keep)
         self.stream_since_ms: int | None = None      # start of the current uninterrupted collection
         self.stream_state = "연결 전"
         self.record_error: str | None = None
@@ -137,6 +150,9 @@ class Derivs:
     def summary(self, symbol: str) -> dict:
         return self._cached(("summary", symbol), TTL_S["summary"],
                             lambda: parse_summary(self._get("tickers", {"category": "linear", "symbol": symbol})))
+
+    def contracts(self) -> list[dict]:
+        return self._cached(("contracts",), TTL_S["contracts"], lambda: parse_contracts(self._get("tickers", {"category": "linear"})))
 
     def series(self, symbol: str, kind: str) -> list[list[float]]:
         path, params = {
@@ -170,10 +186,12 @@ class Derivs:
         pause = 1.0
         while True:
             try:
+                if self._pick:
+                    self.symbols = tuple(await asyncio.to_thread(self._pick))
                 async with aiohttp.ClientSession() as session, session.ws_connect(STREAM, heartbeat=20) as ws:
                     await ws.send_json({"op": "subscribe", "args": [f"allLiquidation.{s}" for s in self.symbols]})
                     self.stream_since_ms, self.stream_state, pause = int(time.time() * 1000), "수신 중", 1.0
-                    self.record([{"type": "connected"}])      # marks where an uninterrupted stretch begins
+                    self.record([{"type": "connected", **({"symbols": list(self.symbols)} if self._pick else {})}])      # marks where an uninterrupted stretch begins
                     async for m in ws:
                         if m.type != aiohttp.WSMsgType.TEXT:
                             break
@@ -191,6 +209,26 @@ class Derivs:
             pause = min(pause * 2, 60.0)
 
 
+def wide_stream(main: Derivs, record_dir: Path | None) -> Derivs:
+    """A second connection for the altcoins. EXP-035 reads the folder of the first one, so nothing is added there."""
+    def pick() -> list[str]:
+        return [x["symbol"] for x in main.contracts() if x["symbol"] not in main.symbols][:WIDE]
+    return Derivs(symbols=(), record_dir=record_dir, pick=pick, keep=WIDE_KEEP)
+
+
+def upbit_unit(symbol: str, listed) -> tuple[str, int]:
+    """The won market of a contract and how many coins one contract unit holds: 1000PEPEUSDT is a thousand PEPE."""
+    base = symbol.removesuffix("USDT")
+    if "KRW-" + base not in listed:
+        m = re.match(r"^(10{3,})([A-Z].*)$", base) or re.match(r"^(.*[A-Z])(10{3,})$", base)
+        if m:
+            a, b = m.groups()
+            coin, n = (b, a) if a.isdigit() else (a, b)
+            if "KRW-" + coin in listed:
+                return "KRW-" + coin, int(n)
+    return "KRW-" + base, 1
+
+
 def tether_gap(symbol: str, summary: dict, tickers: list[dict]) -> dict | None:
     """Upbit's won price against the Bybit index price turned into won at Upbit's own KRW-USDT price.
 
@@ -198,11 +236,12 @@ def tether_gap(symbol: str, summary: dict, tickers: list[dict]) -> dict | None:
     None when Upbit does not list the coin or a price is missing.
     """
     by = {t["market"]: t["price"] for t in tickers}
-    krw, usdt = by.get("KRW-" + symbol.removesuffix("USDT")), by.get("KRW-USDT")
+    market, units = upbit_unit(symbol, by)
+    krw, usdt = by.get(market), by.get("KRW-USDT")
     ref = summary.get("index") or summary.get("last")
     if not krw or not usdt or not ref:
         return None
-    return {"krw": krw, "usdt_krw": usdt, "gap": krw / (ref * usdt) - 1}
+    return {"krw": krw, "usdt_krw": usdt, "gap": krw * units / (ref * usdt) - 1}
 
 
 def _symbol(request: web.Request) -> str:
@@ -216,6 +255,22 @@ def _json(o) -> web.Response:
     return web.json_response(o, dumps=lambda x: json.dumps(x, ensure_ascii=False))
 
 
+def _failed(symbol: str, e: Exception) -> web.HTTPException:
+    """The exchange refusing the symbol is told apart from a request that failed."""
+    if isinstance(e, RuntimeError) and "symbol" in str(e).lower():
+        return web.HTTPNotFound(text=f"{symbol} 무기한 계약이 없습니다")
+    return web.HTTPBadGateway(text=f"바이비트 조회 실패: {type(e).__name__}")
+
+
+async def contracts_handler(request: web.Request) -> web.Response:
+    d: Derivs = request.app["derivs"]
+    try:
+        rows = await asyncio.to_thread(d.contracts)
+    except Exception as e:
+        raise web.HTTPBadGateway(text=f"바이비트 조회 실패: {type(e).__name__}") from None
+    return _json({"venue": "Bybit USDT 무기한", "contracts": rows})
+
+
 async def summary_handler(request: web.Request) -> web.Response:
     d: Derivs = request.app["derivs"]
     symbol = _symbol(request)
@@ -224,7 +279,7 @@ async def summary_handler(request: web.Request) -> web.Response:
         for kind in ("oi", "funding", "ratio"):
             body[kind] = await asyncio.to_thread(d.series, symbol, kind)
     except Exception as e:
-        raise web.HTTPBadGateway(text=f"바이비트 조회 실패: {type(e).__name__}") from None
+        raise _failed(symbol, e) from None
     md = request.app.get("market_data")
     body["upbit"] = tether_gap(symbol, body["summary"], md.tickers if md else [])
     return _json({"venue": "Bybit USDT 무기한", "symbols": list(d.symbols), **body})
@@ -233,6 +288,9 @@ async def summary_handler(request: web.Request) -> web.Response:
 async def liquidations_handler(request: web.Request) -> web.Response:
     d: Derivs = request.app["derivs"]
     symbol = _symbol(request)
+    wide = request.app.get("derivs_wide")
+    if wide and symbol in wide.symbols:
+        d = wide
     rows = [r for r in d.liquidations if r["symbol"] == symbol]
     return _json({"symbol": symbol, "state": d.stream_state, "since_ms": d.stream_since_ms, "tracked": symbol in d.symbols,
                   "count": len(rows), "long_usd": sum(r["usd"] for r in rows if r["side"] == "long"),
@@ -247,7 +305,7 @@ async def liqmap_handler(request: web.Request) -> web.Response:
         last = (await asyncio.to_thread(d.summary, symbol))["last"]
         oi, bars = await asyncio.to_thread(d.series, symbol, "oi"), await asyncio.to_thread(d.bars, symbol)
     except Exception as e:
-        raise web.HTTPBadGateway(text=f"바이비트 조회 실패: {type(e).__name__}") from None
+        raise _failed(symbol, e) from None
     if not last:
         raise web.HTTPBadGateway(text="바이비트 조회 실패: 가격 없음")
     return _json({"symbol": symbol, "estimate": True, **estimate_liq_map(oi, bars, last)})
@@ -255,4 +313,4 @@ async def liqmap_handler(request: web.Request) -> web.Response:
 
 def routes() -> list[tuple[str, str, object]]:
     return [("GET", "/api/v1/derivs/summary", summary_handler), ("GET", "/api/v1/derivs/liquidations", liquidations_handler),
-            ("GET", "/api/v1/derivs/liqmap", liqmap_handler)]
+            ("GET", "/api/v1/derivs/liqmap", liqmap_handler), ("GET", "/api/v1/derivs/contracts", contracts_handler)]

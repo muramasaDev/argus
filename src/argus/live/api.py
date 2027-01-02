@@ -35,6 +35,7 @@ DOC: dict[str, tuple[str, str]] = {
     "/analysis/live/indicator": ("analysis", "터미널의 1분 봉으로 계산한 지표 값"),
     "/analysis/live/patterns": ("analysis", "터미널의 1분 봉에서 찾은 패턴"),
     "/derivs/summary": ("derivs", "미결제약정, 펀딩비, 롱·숏 비율"),
+    "/derivs/contracts": ("derivs", "바이비트 USDT 무기한 전 종목의 가격, 펀딩비, 거래대금"),
     "/derivs/liquidations": ("derivs", "수집한 강제 청산 체결"),
     "/derivs/liqmap": ("derivs", "레버리지 가정에 따른 청산 가격대 추정"),
     "/paper/trades": ("paper", "모의 계좌의 청산 거래와 요약"),

@@ -106,7 +106,7 @@ export function pane(cfg, save, onClose) {
         try { rows = await getCandles(asked, cfg.unit, full ? 300 : 3); }
         catch (e) { if (!full || e.status !== 404 || asked === cfg.market || seq !== req) throw e; unlisted = true; rows = await getCandles(cfg.market, cfg.unit, 300); }
         if (!alive || seq !== req) return;                 // the cell was closed or switched to another market meanwhile
-        if (full) { kit.setData(rows, true); draw.use(code(), cfg.unit); loaded = true; bars = rows; }
+        if (full) { kit.setData(rows, true, asked !== cfg.market && !unlisted); draw.use(code(), cfg.unit); loaded = true; bars = rows; }
         else if (rows.length && bars.length && rows[0].time > bars[bars.length - 1].time) return cell.reload(true);      // away for longer than the short refresh covers
         else { kit.merge(rows); const from = rows.length ? rows[0].time : Infinity; bars = [...bars.filter((b) => b.time < from), ...rows]; }
         cell.quote();

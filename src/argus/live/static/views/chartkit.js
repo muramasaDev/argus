@@ -1,3 +1,4 @@
+import { usdtDigits } from "./contracts.js";
 import { getJson } from "./http.js";
 // Candle chart factory shared by the multi-chart and analysis views.
 // Times from the server are bar-open UTC seconds; the axis is shown in KST like the rest of the terminal.
@@ -34,6 +35,12 @@ export function priceFormat(px) {
   return { type: "custom", minMove: 1 / 10 ** precision, formatter: (v) => v.toLocaleString("ko-KR", digits) };
 }
 
+// The same for a price in USDT, whose ticks are far finer than a won's.
+function usdtFormat(px) {
+  const d = usdtDigits(px), digits = { minimumFractionDigits: d, maximumFractionDigits: d };
+  return { type: "custom", minMove: 10 ** -d, formatter: (v) => v.toLocaleString("en-US", digits) };
+}
+
 export function makeChart(el) {
   const up = css("--up"), down = css("--down"), grid = css("--line-soft");
   const chart = LW.createChart(el, {
@@ -49,12 +56,12 @@ export function makeChart(el) {
   const volume = chart.addHistogramSeries({ priceFormat: { type: "volume" }, priceScaleId: "vol", lastValueVisible: false, priceLineVisible: false });
   chart.priceScale("vol").applyOptions({ scaleMargins: { top: 0.82, bottom: 0 } });
   const overlays = new Map();   // id -> line series
-  let rows = [];
+  let rows = [], usdt = false;
 
-  function setData(next, fit) {
-    rows = next;
+  function setData(next, fit, inUsdt = usdt) {
+    rows = next; usdt = inUsdt;
     if (!rows.length) { candles.setData([]); volume.setData([]); return; }
-    candles.applyOptions({ priceFormat: priceFormat(rows[rows.length - 1].close) });
+    candles.applyOptions({ priceFormat: (usdt ? usdtFormat : priceFormat)(rows[rows.length - 1].close) });
     candles.setData(rows.map((c) => ({ time: c.time + KST, open: c.open, high: c.high, low: c.low, close: c.close })));
     volume.setData(rows.map((c) => ({ time: c.time + KST, value: c.volume, color: c.close >= c.open ? tint(INK.upRgb, 0.42) : tint(INK.downRgb, 0.42) })));
     for (const [id, o] of overlays) o.series.setData(o.compute(rows));

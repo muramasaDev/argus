@@ -463,3 +463,71 @@ def test_market_data_asks_for_the_lift_once_per_bar_and_market():
     md.lift("KRW-AAA")
     assert len(asked) == 3 and all(k[1] == int(clock[0].timestamp()) // 900 for k in md._lift)
 
+
+
+def _ticker(symbol, turnover, **more):
+    return {"symbol": symbol, "lastPrice": "2", "price24hPcnt": "0.01", "fundingRate": "0.0001", "openInterestValue": "5", "turnover24h": str(turnover), **more}
+
+
+def test_contract_list_holds_perpetuals_only_largest_first():
+    from argus.live import derivs
+
+    rows = derivs.parse_contracts({"list": [_ticker("HUSDT", 1), _ticker("BTCUSDT-26MAR27", 99), _ticker("BTCPERP", 99), _ticker("OLDUSDT", 99, deliveryTime="1800000000000"),
+                                            _ticker("1000PEPEUSDT", 7, deliveryTime="0")]})
+    assert [r["symbol"] for r in rows] == ["1000PEPEUSDT", "HUSDT"]
+    assert rows[0] == {"symbol": "1000PEPEUSDT", "last": 2.0, "change_24h": 0.01, "funding_rate": 0.0001, "open_interest_usd": 5.0, "turnover_24h_usd": 7.0}
+
+
+def test_the_altcoin_liquidation_stream_leaves_the_registered_one_alone(tmp_path):
+    from argus.live import derivs
+
+    names = [*derivs.SYMBOLS, *(f"C{i}USDT" for i in range(300))]
+    main = derivs.Derivs(get=lambda path, params: {"list": [_ticker(s, 1000 - i) for i, s in enumerate(names)]}, record_dir=tmp_path / "liquidations")
+    wide = derivs.wide_stream(main, tmp_path / "liquidations-alts")
+    picked = wide._pick()
+    assert len(picked) == derivs.WIDE and picked[0] == "C0USDT" and not set(picked) & set(derivs.SYMBOLS)
+    assert main.symbols == derivs.SYMBOLS and main._pick is None
+    wide.record([{"type": "connected"}], now_ms=1_800_000_000_000)
+    assert not (tmp_path / "liquidations").exists() and len(list((tmp_path / "liquidations-alts").iterdir())) == 1
+
+
+def test_tether_gap_counts_the_coins_in_a_by_the_thousand_contract():
+    from argus.live import derivs
+
+    t = [{"market": "KRW-PEPE", "price": 0.03}, {"market": "KRW-SHIB", "price": 0.03}, {"market": "KRW-USDT", "price": 1500.0}]
+    for symbol in ("1000PEPEUSDT", "SHIB1000USDT"):
+        assert derivs.tether_gap(symbol, {"index": 0.02}, t)["gap"] == pytest.approx(0.0)
+    assert derivs.upbit_unit("1000PEPEUSDT", {"KRW-1000PEPE"}) == ("KRW-1000PEPE", 1)      # a coin really listed under that name
+    assert derivs.upbit_unit("1INCHUSDT", {"KRW-1INCH"}) == ("KRW-1INCH", 1)
+
+
+def test_an_unknown_contract_is_404_and_a_failed_request_502():
+    from argus.live import derivs
+
+    assert derivs._failed("XUSDT", RuntimeError("Bybit tickers: params error: symbol invalid")).status == 404
+    assert derivs._failed("XUSDT", RuntimeError("Bybit tickers: too many visits")).status == derivs._failed("XUSDT", OSError("x")).status == 502
+
+
+def test_patterns_on_a_perpetual_carry_no_past_outcome():
+    import asyncio
+    import json
+    from types import SimpleNamespace
+
+    from argus.live import market_api as m
+
+    rows = _double_bottom_candles()
+    md = m.MarketData(get=lambda *a: [], clock=lambda: 0.0)
+    md.candles = lambda market, unit, count: rows
+    md.outcomes = {"thresholds": {"60m": 0.02}, "cells": {}, "from": "x", "before": "y"}
+    seen = []
+    from argus.analysis import outcomes
+    real = outcomes.lookup
+    outcomes.lookup = lambda table, *a: seen.append(table) or real(None, *a)
+    try:
+        for market in ("KRW-BTC", "BTCUSDT"):
+            q = {"market": market, "unit": "60", "count": "100", "kinds": "classical", "threshold": "0.02"}
+            body = json.loads(asyncio.run(m.patterns_handler(SimpleNamespace(query=q, app={"market_data": md}))).body)
+            assert body["patterns"] and body["market"] == market
+    finally:
+        outcomes.lookup = real
+    assert md.outcomes in seen and None in seen and seen[0] is md.outcomes and seen[-1] is None

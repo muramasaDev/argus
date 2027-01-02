@@ -695,6 +695,7 @@ async def _start(app: web.Application) -> None:
         app["tasks"].append(asyncio.create_task(app["market_data"].keep_checking_surge()))
     if app.get("derivs"):
         app["tasks"].append(asyncio.create_task(app["derivs"].keep_streaming()))
+        app["tasks"].append(asyncio.create_task(app["derivs_wide"].keep_streaming()))
     if app.get("shadow"):
         app["tasks"].append(asyncio.create_task(app["shadow"].keep_running()))
     if app.get("futures"):
@@ -795,6 +796,7 @@ def make_app(engine: Engine, port: int, account=None, liquidation_dir: Path | No
     from argus.live import derivs
 
     app["derivs"] = derivs.Derivs(record_dir=liquidation_dir)
+    app["derivs_wide"] = derivs.wide_stream(app["derivs"], liquidation_dir.with_name("liquidations-alts") if liquidation_dir else None)
     app["liquidation_dir"] = liquidation_dir
     from argus.live import shadow
 
