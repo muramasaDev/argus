@@ -57,6 +57,8 @@ def _rows_exp014(res: dict) -> list[dict]:
 
 EVENT = {"fomc": "FOMC", "cpi": "CPI"}
 PATTERN = {"H": "하모닉 상승형", "D": "이중 바닥", "I": "역헤드앤숄더"}
+PERP_PATTERN = {("short", "H"): "하모닉 하락형 매도", ("short", "D"): "이중 천장 매도", ("short", "I"): "헤드앤숄더 매도",
+                ("long", "H"): "하모닉 상승형 매수", ("long", "D"): "이중 바닥 매수", ("long", "I"): "역헤드앤숄더 매수"}
 GROUP = {"top": "거래대금 1~20위", "lower": "거래대금 21~60위"}
 WINDOW = {"d1_7": "상장 다음 날부터 7일", "d1_30": "상장 다음 날부터 30일", "d31_61": "상장 31일째부터 30일",
           "d61_91": "상장 61 ~ 91일", "d91_121": "상장 91 ~ 121일", "d121_181": "상장 121 ~ 181일"}
@@ -79,6 +81,9 @@ def _rows_cells(exp_id: str, res: dict) -> list[dict]:
                    "val": _mean(v), "trades": v.get("trades")}
         elif exp_id == "EXP-015":
             row = {"market": "BTC·ETH·알트 상위 20", "rule": f"{PATTERN[c['cell']]} ({c['timeframe']} 봉)", "kind": "건당 순수익률",
+                   "val": _mean(v), "trades": v.get("trades")}
+        elif exp_id == "EXP-059":
+            row = {"market": "바이낸스 USDT 무기한 30종목", "rule": f"{PERP_PATTERN[c['side'], c['cell']]} (60m 봉)", "kind": "건당 순수익률",
                    "val": _mean(v), "trades": v.get("trades")}
         elif exp_id == "EXP-019":
             row = {"market": c["market"].replace("KRW-", ""), "rule": f"프리미엄 {'상위' if c['side'] == 'high' else '하위'} 10%인 날, {c['horizon_days']}일 뒤",
@@ -121,7 +126,7 @@ def _rows(exp_id: str, res: dict) -> list[dict]:
         return _rows_exp010(res)
     if exp_id == "EXP-014":
         return _rows_exp014(res)
-    if exp_id in ("EXP-011", "EXP-012", "EXP-013", "EXP-015", "EXP-016", "EXP-017", "EXP-018", "EXP-019", "EXP-020", "EXP-032", "EXP-034", "EXP-051", "EXP-052", "EXP-053", "EXP-056"):
+    if exp_id in ("EXP-011", "EXP-012", "EXP-013", "EXP-015", "EXP-016", "EXP-017", "EXP-018", "EXP-019", "EXP-020", "EXP-032", "EXP-034", "EXP-051", "EXP-052", "EXP-053", "EXP-056", "EXP-059"):
         return _rows_cells(exp_id, res)
     if exp_id == "EXP-025":      # no mean before the registered count: the row shows progress only
         return [{"market": "선물 신규 상장 (2027년~)", "rule": "둘째 날 공매도 + BTC 매수, 30일 보유, 손절 1.5배 (전진 기록)", "kind": "건당 평균 순수익",
@@ -269,6 +274,7 @@ TITLES = {
     "EXP-054": "거래량이 튄 코인 하루 매도·나머지 매수 (비용·펀딩비 포함)",
     "EXP-056": "거래대금이 먼저 늘어난 15분 봉 뒤의 급등 비율과 다음 60분 (예측 연구)",
     "EXP-057": "선물 10배 모의 장부 규칙의 과거 시험 (30종목, 1배와 10배)",
+    "EXP-059": "선물에서 차트 패턴 뒤의 손익 (하락형 매도, 상승형 매수)",
 }
 
 

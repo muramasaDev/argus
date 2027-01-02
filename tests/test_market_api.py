@@ -61,7 +61,7 @@ def test_perpetual_candles_use_the_same_shape_and_only_where_allowed():
         with pytest.raises(kind):
             m.fetch_perp_candles("XYZUSDT", "1", 2, refuse)
     assert m.parse_candle_query({"market": "BTCUSDT"}, perp=True) == ("BTCUSDT", "1", 300)
-    for bad in ("BTCUSDT", "BTC-USDT", "btcusdt"):                     # a pattern's past outcomes were measured on Upbit: no perpetual there
+    for bad in ("BTCUSDT", "BTC-USDT", "btcusdt"):                     # only the routes that ask for it accept a perpetual
         with pytest.raises(web.HTTPBadRequest):
             m.parse_candle_query({"market": bad})
 
@@ -508,7 +508,7 @@ def test_an_unknown_contract_is_404_and_a_failed_request_502():
     assert derivs._failed("XUSDT", RuntimeError("Bybit tickers: too many visits")).status == derivs._failed("XUSDT", OSError("x")).status == 502
 
 
-def test_patterns_on_a_perpetual_carry_no_past_outcome():
+def test_each_market_is_shown_beside_its_own_past_outcome():
     import asyncio
     import json
     from types import SimpleNamespace
@@ -519,6 +519,7 @@ def test_patterns_on_a_perpetual_carry_no_past_outcome():
     md = m.MarketData(get=lambda *a: [], clock=lambda: 0.0)
     md.candles = lambda market, unit, count: rows
     md.outcomes = {"thresholds": {"60m": 0.02}, "cells": {}, "from": "x", "before": "y"}
+    md.perp_outcomes = {**md.outcomes, "exp": "EXP-059"}
     seen = []
     from argus.analysis import outcomes
     real = outcomes.lookup
@@ -530,4 +531,4 @@ def test_patterns_on_a_perpetual_carry_no_past_outcome():
             assert body["patterns"] and body["market"] == market
     finally:
         outcomes.lookup = real
-    assert md.outcomes in seen and None in seen and seen[0] is md.outcomes and seen[-1] is None
+    assert seen[0] is md.outcomes and seen[-1] is md.perp_outcomes

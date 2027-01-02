@@ -52,6 +52,17 @@ def test_only_what_the_experiment_traded_gets_a_row(tmp_path):
     assert look({"kind": "candlestick", "name": "hammer", "direction": "bullish"}) is None
 
 
+def test_perpetuals_have_both_directions_on_the_hourly_bar_only():
+    t = outcomes.load(Path("docs/experiments/EXP-059/results.json"))
+    assert len(t["cells"]) == 6 and t["thresholds"] == {"60m": 0.02}
+    top = {"kind": "classical", "name": "double_top", "direction": "bearish", "status": "breakout"}
+    row = outcomes.lookup(t, top, "60", 0.02)
+    assert (row["exp"], row["cell"], row["trades"], row["verdict"]) == ("EXP-059", "D", 4249, "기각")
+    assert outcomes.lookup(t, {**HARMONIC, "direction": "bearish"}, "60", 0.02)["trades"] == 338
+    assert outcomes.lookup(t, HARMONIC, "60", 0.02)["trades"] == 418
+    assert outcomes.lookup(t, top, "15", 0.01) is None and outcomes.lookup(t, {**top, "status": "confirmed"}, "60", 0.02) is None
+
+
 def test_a_missing_broken_or_foreign_file_gives_no_table(tmp_path):
     assert outcomes.load(tmp_path / "none.json") is None
     (tmp_path / "bad.json").write_text("{", encoding="utf-8")
@@ -62,7 +73,7 @@ def test_a_missing_broken_or_foreign_file_gives_no_table(tmp_path):
 
 def test_the_committed_result_loads_with_its_six_cells():
     t = outcomes.load(REAL)
-    assert sorted(t["cells"]) == [(tf, c) for tf in ("15m", "60m") for c in ("D", "H", "I")]
+    assert sorted(t["cells"]) == [(tf, "bullish", c) for tf in ("15m", "60m") for c in ("D", "H", "I")]
     assert t["thresholds"] == {"15m": 0.01, "60m": 0.02} and t["before"] == "2026-01-01"
     row = outcomes.lookup(t, HARMONIC, "15", 0.01)
     assert row["trades"] == 979 and round(row["target_share"], 4) == 0.7855 and round(row["net"], 6) == -0.004632

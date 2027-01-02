@@ -110,6 +110,7 @@ class MarketData:
         self._candles: dict[tuple, tuple[float, list]] = {}
         self.scans: dict[tuple, tuple[float, dict]] = {}
         self.outcomes: dict | None = None           # EXP-015 result, set by the engine; None hides the past-outcome fields
+        self.perp_outcomes: dict | None = None      # the same for perpetuals, EXP-059
         self.scan_lock = asyncio.Lock()
         self.priority: list[str] = []                # markets whose listing age is looked up first
         self._day_candles: dict[str, int] = {}       # market -> daily candles seen, asked for at most YOUNG_DAYS + 1
@@ -369,8 +370,9 @@ async def patterns_handler(request: web.Request) -> web.Response:
     q = request.query
     kinds = [k for k in q.get("kinds", "").split(",") if k] or None
     params = _params(q, ("market", "unit", "count", "kinds"))
-    # EXP-015 measured Upbit won markets, so a perpetual is shown without a past outcome
-    table = request.app["market_data"].outcomes if MARKET_RE.match(q.get("market", "")) else None
+    # EXP-015 measured Upbit won markets, EXP-059 perpetuals: each market is shown beside its own
+    md = request.app["market_data"]
+    table = md.outcomes if MARKET_RE.match(q.get("market", "")) else md.perp_outcomes
     unit = q.get("unit", "")
     threshold = params.get("threshold", patterns.validate_params({})["threshold"])
 

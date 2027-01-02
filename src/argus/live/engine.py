@@ -790,6 +790,7 @@ def make_app(engine: Engine, port: int, account=None, liquidation_dir: Path | No
 
     app["market_data"] = market_api.MarketData()
     app["market_data"].outcomes = outcomes.load(Path("docs/experiments/EXP-015/results.json"))
+    app["market_data"].perp_outcomes = outcomes.load(Path("docs/experiments/EXP-059/results.json"))
     app["market_data"].priority = list(engine.markets)
     engine.listing_age = app["market_data"].listing_age
     engine.is_listed = app["market_data"].is_listed
