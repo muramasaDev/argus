@@ -54,7 +54,7 @@
 | `/api/v1/market/logo` | GET | 쿼리 `symbol`(영문 대문자와 숫자, 예: `BTC`) | PNG 이미지. 처음 한 번 거래소의 공개 이미지 주소에서 받아 이 PC의 자료 폴더에 두고 그 뒤로는 디스크에서 보낸다. 이미지가 없으면 404, 형식이 틀리면 400 |
 | `/api/v1/analysis/catalog` | GET | 없음 | 지표와 패턴 매개변수 목록 | |
 | `/api/v1/analysis/live/indicator`, `/api/v1/analysis/live/patterns` | GET | 쿼리 `market`, `tf`(분) | 위와 같음 | 터미널이 보관한 1분 봉(종목당 최대 600개)으로 계산 |
-| `/api/v1/derivs/contracts` | GET | 없음 | `venue`, `contracts`(종목마다 `symbol`, `last`, `change_24h`, `funding_rate`, `open_interest_usd`, `turnover_24h_usd`) | 바이비트 USDT 무기한 전 종목, 거래대금 순. 만기가 있는 선물은 뺀다. 60초 보관 |
+| `/api/v1/derivs/contracts` | GET | 없음 | `venue`, `contracts`(종목마다 `symbol`, `last`, `change_24h`, `funding_rate`, `open_interest_usd`, `turnover_24h_usd`) | 바이비트 USDT 무기한 전 종목, 거래대금 순. 만기가 있는 선물은 뺀다. 10초 보관 |
 | `/api/v1/derivs/summary` | GET | 쿼리 `symbol`(예: `BTCUSDT`) | `summary`, `oi`, `funding`, `ratio`, `upbit`(업비트 원화 가격, KRW-USDT 가격, 테더 환산 괴리. 업비트에 없는 종목은 `null`) | 바이비트 공개 REST. 요약 5초, 계열 60~300초 캐시 |
 | `/api/v1/derivs/liqmap` | GET | 쿼리 `symbol` | `estimate: true`, 가격 구간 경계, 구간별 롱·숏 추정 금액, 가정한 레버리지, 쓴 시간 수 | 추정값이다. 바이비트 미결제약정 1시간 계열과 1시간 봉 200개로 계산. 60초 캐시 |
 | `/api/v1/derivs/liquidations` | GET | 쿼리 `symbol` | 수집 상태, 합계, 가격대별 금액, 최근 200건 | 프로세스 시작 뒤 받은 체결만. 연결이 끊기면 `since_ms`가 `null` 주요 5종목과 연결 때 고른 알트 200종목만 받는다(`tracked`). |
