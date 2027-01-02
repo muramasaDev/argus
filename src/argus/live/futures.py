@@ -173,6 +173,7 @@ class FuturesLedger:
         self._mmr: dict[str, tuple[str, float]] = {}
         self._checked: dict[tuple, int] = {}       # (leverage, symbol, opened_at) -> hourly bars checked up to here
         self.marks: dict[str, float] = {}
+        self.marked_at: int | None = None          # when the marks were last read: the books are valued at these, not at the live price
         self.events: deque = deque(maxlen=200)
         self.note = ""
         self._closing: dict | None = None
@@ -230,6 +231,8 @@ class FuturesLedger:
                 self._say(now_ms, "WARN", s, f"시세를 받지 못함 ({type(e).__name__})")
         with self._lock:
             self.marks.update(marks)
+            if marks:
+                self.marked_at = now_ms
             cache: dict = {}
             for book in self.books.values():
                 for s in list(book.pos):
@@ -433,7 +436,7 @@ class FuturesLedger:
                    for s, p in sorted(b.pos.items())]
             books.append({"leverage": lev, "equity": eq, "return": eq / b.seed - 1, "cash": b.cash, "fees": b.fees, "funding": b.funding,
                           "liquidations": b.liquidations, "closed": len(b.closed), "max_drawdown": self._drawdown(self._curve(lev) + [eq]), "positions": pos})
-        return {**head, "started": True, "signals": signals, "books": books, "days": len(self.days),
+        return {**head, "started": True, "marked_at": self.marked_at, "signals": signals, "books": books, "days": len(self.days),
                 "events": list(self.events)[-50:], "verdict": self.verdict(now_ms) if (self.root / "verdict.json").exists() else None,
                 **({} if self.cfg.get("judged", True) else {"closing": closing and {k: closing[k] for k in ("closed_at", "days", "books")}})}
 

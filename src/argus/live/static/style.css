@@ -629,6 +629,9 @@ section.view { display: flex; flex-direction: column; }
 .pnl { display: flex; gap: 16px; margin: 0 4px 0 0; }
 input::placeholder { color: var(--faint); opacity: 1; }
 .pnl div { display: flex; flex-direction: column; }
+.pnl-fut dd { display: flex; align-items: baseline; gap: 12px; }
+.pnl .pnl-fut dd small { margin: 0 4px 0 0; color: var(--muted); }
+.pnl-fut dd .gain { color: var(--gain); } .pnl-fut dd .loss { color: var(--loss); }
 .pnl-spot { display: none; }          /* shown when the spot equity beside it is hidden */
 .pnl dt { color: var(--faint); font-size: 13px; line-height: 1.2; }
 .pnl dd { margin: 0; font: 600 18px/1.3 var(--sans); color: var(--ink); white-space: nowrap; }
@@ -672,7 +675,7 @@ input::placeholder { color: var(--faint); opacity: 1; }
 }
 .ticket > * { flex: none; }      /* a short panel scrolls; its rows never squeeze into each other */
 @media (max-width: 1500px) {
-  .pnl div:first-child { display: none; }  .pnl-spot { display: inline; }   /* equity is in the account panel; the bar keeps today and total */
+  .pnl .pnl-eq, .pnl .pnl-total { display: none; }  .pnl-spot { display: inline; }   /* equity is in the account panel; the bar keeps today and total */
   .tk-quick .chip { padding: 0 4px; }
 }
 .panel .ph .sub, .panel .ph .tag { font-size: 13px; font-weight: 400; }
@@ -753,6 +756,9 @@ input::placeholder { color: var(--faint); opacity: 1; }
 .ch-split[data-dir="col"] { flex-direction: column; }
 .ch-main { position: relative; flex: 1 1 0; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--panel); }
 .ch-main .ch-pos { top: 4px; }
+.ch-split:not([data-n="0"]) .ch-pos { display: none; }      /* beside other panes the box would cover the candles: the strip below says the same */
+.ch-split.four { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(2, minmax(0, 1fr)); }
+.ch-split.four .ch-extra { display: contents; }
 .ch-extra { flex: 1 1 0; min-width: 0; min-height: 0; display: grid; gap: 1px; background: var(--line); }
 .ch-split[data-n="0"] .ch-extra { display: none; }
 .ch-split[data-dir="row"]:not([data-n="0"]):not([data-n="1"]):not([data-n="2"]) .ch-extra { flex-grow: 2; }
@@ -1118,4 +1124,6 @@ section.view .tbl th:last-child, section.view .tbl td:last-child { padding-right
 .tr-lev[aria-pressed="true"] { color: var(--ink); }
 .tr-lev:focus-visible { outline: 1px solid var(--ink); outline-offset: 2px; }
 .tr-late { margin: 8px; }
-@media (max-width: 1500px) { .tr-body { grid-template-columns: minmax(0, 1fr); gap: 8px 0; } }      /* the holdings go below the tiers */
+.tr-since { color: var(--faint); font-weight: 400; }
+@media (max-width: 1500px) { .tr-body { grid-template-columns: minmax(296px, 0.9fr) minmax(0, 1fr); gap: 0 8px; } .tr-since { display: none; } }
+@media (max-width: 1400px) { .tr-body { grid-template-columns: minmax(0, 1fr); gap: 8px 0; } .tr-since { display: inline; } }      /* the holdings go below the tiers */

@@ -21,8 +21,10 @@ function layout() {
   $("ch-wide").setAttribute("aria-pressed", String(state.wide));
   $("ch-wide").setAttribute("aria-label", state.wide ? "차트 넓게 보기 끄기" : "차트 넓게 보기");
   if (was !== state.wide) dispatchEvent(new Event("resize"));      // the charts measure their boxes again
+  const four = state.dir === "row" && n === 3;      // with the main chart that makes four: two by two, all the same size
+  split.classList.toggle("four", four);
   box.style.gridTemplateColumns = `repeat(${cols || 1}, minmax(0, 1fr))`;
-  cells.forEach((c, i) => { c.el.style.gridColumn = i === n - 1 ? `span ${cols - (n - 1) % cols}` : ""; });      // the last pane takes what is left of its row
+  cells.forEach((c, i) => { c.el.style.gridColumn = i === n - 1 && !four ? `span ${cols - (n - 1) % cols}` : ""; });      // the last pane takes what is left of its row
   $("ch-clear").hidden = n === 0;
 }
 
@@ -97,7 +99,7 @@ export function init() {
   started = true;
   try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && Array.isArray(s.panes)) state = { dir: s.dir === "col" ? "col" : "row", panes: s.panes.slice(0, MAX), wide: !!s.wide }; } catch { /* first run */ }
   const menu = $("ch-menu"), btn = $("ch-add");
-  const show = (on) => { menu.hidden = !on; btn.setAttribute("aria-expanded", String(on)); };
+  const show = (on) => { menu.hidden = !on; btn.setAttribute("aria-expanded", String(on)); if (on) { menu.style.right = "auto"; menu.style.left = Math.min(btn.offsetLeft, menu.parentElement.clientWidth - menu.offsetWidth) + "px"; } };      // opens under its own button
   btn.onclick = (e) => { e.stopPropagation(); show(menu.hidden); };
   addEventListener("click", (e) => { if (!menu.hidden && !menu.contains(e.target)) show(false); });
   addEventListener("keydown", (e) => { if (e.key === "Escape" && !menu.hidden) { show(false); btn.focus(); } });

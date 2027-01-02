@@ -80,6 +80,7 @@ def test_score_sign_sets_the_side_and_leverage_multiplies_the_notional(tmp_path)
         assert book.fees == pytest.approx((a["margin"] + b["margin"]) * lev * 0.00055)
         assert a["liq"] == pytest.approx(futures.liquidation_price(1, 100.0, lev, 0.005)) and a["mmr"] == 0.005
     assert json.loads((tmp_path / "days.jsonl").read_text(encoding="utf-8").splitlines()[0])["day"] == "2027-01-01"
+    assert led.status(now + 5_000)["marked_at"] == now                         # the time the marks were read, not the time of the question
     led.step(now + 600_000)                                                   # same signal: nothing is resized
     assert len((tmp_path / "x1" / "ledger.jsonl").read_text(encoding="utf-8").splitlines()) == 2
 

@@ -27,10 +27,12 @@ function drawExps() {
     tr.onkeydown = (ev) => { if (ev.key === "Enter") tr.onclick(); };
     return tr;
   }));
-  const rows = exps.flatMap((e) => e.rows);
+  const rows = exps.filter((e) => e.covered_share === undefined).flatMap((e) => e.rows);      // a record still being collected (EXP-035) has no verdict to count yet
   const pass = rows.filter((r) => r.verdict === "모의투자 후보").length;      // a supported pattern is not a tradable strategy
   const support = rows.filter((r) => r.verdict === "패턴 지지").length;
+  const now = document.getElementById("s-status").textContent.trim();      // the verdict the running strategy carries
   root.querySelector(".rv-sum").innerHTML =
+    (now ? `<div title="자동 진입이 쓰는 전략의 과거 시험 판정: ${now}"><dt>현재 전략</dt><dd>과거 시험 ${now === "통과" ? "통과" : "미통과"}</dd></div>` : "") +
     `<div title="등록한 실험 수"><dt>실험</dt><dd class="num">${exps.length}</dd></div><div><dt>판정</dt><dd class="num">${rows.length}건</dd></div>
      <div><dt>기각</dt><dd class="num">${rows.filter((r) => r.verdict === "기각").length}</dd></div>
      <div title="패턴 지지: 예측 연구에서 지지된 판정. 매매 규칙으로 통과한 것은 아닙니다"><dt>패턴 지지</dt><dd class="num">${support}</dd></div>
@@ -139,9 +141,10 @@ async function drawFutures() {
     note.textContent = d && d.start ? `${d.start} 09:00 KST부터 기록합니다. 주문은 나가지 않습니다. ${FU_START[asked]} ${d.note && !d.note.includes("시작 대기") ? d.note : ""}` : (d && d.note) || "모의 계좌 실행에서만 기록합니다";
     return;
   }
+  const wait = (b) => d.marked_at == null && b.positions.length > 0;      // no mark price read since the restart: the server's figure is at the entry prices
   note.hidden = !d.note; note.textContent = d.note || "";
   const v = d.verdict;
-  stats.innerHTML = d.books.map((b) => stat(`${b.leverage}배 자산`, usd(b.equity), pnlClass(b.return),
+  stats.innerHTML = d.books.map((b) => wait(b) ? stat(`${b.leverage}배 자산`, "평가 전", "", "마크 가격 대기") : stat(`${b.leverage}배 자산`, usd(b.equity), pnlClass(b.return),
     [fmtPct(b.return), `강제 청산 ${b.liquidations}회`, `낙폭 ${(b.max_drawdown * 100).toFixed(1)}%`].map((x) => `<span class="rv-part">${x}</span>`).join(" "))).join("") +
     (d.judged === false ? "" : stat("판정", v ? v.verdict : "대기", "", "1배 장부 기준")) + stat("기록", `${d.days}일`, "", `수수료 ${(d.fee * 100).toFixed(3)}%`);
   table.tHead.innerHTML = `<tr><th class="l">종목</th><th>결합 점수</th><th class="l">방향</th>${wide ? '<th class="l" title="전일 업비트 거래량이 평소보다 크게 늘었으면 매수하지 않습니다 (EXP-051)">거래량</th><th title="음수면 매도 쪽이 냅니다. 그때는 매도하지 않습니다 (EXP-054)">펀딩비</th>' : ""}<th>마크 가격</th>${d.books.map((b) =>
@@ -149,7 +152,7 @@ async function drawFutures() {
   const held = (g) => d.books.some((b) => b.positions.some((p) => p.symbol === g.symbol));      // positions first, the rest in the server's order
   table.tBodies[0].replaceChildren(...[...d.signals].sort((a, b) => held(b) - held(a)).map((g) => {
     const tr = document.createElement("tr");
-    const side = g.side == null ? "신호 없음" : g.side > 0 ? "매수" : g.side < 0 ? "매도" : "없음";
+    const side = g.side == null ? "신호 없음" : g.side > 0 ? "롱" : g.side < 0 ? "숏" : "없음";
     const cells = [[g.symbol.replace("USDT", ""), "l"], [g.score == null ? "--" : (g.score > 0 ? "+" : "") + g.score.toFixed(2), "num " + pnlClass(g.score)],
       [side, "l " + (g.side > 0 ? "gain" : g.side < 0 ? "loss" : "muted")],
       ...(wide ? [[g.surge ? "급증" : "--", "l " + (g.surge ? "" : "muted")], [g.funding == null ? "--" : (g.funding > 0 ? "+" : "") + (g.funding * 100).toFixed(4) + "%", "num " + pnlClass(g.funding)]] : []),
@@ -157,7 +160,7 @@ async function drawFutures() {
     for (const b of d.books) {
       const p = b.positions.find((x) => x.symbol === g.symbol);
       const gap = p && p.mark ? Math.abs(p.liq / p.mark - 1) * 100 : null;
-      cells.push([p ? `${usd(p.pnl, true).replace(" USDT", "")} (${gap == null ? "--" : gap.toFixed(1) + "%"})` : "--", "num " + (p ? pnlClass(cents(p.pnl)) : "")]);
+      cells.push([p && !p.mark ? "평가 전" : p ? `${usd(p.pnl, true).replace(" USDT", "")} (${gap == null ? "--" : gap.toFixed(1) + "%"})` : "--", "num " + (p ? pnlClass(cents(p.pnl)) : "")]);
     }
     for (const [text, cls] of cells) { const td = tr.insertCell(); td.textContent = text; td.className = cls; }
     return tr;

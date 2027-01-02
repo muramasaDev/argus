@@ -164,6 +164,7 @@ async function drawPatterns(my) {
   const keep = found[picked];
   found = state.kinds.length ? d.patterns : [];
   picked = keep ? found.findIndex((p) => p.name === keep.name && p.confirmed_time === keep.confirmed_time) : -1;
+  if (wantedPattern) { const w = wantedPattern; wantedPattern = null; picked = found.findIndex((p) => p.name === w.name && p.direction === w.direction && (p.breakout_time || p.confirmed_time) === w.at); }
   const note = root.querySelector(".an-note"); note.textContent = "과거 손실 (EXP-015)"; note.title = d.note_ko;
   drawList(); drawPicked();
 }
@@ -220,13 +221,25 @@ function controls() {
 }
 
 // Called by other views to show a market here. Works before and after this view is mounted.
-export function open(market, unit, threshold) {
+// `pattern` ({kind, name, at}) is picked and drawn as soon as the detection has run.
+let wantedPattern = null;
+export function open(market, unit, threshold, pattern = null) {
   if (!state) load();
   Object.assign(state, { market, unit, threshold });
+  if (pattern && !state.kinds.includes(pattern.kind)) state.kinds = [...state.kinds, pattern.kind];
+  wantedPattern = pattern;
   picked = -1;
   save();
   if (root) root.querySelector(".an-market").value = market;
 }
+
+// The coin picked in the top bar is the coin shown here.
+addEventListener("argus:selected", (e) => {
+  if (!state) load();
+  if (state.market === e.detail) return;
+  open(e.detail, state.unit, state.threshold);
+  if (kit && document.body.dataset.view === "analysis") { controls(); refresh(true); }
+});
 
 export async function mount(el) {
   root = el;

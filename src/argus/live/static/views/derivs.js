@@ -61,7 +61,7 @@ async function draw() {
     g.replaceChildren(...d.symbols.map((s) => {
       const b = document.createElement("button");
       b.textContent = s.replace("USDT", ""); b.dataset.s = s;
-      b.onclick = () => { symbol = s; draw(); };
+      b.onclick = () => { symbol = s; root.querySelector(".dv-miss").hidden = true; draw(); };
       return b;
     }));
     symbolsDrawn = true;
@@ -72,7 +72,7 @@ async function draw() {
   const left = s.next_funding_ms ? Math.max(0, s.next_funding_ms - Date.now()) : null;
   const stat = (label, value, note = "") => `<div class="rv-stat"><dt>${label}</dt><dd class="num">${value}</dd><span>${note}</span></div>`;
   root.querySelector(".dv-stats").innerHTML =
-    stat("펀딩비", pct(s.funding_rate), left == null ? "" : `정산 ${Math.floor(left / 3600e3)}시간 ${Math.floor(left % 3600e3 / 60e3)}분 전`) +
+    stat("펀딩비", pct(s.funding_rate), left == null ? "" : `정산까지 ${Math.floor(left / 3600e3)}시간 ${Math.floor(left % 3600e3 / 60e3)}분`) +
     stat("미결제약정", usd(s.open_interest_usd), `${s.open_interest?.toLocaleString("en-US", { maximumFractionDigits: 0 })} ${symbol.replace("USDT", "")}`) +
     stat("롱 비율", ratio == null ? "--" : (ratio * 100).toFixed(1) + "%", "계정 수 기준") +
     stat("베이시스", pct(basis, 3), `지수 ${s.index ? px(s.index) : "--"}`) +
@@ -103,11 +103,14 @@ let estimateAt = 0, estimateFor = "";
 async function drawEstimate() {
   // The estimate changes slowly (hourly inputs), so it is asked for once a minute or on a symbol change.
   if (estimateFor === symbol && Date.now() - estimateAt < 60000) return;
+  const fresh = estimateFor !== symbol;
   estimateAt = Date.now(); estimateFor = symbol;
   const note = root.querySelector(".dv-est-note");
   try {
     const m = await getJson("/derivs/liqmap", { symbol });
     drawBuckets(m, "dv-est");
+    const box = root.querySelector(".dv-est"), now = box.querySelector(".dv-now, .now"), pane = box.closest(".dv-map");
+    if (fresh && now) pane.scrollTop += now.getBoundingClientRect().top - pane.getBoundingClientRect().top - pane.clientHeight / 2;      // opens at the price, longs below and shorts above
     note.textContent = `${m.hours}시간, 현재가 ${px(m.last)}`;
     note.title = `최근 ${m.hours}시간의 미결제약정 증가분, 레버리지 ${m.leverages.join("·")}배 균등 가정`;
   } catch (e) { note.textContent = "조회 실패: " + e.message; }
@@ -116,7 +119,7 @@ async function drawEstimate() {
 export function mount(el) {
   root = el;
   el.innerHTML = `
-    <header class="view-bar"><h1>파생</h1><div class="sgroup dv-symbols" role="group" aria-label="종목"></div>
+    <header class="view-bar"><h1>파생</h1><div class="sgroup dv-symbols" role="group" aria-label="종목"></div><span class="sub dv-miss" role="status" hidden></span>
       <span class="view-note" title="바이비트 USDT 무기한 선물 기준입니다. 업비트 자료가 아니며, 이 지표로 만든 매매 규칙은 검증하지 않았습니다">Bybit 무기한, 미검증</span></header>
     <p class="dv-err mc-msg warn" hidden></p>
     <dl class="rv-stats dv-stats"></dl>
@@ -142,5 +145,19 @@ export function mount(el) {
   const f = { oi: (v) => v.toLocaleString("en-US", { maximumFractionDigits: 0 }), funding: (v) => v.toFixed(4) + "%", ratio: (v) => v.toFixed(1) + "%" };
   for (const box of el.querySelectorAll(".dv-chart")) charts[box.dataset.c] = lineChart(box, f[box.dataset.c]);
 }
-export function show() { draw(); timer = setInterval(draw, 5000); }
+// The coin picked in the top bar is the coin shown here, when the exchange feed covers it.
+let asked = null;
+addEventListener("argus:selected", (e) => {
+  asked = e.detail.replace(/^KRW-/, "") + "USDT";
+  if (root && document.body.dataset.view === "derivs") follow();
+});
+function follow() {
+  if (!asked || !symbolsDrawn) return;
+  const has = !!root.querySelector(`.dv-symbols [data-s="${CSS.escape(asked)}"]`), miss = root.querySelector(".dv-miss");
+  miss.hidden = has; miss.textContent = has ? "" : `${asked.replace("USDT", "")} 자료 없음`;
+  if (has) symbol = asked;
+  asked = null;
+  if (has) draw();
+}
+export function show() { draw().then(follow); timer = setInterval(draw, 5000); }
 export function hide() { clearInterval(timer); }

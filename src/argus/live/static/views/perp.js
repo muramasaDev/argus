@@ -54,15 +54,15 @@ function drawForm() {
     $("pp-levs").dataset.set = levs.join();
     $("pp-levs").replaceChildren(...levs.map((l) => {
       const b = document.createElement("button");
-      b.type = "button"; b.className = "chip"; b.dataset.l = l; b.textContent = l + "x";
+      b.type = "button"; b.className = "chip"; b.dataset.l = l; b.textContent = l + "배";
       return b;
     }));
   }
   for (const b of $("pp-levs").children) b.setAttribute("aria-pressed", String(Number(b.dataset.l) === state.lev));
-  $("pp-lev-note").textContent = q && q.listed ? `격리 증거금, 한도 ${q.max_leverage}x` : "격리 증거금";
-  $("pp-px").textContent = px(e.price);
+  $("pp-lev-note").textContent = q && q.listed ? `격리 증거금, 한도 ${q.max_leverage}배` : "격리 증거금";
+  $("pp-px").textContent = e.price ? px(e.price) + " USDT" : "--";
   $("pp-size").textContent = e.size ? `${qty(e.size)} (${usd(e.value)} USDT)` : "--";
-  $("pp-liq").textContent = e.size ? px(e.liq) : "--";
+  $("pp-liq").textContent = e.size ? `${px(e.liq)} USDT (${(Math.abs(e.liq / e.price - 1) * 100).toFixed(1)}%)` : "--";
   $("pp-fee").textContent = e.size ? `${usd(e.fee)} USDT` : q && q.listed ? `${(q.fee * 100).toFixed(3)}%` : "--";
   const past = q && q.listed && q.past, rates = past && past[state.side] && past[state.side][String(state.lev)];
   $("pp-past").hidden = !rates;
@@ -74,7 +74,7 @@ function drawForm() {
   b.textContent = long ? "모의 롱" : "모의 숏";
   b.classList.toggle("short", !long);
   b.disabled = !e.ok || !(state.acct && state.acct.enabled);
-  if (e.why != null && Date.now() - state.sentAt > 4000) say(e.why || e.hint || "", e.why ? "err" : "");
+  if (Date.now() - state.sentAt > 8000) say(e.ok ? "" : e.why || e.hint || "", e.why ? "err" : "");      // the result of the last order stays for eight seconds, or until the next input
 }
 
 function drawAccount() {
@@ -88,7 +88,7 @@ function drawAccount() {
   $("hold-perp").replaceChildren(...a.positions.map((p) => {
     const e = document.createElement("span"), name = document.createElement("b"), v = document.createElement("span");
     e.className = "hold-i";
-    name.textContent = `${p.symbol} ${p.side === "long" ? "롱" : "숏"} ${p.leverage}x`;
+    name.textContent = `${p.symbol} ${p.side === "long" ? "롱" : "숏"} ${p.leverage}배`;
     v.className = "num " + pnl(p.pnl); v.textContent = `${signed(p.pnl)} USDT`;
     e.append(name, v);
     return e;
@@ -116,7 +116,7 @@ function drawAccount() {
     const tr = document.createElement("tr"), cell = (text, cls) => { const td = document.createElement("td"); td.textContent = text; td.className = "num" + (cls ? " " + cls : ""); tr.append(td); return td; };
     const first = cell(p.symbol), side = document.createElement("span");
     first.className = "";
-    side.className = "pp-side " + (p.side === "long" ? "up" : "down"); side.textContent = `${p.side === "long" ? "롱" : "숏"} ${p.leverage}x`;
+    side.className = "pp-side " + (p.side === "long" ? "up" : "down"); side.textContent = `${p.side === "long" ? "롱" : "숏"} ${p.leverage}배`;
     first.append(side);
     cell(qty(p.qty)); cell(px(p.entry)); cell(px(p.mark));
     cell(px(p.liquidation)).title = p.distance == null ? "" : `청산 거리 ${(p.distance * 100).toFixed(1)}%`;
@@ -124,8 +124,8 @@ function drawAccount() {
     cell(`${signed(p.pnl)} (${p.roe == null ? "--" : (p.roe > 0 ? "+" : "") + (p.roe * 100).toFixed(1) + "%"})`, pnl(p.pnl));
     cell(signed(p.funding), pnl(p.funding));
     const td = document.createElement("td"), b = document.createElement("button");
-    b.type = "button"; b.className = "pp-close"; b.dataset.s = p.symbol; b.textContent = "청산";
-    b.setAttribute("aria-label", `${p.symbol} 청산`);
+    b.type = "button"; b.className = "pp-close"; b.dataset.s = p.symbol; b.textContent = "종료";
+    b.setAttribute("aria-label", `${p.symbol} 포지션 종료`);
     if (keep === p.symbol) { b.classList.add("sure"); b.textContent = "확인"; }
     td.append(b); tr.append(td);
     tr.title = `증거금 ${usd(p.margin)} USDT, 펀딩비 ${signed(p.funding)} USDT`;      // the two columns a narrow panel leaves out
@@ -175,13 +175,13 @@ export function init() {
   $("pp-long").onclick = () => { state.side = "long"; save(); drawForm(); };
   $("pp-short").onclick = () => { state.side = "short"; save(); drawForm(); };
   $("pp-levs").addEventListener("click", (e) => { const l = e.target.dataset && e.target.dataset.l; if (l) { state.lev = Number(l); save(); drawForm(); } });
-  $("pp-margin").addEventListener("input", (e) => { e.target.value = e.target.value.replace(/[^0-9.]/g, "").replace(/(\..*)\./g, "$1"); drawForm(); });
+  $("pp-margin").addEventListener("input", (e) => { e.target.value = e.target.value.replace(/[^0-9.]/g, "").replace(/(\..*)\./g, "$1"); state.sentAt = 0; drawForm(); });
   $("pp-fracs").addEventListener("click", (e) => {
     const f = e.target.dataset && e.target.dataset.f, q = state.quote;
     if (!f || !state.acct || !state.acct.enabled) return;
     const most = state.acct.available / (1 + state.lev * (q && q.listed ? q.fee : 0.0011));      // the fee comes out of the same balance
     $("pp-margin").value = (Math.floor(most * Number(f) * 100) / 100).toFixed(2);
-    drawForm();
+    state.sentAt = 0; drawForm();
   });
   $("pp-form").addEventListener("submit", (e) => {
     e.preventDefault();
@@ -196,10 +196,10 @@ export function init() {
     if (!b) return;
     if (!b.classList.contains("sure")) {
       b.classList.add("sure"); b.textContent = "확인";
-      setTimeout(() => { const now = $("pp-rows").querySelector(`.pp-close.sure[data-s="${CSS.escape(b.dataset.s)}"]`); if (now) { now.classList.remove("sure"); now.textContent = "청산"; } }, 3000);
+      setTimeout(() => { const now = $("pp-rows").querySelector(`.pp-close.sure[data-s="${CSS.escape(b.dataset.s)}"]`); if (now) { now.classList.remove("sure"); now.textContent = "종료"; } }, 3000);
       return;
     }
-    b.classList.remove("sure"); b.textContent = "청산";
+    b.classList.remove("sure"); b.textContent = "종료";
     send({ cmd: "perp_close", symbol: b.dataset.s, share: 1 });
   });
   addEventListener("argus:selected", () => setTimeout(loadQuote, 0));

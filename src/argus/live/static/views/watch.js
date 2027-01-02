@@ -26,7 +26,7 @@ let root, state, timer = null, seq = 0, data = null;
 
 function load() {
   try { state = JSON.parse(localStorage.getItem(KEY)); } catch { state = null; }
-  state = { unit: "60", threshold: 0.02, top: 20, direction: "all", ...(state || {}) };
+  state = { unit: "60", threshold: 0.02, top: 20, direction: "all", over: false, ...(state || {}) };
 }
 const save = () => localStorage.setItem(KEY, JSON.stringify(state));
 const kst = (t) => new Date((t + KST) * 1000).toISOString().slice(5, 16).replace("T", " ");
@@ -38,12 +38,14 @@ function controls() {
   press(".wt-sens", (b) => Number(b.dataset.t) === state.threshold);
   press(".wt-tops", (b) => Number(b.dataset.n) === state.top);
   press(".wt-dirs", (b) => b.dataset.d === state.direction);
+  root.querySelector(".wt-over").setAttribute("aria-pressed", String(state.over));
 }
 
 function draw() {
   const tb = root.querySelector(".wt-table tbody");
-  const rows = (data?.rows || []).filter((r) => state.direction === "all" || r.direction === state.direction);
   const live = new Map(markets().map((m) => [m.market, m]));
+  const facing = (data?.rows || []).filter((r) => state.direction === "all" || r.direction === state.direction);
+  const rows = state.over ? facing : facing.filter((r) => !overBy(r, live.get(r.market)?.price ?? r.last_close));      // a pattern past its target or stop is history
   tb.replaceChildren(...rows.map((r) => {
     const tr = document.createElement("tr");
     tr.tabIndex = 0;
@@ -75,7 +77,7 @@ function draw() {
     }
     tr.classList.toggle("muted", !!overBy(r, now));
     tr.title = "차트에서 열기";
-    tr.onclick = () => { openAnalysis(r.market, state.unit, state.threshold); go("analysis"); };
+    tr.onclick = () => { openAnalysis(r.market, state.unit, state.threshold, { kind: r.kind, name: r.name, direction: r.direction, at: r.event_time }); go("analysis"); };
     tr.onkeydown = (e) => { if (e.key === "Enter") tr.onclick(); };
     return tr;
   }));
@@ -83,7 +85,7 @@ function draw() {
   empty.hidden = rows.length > 0 || !data;
   if (data) {
     const failed = data.failed.length ? `, 조회 실패 ${data.failed.length}종목` : "";
-    root.querySelector(".wt-count").textContent = `${rows.length}건 / ${data.scanned}종목${failed}`;
+    root.querySelector(".wt-count").textContent = `${rows.length}건 / ${data.scanned}종목${facing.length > rows.length ? `, 종료 ${facing.length - rows.length}건 제외` : ""}${failed}`;
     const age = root.querySelector(".wt-age");
     age.textContent = `${new Date(data.ts + KST * 1000).toISOString().slice(11, 16)} 기준`;
     age.title = `종목마다 최근 확정 봉 ${data.bars}개를 조회했습니다. 최근 ${data.recent}봉 안에 확정되었거나 선을 넘은 패턴만 보입니다`;
@@ -117,6 +119,7 @@ export function mount(el) {
       <span class="wt-lbl">전환 폭</span>${group("wt-sens", "전환 폭", SENS, "t")}
       <span class="wt-lbl" title="거래대금 상위 몇 종목을 조회할지">상위</span>${group("wt-tops", "조회 종목 수", TOPS.map((n) => [n, n]), "n")}
       ${group("wt-dirs", "방향", [["all", "전체"], ["bullish", "상승형"], ["bearish", "하락형"]], "d")}
+      <button type="button" class="chip wt-over" aria-pressed="false" title="목표가나 손절가에 이미 닿은 패턴도 보입니다">종료 포함</button>
       <span class="view-note wt-age"></span>
     </header>
     <section class="panel wt-panel" aria-label="탐지된 패턴">
@@ -135,6 +138,7 @@ export function mount(el) {
     state[key] = read(b); save(); controls();
     if (key === "direction") draw(); else { data = null; draw(); refresh(); }
   }));
+  el.querySelector(".wt-over").onclick = () => { state.over = !state.over; save(); controls(); draw(); };
   bind(".wt-units", "unit", (b) => b.dataset.u);
   bind(".wt-sens", "threshold", (b) => Number(b.dataset.t));
   bind(".wt-tops", "top", (b) => Number(b.dataset.n));

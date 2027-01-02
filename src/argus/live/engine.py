@@ -352,7 +352,7 @@ class Engine:
         for code in list(self.broker.pos):
             m = self.markets[code]
             if m.bids:
-                self._sell(m, m.book_ts, "수동 전량 청산")
+                self._sell(m, m.book_ts, "수동 전량 매도")
 
     # ---- upbit feed task ----
 

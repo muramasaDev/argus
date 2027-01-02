@@ -163,6 +163,10 @@
       };
       return b;
     }));
+    const more = document.createElement("button");      // oscillators need a pane of their own: they live on the chart screen
+    more.type = "button"; more.setAttribute("role", "menuitem"); more.textContent = "RSI, MACD 등은 차트 화면";
+    more.onclick = () => { $("ch-ind-menu").hidden = true; $("ch-ind").setAttribute("aria-expanded", "false"); dispatchEvent(new CustomEvent("argus:go", { detail: "analysis" })); };
+    $("ch-ind-menu").append(more);
     if (at >= 0) $("ch-ind-menu").children[at]?.focus();
     $("ch-legend").replaceChildren(...IND.on.map((id, n) => {
       const c = IND.list.find((x) => x.id === id), el = document.createElement("span");
@@ -185,7 +189,7 @@
   }
   {
     const menu = $("ch-ind-menu"), btn = $("ch-ind");
-    const show = (on) => { menu.hidden = !on; btn.setAttribute("aria-expanded", String(on)); };
+    const show = (on) => { menu.hidden = !on; btn.setAttribute("aria-expanded", String(on)); if (on) { menu.style.right = "auto"; menu.style.left = Math.min(btn.offsetLeft, menu.parentElement.clientWidth - menu.offsetWidth) + "px"; } };      // opens under its own button
     btn.onclick = (e) => { e.stopPropagation(); show(menu.hidden); };
     menu.onclick = (e) => e.stopPropagation();
     document.addEventListener("click", () => show(false));
@@ -497,8 +501,9 @@
     const send = $("tk-send");
     send.textContent = buy ? "모의 매수" : "모의 매도";
     send.classList.toggle("sell", !buy);
-    send.disabled = buy ? amount < 5000 : !pos;
-    const why = !send.disabled ? "" : buy ? "금액 5,000원 이상" : "보유 수량 없음";
+    const over = buy && a && num($("tk-krw").value) > a.cash;      // more than the cash is refused here, not cut down in silence
+    send.disabled = buy ? amount < 5000 || over : !pos;
+    const why = !send.disabled ? "" : over ? "주문 가능 금액 초과" : buy ? "금액 5,000원 이상" : "보유 수량 없음";
     send.title = why;
     const o = $("tk-msg");      // the reason the button is off is written out; a result message stays until the next input
     if (!o.textContent || o.dataset.why) { o.textContent = why; o.className = "tk-msg"; o.dataset.why = why ? "1" : ""; }
@@ -573,7 +578,7 @@
   setInterval(loadRealAccount, 15000);
 
   // ---------- log and blotter ----------
-  const KIND = { ENTRY: "진입", EXIT: "청산", ORDER: "주문", CANCEL: "취소", REJECT: "거절", RISK: "위험", WARN: "경고", INFO: "안내" };
+  const KIND = { ENTRY: "진입", EXIT: "매도", ORDER: "주문", CANCEL: "취소", REJECT: "거절", RISK: "위험", WARN: "경고", INFO: "안내" };
   function logRow(l) {
     const r = document.createElement("div");
     r.className = "lg " + l.kind;
@@ -602,11 +607,14 @@
     if (s < 86400) return Math.floor(s / 3600) + "시간 " + Math.floor(s % 3600 / 60) + "분";
     return Math.floor(s / 86400) + "일 " + Math.floor(s % 86400 / 3600) + "시간";
   }
+  // The exit reason as a noun; the full sentence with its figures is the cell's title.
+  const WHY = [[/^수동|전량/, "수동 매도"], [/결합 점수/, "점수 하락"], [/익절/, "익절"], [/손절/, "손절"], [/보유 시간/, "보유 시간"], [/불균형/, "호가 반전"], [/지정가/, "지정가"]];
   function blotterRow(t) {
     const r = document.createElement("tr");
     const hold = Math.round((t.exit_ts - t.entry_ts) / 1000);
-    r.innerHTML = `<td>${clock(t.exit_ts, "Asia/Seoul")}</td><td>${t.market.replace("KRW-", "")}</td><td>${qty(t.qty)}</td><td>${krw(t.entry_px)}</td><td>${krw(t.exit_px)}</td><td>${holdText(hold)}</td><td>${krw(t.fees)}</td><td class="${pnl(t.pnl)}">${signed(t.pnl)}</td><td class="${pnl(t.ret)}">${pct(t.ret)}</td><td class="l"></td>`;
-    r.lastChild.textContent = t.exit_reason;
+    const day = new Date(t.exit_ts + KST * 1000).toISOString().slice(5, 10);      // the list runs over more than one day
+    r.innerHTML = `<td title="${day} ${clock(t.exit_ts, "Asia/Seoul")}">${day} ${clock(t.exit_ts, "Asia/Seoul").slice(0, 5)}</td><td>${t.market.replace("KRW-", "")}</td><td>${qty(t.qty)}</td><td>${krw(t.entry_px)}</td><td>${krw(t.exit_px)}</td><td>${holdText(hold)}</td><td>${krw(t.fees)}</td><td class="${pnl(t.pnl)}">${signed(t.pnl)}</td><td class="${pnl(t.ret)}">${pct(t.ret)}</td><td class="l"></td>`;
+    r.lastChild.textContent = (WHY.find(([re]) => re.test(t.exit_reason)) || [0, t.exit_reason])[1];
     r.lastChild.title = t.exit_reason;      // the cell is cut to the panel's width; the full reason is one hover away
     r.lastChild.classList.add("why");
     r.title = `보유 ${holdText(hold)}, 수수료 ${krw(t.fees)}원`;      // the two columns a narrow panel leaves out
@@ -714,7 +722,7 @@
     const kill = S.account && S.account.risk.kill;
     if (!s.connected) { b.hidden = false; b.className = "banner bad"; b.textContent = "거래소 시세 연결이 끊겼습니다. 자동으로 다시 연결하는 중이며, 그동안 신규 진입은 일어나지 않습니다."; }
     else if (stale) { b.hidden = false; b.className = "banner warn"; b.textContent = S.sel + " 호가가 3초 넘게 갱신되지 않았습니다. 화면의 호가는 마지막으로 받은 값입니다."; }
-    else if (kill) { b.hidden = false; b.className = "banner warn"; b.textContent = "비상 정지 중입니다. 신규 진입은 막혀 있고, 보유 포지션의 청산 규칙은 계속 작동합니다."; }
+    else if (kill) { b.hidden = false; b.className = "banner warn"; b.textContent = "비상 정지 중입니다. 신규 진입은 막혀 있고, 보유분의 매도 규칙은 계속 작동합니다."; }
     else b.hidden = true;
   }
 
@@ -907,9 +915,9 @@
   let flatArmed = 0;
   $("btn-flat").onclick = (e) => {
     const b = e.currentTarget;
-    if (Date.now() < flatArmed) { send({ cmd: "flatten" }); flatArmed = 0; b.classList.remove("confirm"); b.textContent = "전량 청산"; return; }
-    flatArmed = Date.now() + 3000; b.classList.add("confirm"); b.textContent = "한 번 더 눌러 청산";
-    setTimeout(() => { if (Date.now() >= flatArmed) { b.classList.remove("confirm"); b.textContent = "전량 청산"; } }, 3100);
+    if (Date.now() < flatArmed) { send({ cmd: "flatten" }); flatArmed = 0; b.classList.remove("confirm"); b.textContent = "현물 전량 매도"; return; }
+    flatArmed = Date.now() + 3000; b.classList.add("confirm"); b.textContent = "한 번 더 눌러 매도";
+    setTimeout(() => { if (Date.now() >= flatArmed) { b.classList.remove("confirm"); b.textContent = "현물 전량 매도"; } }, 3100);
   };
   // Folded lists in the strategy panel open where they were left.
   for (const id of ["votes-h", "ctx-h"]) {
@@ -920,7 +928,7 @@
   // ---------- command line ----------
   // Every control is also a typed command, so the keyboard alone runs the terminal.
   const LOWER = { tiers: "tiers", "배율": "tiers", account: "account", "계좌": "account", decisions: "log", "기록": "log", trades: "blotter", "거래": "blotter", perp: "perp", "선물": "perp" };
-  const VIEW_WORDS = { trade: "trade", "주문": "trade", multi: "multi", "멀티": "multi", depth: "depth", "히트맵": "depth", analysis: "analysis", "분석": "analysis",
+  const VIEW_WORDS = { trade: "trade", "주문": "trade", multi: "multi", "멀티": "multi", depth: "depth", "히트맵": "depth", analysis: "analysis", "분석": "analysis", "차트": "analysis", "패턴": "watch", "시스템": "system", "호가 히트맵": "depth",
     watch: "watch", "감시": "watch", market: "market", "시세": "market", derivs: "derivs", "파생": "derivs", review: "review", research: "review", "검증": "review", system: "system", "점검": "system", ready: "system", "준비": "system" };
   const WORDS = ["auto on", "auto off", "kill", "kill off", "flat", "order", "tiers", "trades", "research", "ready", "perp", "long", "short", "close", "log", "help",
     "trade", "multi", "depth", "analysis", "watch", "market", "derivs", "review", "system"];
@@ -950,9 +958,9 @@
       return say(t === "kill off" ? "비상 정지 해제 요청을 보냈습니다." : "비상 정지 요청을 보냈습니다. 신규 진입이 막힙니다.", "done");
     }
     if (t === "flat") {
-      if (Date.now() < cmdFlat) { cmdFlat = 0; send({ cmd: "flatten" }); return say("전량 청산 요청을 보냈습니다.", "done"); }
+      if (Date.now() < cmdFlat) { cmdFlat = 0; send({ cmd: "flatten" }); return say("현물 전량 매도 요청을 보냈습니다.", "done"); }
       cmdFlat = Date.now() + 5000;
-      return say("보유분을 모두 청산합니다. 실행하려면 5초 안에 flat을 한 번 더 입력하세요.", "err");
+      return say("현물 보유분을 모두 팝니다. 실행하려면 5초 안에 flat을 한 번 더 입력하세요.", "err");
     }
     if (t === "log" || t === "로그") return say(toggleConsole() ? "로그를 열었습니다. log를 다시 입력하거나 L로 닫습니다." : "로그를 닫았습니다.", "done");
     if (VIEW_WORDS[t]) { dispatchEvent(new CustomEvent("argus:go", { detail: VIEW_WORDS[t] })); return say("화면 이동: " + t, "done"); }
@@ -965,7 +973,7 @@
       const symbol = (po ? S.sel.replace(/^KRW-/, "") : pc[1].toUpperCase().replace(/USDT$/, "")) + "USDT";
       send(po ? { cmd: "perp_order", symbol, side: po[1] === "long" || po[1] === "롱" ? "long" : "short", margin: Number(po[2]), leverage: Number(po[3]) } : { cmd: "perp_close", symbol, share: 1 });
       showLower("perp");
-      return say(`${symbol} 선물 모의 ${po ? "주문" : "청산"}을 보냈습니다. 결과는 선물 계좌 탭에 나옵니다.`, "done");
+      return say(`${symbol} 선물 모의 ${po ? "주문을" : "종료 요청을"} 보냈습니다. 결과는 수동 선물 탭에 나옵니다.`, "done");
     }
     if (t === "long" || t === "short" || t === "close") return say(t === "close" ? "예: close btc" : `예: ${t} 500 5 (증거금 500 USDT, 5배)`, "err");
     if (LOWER[t]) { showLower(LOWER[t]); return say("아래 표: " + $("tab-" + LOWER[t]).textContent.trim(), "done"); }
@@ -1000,13 +1008,22 @@
       if (!$("help").hidden) toggleHelp(false); else { cmd.value = ""; suggest(); cmd.blur(); }
     }
   });
+  let armed = { key: "", until: 0 };
+  function sureKey(key, text) {
+    if (armed.key === key && Date.now() < armed.until) { armed = { key: "", until: 0 }; say(""); return true; }
+    armed = { key, until: Date.now() + 3000 };
+    say(text, "err"); setTimeout(() => { if (armed.key === key && Date.now() >= armed.until) { armed.key = ""; say(""); } }, 3100);
+    return false;
+  }
   addEventListener("keydown", (e) => {
+    if (e.repeat) return;      // a key held down is one press
     // Typing in a field or a dropdown is not a command: type-ahead in a market list must not reach the halt or auto-entry keys.
     if (e.ctrlKey || e.metaKey || e.altKey || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || e.target.isContentEditable) return;
     const k = e.key.toLowerCase();
     if (k >= "1" && k <= "9") select(S.markets[+k - 1]);
-    else if (k === "k") $("btn-kill").click();
-    else if (k === "a") $("btn-auto").click();
+    // One press of K stops. Undoing the stop, and either change of auto entry, takes a second press of the key: a stray key must not do it.
+    else if (k === "k") { if (!(S.account && S.account.risk.kill) || sureKey("k", "비상 정지를 해제하려면 K를 한 번 더 누르세요.")) $("btn-kill").click(); }
+    else if (k === "a") { if (sureKey("a", `자동 진입을 ${S.status && S.status.auto ? "끄려면" : "켜려면"} A를 한 번 더 누르세요.`)) $("btn-auto").click(); }
     else if (k === "l") toggleConsole();
     else if (k === "/" || k === ":") { e.preventDefault(); cmd.focus(); }
     else if (k === "?") toggleHelp();

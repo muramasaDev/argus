@@ -56,8 +56,9 @@ def checks(root: Path, env: dict | None = None, measure_clock: bool = True, cloc
 
     exps = research.summary(root / "docs" / "experiments")
     rows = [r for x in exps for r in x["rows"]]
-    cand = sum(r["verdict"] == "모의투자 후보" for r in rows)
-    add("연구", "사전 기준을 통과한 전략", cand > 0, f"판정 {len(rows)}건 중 모의투자 후보 {cand}건")
+    found = [x["id"] for x in exps if any(r["verdict"] == "모의투자 후보" for r in x["rows"])]
+    add("연구", "사전 기준을 통과한 전략", bool(found),
+        f"판정 {len(rows)}건 중 모의투자 후보 {len(found)}건" + (f" ({', '.join(found)}). 자동 진입 전략이 통과한 것은 아님" if found else ""))
     approved = [k for k, v in gate.APPROVED.items() if v]
     add("연구", "실거래 승인 전략", bool(approved), ", ".join(approved) if approved else "승인된 전략 없음. 주문 경로가 잠겨 있음")
     add("연구", "최종 미사용 구간(2026년)", not any(x["final_run"] for x in exps), "아직 열지 않음(보존 중)", blocking=False)
