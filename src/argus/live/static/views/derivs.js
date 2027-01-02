@@ -78,7 +78,7 @@ async function draw() {
     stat("롱 비율", ratio == null ? "--" : (ratio * 100).toFixed(1) + "%", "계정 수 기준") +
     stat("베이시스", pct(basis, 3), `지수 ${s.index ? px(s.index) : "--"}`) +
     stat("거래대금", usd(s.turnover_24h_usd), `가격 ${pct(s.change_24h, 2)}`) +
-    stat("프리미엄", d.upbit ? pct(d.upbit.gap, 2) : "--",
+    stat("업비트 프리미엄", d.upbit ? pct(d.upbit.gap, 2) : "--",
       d.upbit ? `USDT ${d.upbit.usdt_krw.toLocaleString("ko-KR")}원` : "업비트 원화 시장에 없는 종목");
   const pts = (rows, k = 1) => rows.map(([t, v]) => ({ time: t + KST, value: v * k }));
   charts.oi.series.setData(pts(d.oi)); charts.funding.series.setData(pts(d.funding, 100)); charts.ratio.series.setData(pts(d.ratio, 100));

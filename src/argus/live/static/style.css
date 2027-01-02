@@ -377,7 +377,8 @@ section.view { display: flex; flex-direction: column; }
 .sgroup button:hover { color: var(--text); }
 .sgroup button[aria-pressed="true"] { color: var(--ink); background: var(--raise); }
 .chip { height: 28px; padding: 0 8px; background: none; border: 1px solid var(--line); border-radius: 2px; color: var(--muted); font: 500 13px var(--sans); cursor: pointer; }
-.chip:hover { color: var(--text); }
+.chip:hover:not(:disabled) { color: var(--text); }
+.chip:disabled { color: var(--faint); border-color: var(--line-soft); cursor: default; }
 .chip[aria-pressed="true"] { color: var(--ink); background: var(--raise); }
 
 /* multi-chart */
@@ -670,6 +671,7 @@ input::placeholder { color: var(--faint); opacity: 1; }
 .tabs.more-r { mask-image: linear-gradient(to right, var(--black) calc(100% - 24px), transparent); }
 .tabs.more-l { mask-image: linear-gradient(to left, var(--black) calc(100% - 24px), transparent); }
 .tabs.more-l.more-r { mask-image: linear-gradient(to right, transparent, var(--black) 24px, var(--black) calc(100% - 24px), transparent); }
+.tabs-k { flex: none; align-self: center; padding: 0 4px 0 8px; color: var(--faint); font: 400 13px var(--sans); }
 .tabs-nav { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 100%; margin: 0 -8px; padding: 0; background: none; border: 0; color: var(--muted); cursor: pointer; }
 .tabs-nav:hover { color: var(--ink); background: var(--raise); }
 .tabs-nav:focus-visible { outline: 1px solid var(--ink); outline-offset: -2px; }
@@ -960,6 +962,8 @@ input::placeholder { color: var(--faint); opacity: 1; }
 .pp-edit { display: flex; align-items: center; gap: 8px; padding: 4px 12px 8px; }
 .pp-edit[hidden] { display: none; }
 .pp-edit .tk-field { flex: 1 1 0; min-width: 0; height: 32px; padding: 0 8px; }
+.pp-under { display: block; color: var(--muted); font-size: 13px; line-height: 18px; }
+.pp-mk { display: none; }      /* where the mark price has no column of its own */
 .pp-set { height: 24px; padding: 0; background: none; border: 0; color: var(--text); font: 500 13px var(--mono); font-variant-numeric: tabular-nums; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 4px; cursor: pointer; }
 .pp-set span { display: block; line-height: 18px; text-align: right; }
 .pp-set:has(span) { height: auto; padding: 4px 0; }
@@ -1046,7 +1050,7 @@ kbd { border-radius: 2px; }
 
 /* What can be pressed. A chip or a segment answers the pointer with ink and a lift; the chosen one keeps an ink underline,
    the same mark as the current tab. A filled control is the one action of its panel. A tag is text in brackets, never a box. */
-.chip:hover { color: var(--ink); border-color: var(--muted); background: var(--raise); }
+.chip:hover:not(:disabled) { color: var(--ink); border-color: var(--muted); background: var(--raise); }
 .chip[aria-pressed="true"] { color: var(--ink); background: var(--line); border-color: var(--muted); }
 .sgroup button:hover { color: var(--ink); background: var(--raise); }
 .sgroup button[aria-pressed="true"] { color: var(--ink); background: var(--line); box-shadow: inset 0 -2px 0 var(--ink); }
@@ -1081,6 +1085,7 @@ section.view .tbl th:last-child, section.view .tbl td:last-child { padding-right
 }
 /* Open positions of the paper perpetual account: mark price, margin and funding (and on the narrowest screens the quantity) stay in the row's title until the panel is wide enough for nine columns. */
 @media (max-width: 1700px) {
+  .pp-mk { display: block; }
   .pp-table th:nth-child(4), .pp-table td:nth-child(4), .pp-table th:nth-child(6), .pp-table td:nth-child(6), .pp-table th:nth-child(8), .pp-table td:nth-child(8) { display: none; }
 }
 @media (max-width: 1400px) {

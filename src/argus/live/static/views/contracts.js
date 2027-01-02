@@ -3,9 +3,9 @@ import { getJson } from "./http.js";
 
 let at = -1e9, asked = null, rows = [], got = null, error = null;
 
-/** Every contract, the largest by turnover first. Kept for a minute; the last list stays in use when a refresh fails. */
+/** Every contract, the largest by turnover first. Kept for ten seconds; the last list stays in use when a refresh fails. */
 export async function contracts() {
-  if (rows.length && performance.now() - at < 60000) return rows;
+  if (rows.length && performance.now() - at < 10000) return rows;
   asked ??= getJson("/derivs/contracts").then((d) => { rows = d.contracts; at = performance.now(); got = Date.now(); error = null; }).finally(() => { asked = null; });
   try { await asked; } catch (e) { error = e.message; if (!rows.length) throw e; }
   return rows;

@@ -120,6 +120,7 @@ function drawList() {
 function drawPicked() {
   for (const undo of patternMarks) undo();
   patternMarks = [];
+  // The detail below the list names every level; a name drawn here would cover the newest bars.
   const levelLine = (price, title, color, style = 2) => {
     const l = kit.candles.createPriceLine({ price, color, lineWidth: 1, lineStyle: style, axisLabelVisible: true, title });
     patternMarks.push(() => kit.candles.removePriceLine(l));
@@ -142,12 +143,12 @@ function drawPicked() {
   }
   kit.candles.setMarkers(p.start_time ? [{ time: p.end_time + KST, position: "aboveBar", color: INK.text, shape: "arrowDown", text: p.name_ko }] : []);
   const rows = [["확정 시각", kst(p.confirmed_time) + " KST"]];
-  if (p.prz) { levelLine(p.prz.low, "반전 구간 하단", INK.level); if (p.prz.high !== p.prz.low) levelLine(p.prz.high, "반전 구간 상단", INK.level); rows.push(["반전 구간", `${price(p.prz.low)} ~ ${price(p.prz.high)}`]); }
-  if (p.neckline != null) { levelLine(p.neckline, "넥라인", INK.level); rows.push(["넥라인", price(p.neckline)]); }
+  if (p.prz) { levelLine(p.prz.low, "", INK.level); if (p.prz.high !== p.prz.low) levelLine(p.prz.high, "", INK.level); rows.push(["반전 구간", `${price(p.prz.low)} ~ ${price(p.prz.high)}`]); }
+  if (p.neckline != null) { levelLine(p.neckline, "", INK.level); rows.push(["넥라인", price(p.neckline)]); }
   const c = p.convention || {};
   for (const [k, label] of [["target", "관례 목표"], ["target1", "관례 목표 1"], ["target2", "관례 목표 2"], ["stop", "관례 손절"]]) {
     if (c[k] == null) continue;
-    levelLine(c[k], label, k === "stop" ? INK.down : INK.gain);
+    levelLine(c[k], "", k === "stop" ? INK.down : INK.gain);
     rows.push([label, price(c[k])]);
   }
   if (p.max_error != null) rows.push(["비율 최대 오차", (p.max_error * 100).toFixed(1) + "%"]);
@@ -279,7 +280,7 @@ export async function mount(el) {
   el.innerHTML = `
     <header class="view-bar">
       <h1>차트</h1>
-      <div class="sgroup an-venue" role="group" aria-label="시장"><button type="button" data-v="spot">현물</button><button type="button" data-v="perp">선물</button></div>
+      <div class="sgroup an-venue" role="group" aria-label="시장"><button type="button" data-v="perp">선물</button><button type="button" data-v="spot">현물</button></div>
       <select class="mc-market an-market" aria-label="종목"></select>
       <span class="an-quote"><span class="num mc-px an-px"></span><span class="num mc-chg an-chg"></span></span>
       <div class="sgroup an-units" role="group" aria-label="봉 주기">${UNITS.map(([u, l]) => `<button data-u="${u}">${l}</button>`).join("")}</div>
@@ -295,6 +296,7 @@ export async function mount(el) {
             <button type="button" data-tool="level" aria-pressed="false" title="수평선: 차트에서 가격을 한 번 누릅니다">수평선</button>
             <button type="button" data-tool="trend" aria-pressed="false" title="추세선: 두 지점을 차례로 누릅니다">추세선</button>
             <button type="button" data-tool="fib" aria-pressed="false" title="피보나치 되돌림: 시작점과 끝점을 차례로 누릅니다">피보나치</button>
+            <button type="button" data-undo title="마지막에 그린 작도 하나를 지웁니다">마지막 지우기</button>
             <button type="button" data-clear title="이 종목·주기의 작도를 모두 지웁니다. 두 번 눌러야 지워집니다">모두 지우기</button>
           </div>
           <span class="an-hint" role="status"></span>
@@ -322,6 +324,7 @@ export async function mount(el) {
     el.querySelector(".an-hint").textContent = !tool ? "" : tool === "level" ? "가격을 누르세요" : step === 2 ? "끝점을 누르세요" : "시작점을 누르세요";
   });
   el.querySelectorAll(".an-draw [data-tool]").forEach((b) => (b.onclick = () => draw.start(b.dataset.tool)));
+  el.querySelector(".an-draw [data-undo]").onclick = () => draw.undo();
   drawing.eraser(el.querySelector(".an-draw [data-clear]"), draw);
   const base = makeChart(el.querySelector(".an-sub-chart"));
   base.chart.removeSeries(base.candles);

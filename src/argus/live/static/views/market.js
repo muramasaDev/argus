@@ -178,7 +178,7 @@ function drawSummary() {
 }
 
 function draw() { drawSummary(); drawMap(); drawTable(); drawAlerts(); }
-function refresh() { draw(); if (perp) contracts().catch(() => {}).then(() => { if (perp && !root.hidden) draw(); }); }      // asked for at most once a minute
+function refresh() { draw(); if (perp) contracts().catch(() => {}).then(() => { if (perp && !root.hidden) draw(); }); }      // asked for at most every ten seconds
 
 function venue(next) {
   perp = next;

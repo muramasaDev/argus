@@ -27,7 +27,7 @@ SYMBOLS = ("BTCUSDT", "ETHUSDT", "XRPUSDT", "SOLUSDT", "DOGEUSDT")
 WIDE = 200          # contracts beside SYMBOLS whose liquidations are received too, the largest by turnover when the stream connects
 KEEP = 5000
 WIDE_KEEP = 20000
-TTL_S = {"summary": 5.0, "oi": 60.0, "funding": 300.0, "ratio": 60.0, "bars": 60.0, "contracts": 60.0}
+TTL_S = {"summary": 5.0, "oi": 60.0, "funding": 300.0, "ratio": 60.0, "bars": 60.0, "contracts": 10.0}
 LEVERAGES = (10, 25, 50, 100)      # assumed for the estimated map; the real mix is not public
 
 

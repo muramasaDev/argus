@@ -11,12 +11,13 @@
 <link rel="apple-touch-icon" href="/static/brand/web/app-dark.png">
 <link rel="manifest" href="/static/brand/manifest.webmanifest">
 <meta name="theme-color" content="#000000">
-<link rel="stylesheet" href="/static/style.css?v=126">
+<link rel="stylesheet" href="/static/style.css?v=127">
 </head>
 <body>
 <header class="top">
   <div class="brand"><img src="/static/brand/svg/argus-compact-dark.svg" width="101" height="24" alt="ARGUS"></div>
   <button type="button" class="tabs-nav" id="tabs-prev" aria-label="앞쪽 종목" title="앞쪽 종목" hidden><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M9.5 4 5.5 8l4 4"/></svg></button>
+  <span class="tabs-k" title="업비트 원화 시세, 전일 종가 대비">현물</span>
   <nav class="tabs" id="tabs" aria-label="종목"></nav>
   <button type="button" class="tabs-nav" id="tabs-next" aria-label="뒤쪽 종목" title="뒤쪽 종목" hidden><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M6.5 4l4 4-4 4"/></svg></button>
   <div class="spacer"></div>
@@ -120,8 +121,8 @@
     <section class="panel order" aria-label="주문">
       <div class="ph"><h2 class="ttl">주문</h2> <span class="sub">모의 시장가</span><span class="right sub" id="acct-fee"></span></div>
       <div class="tk-prod" role="group" aria-label="상품">
-        <button type="button" id="tk-spot" aria-pressed="true">현물</button>
         <button type="button" id="tk-perp" aria-pressed="false">선물</button>
+        <button type="button" id="tk-spot" aria-pressed="true">현물</button>
       </div>
       <form class="ticket" id="view-order" autocomplete="off">
         <div class="tk-seg" role="group" aria-label="주문 방향">
@@ -217,7 +218,7 @@
         <div title="Bybit 미결제약정(달러)과 24시간 전 대비 변화. 수익률 예측을 확인한 연구 없음"><dt>미결제약정</dt><dd class="num" id="cx-oi">--</dd></div>
         <div title="Bybit에서 순매수 포지션인 계정의 비율(1시간 단위). 수익률 예측을 확인한 연구 없음"><dt>롱 비율</dt><dd class="num" id="cx-ratio">--</dd></div>
         <div title="이 터미널이 수신을 시작한 뒤 Bybit에서 강제 청산된 금액. 매수 포지션 청산 / 매도 포지션 청산"><dt>청산 롱/숏</dt><dd class="num" id="cx-liq">--</dd></div>
-        <div title="업비트 원화 가격과 Bybit 달러 가격 × 업비트 USDT 가격의 차이. 극단값 뒤의 수익률은 EXP-019에서 근거 부족"><dt>프리미엄</dt><dd class="num" id="cx-gap">--</dd></div>
+        <div title="업비트 원화 가격과 Bybit 달러 가격 × 업비트 USDT 가격의 차이. 극단값 뒤의 수익률은 EXP-019에서 근거 부족"><dt>업비트 프리미엄</dt><dd class="num" id="cx-gap">--</dd></div>
       </dl>
       </details>
     </section>
@@ -351,7 +352,7 @@
       <tr><td>flat</td><td>현물 전량 매도. 5초 안에 한 번 더 입력해야 실행</td></tr>
       <tr><td>tiers / account / trades / perp</td><td>아래 표 전환: 배율별, 현물 계좌, 거래 내역, 수동 선물</td></tr>
       <tr><td>research / ready</td><td>화면 이동: 검증, 시스템</td></tr>
-      <tr><td>long 500 5 / short 500 5</td><td>선물 모의 주문. 증거금 500 USDT, 5배, 선택한 종목의 무기한</td></tr>
+      <tr><td>long 500 5 / short 500 5</td><td>선물 모의 주문. 증거금 500 USDT, 5배, 맨 위에서 선택한 종목의 무기한. 5초 안에 한 번 더 입력해야 실행</td></tr>
       <tr><td>close btc / close btc 50</td><td>선물 모의 포지션 종료. 뒤의 숫자는 비율(%). 5초 안에 한 번 더 입력해야 실행</td></tr>
       <tr><td>stop btc 46000 / target btc 50000</td><td>선물 모의 포지션의 손절가, 목표가. 가격 대신 off를 쓰면 해제</td></tr>
       <tr><td>multi, depth, analysis, watch, market, derivs, review, system, trade</td><td>화면 이동. 주문, 차트, 패턴, 시세, 파생, 검증, 시스템도 됩니다</td></tr>
@@ -399,7 +400,7 @@
 
 <script src="/static/vendor/lightweight-charts.js"></script>
 <script src="/static/position.js?v=4"></script>
-<script src="/static/app.js?v=80"></script>
+<script src="/static/app.js?v=81"></script>
 <!-- No version query here: the views import this module by its plain address, and a second address would load it twice. The server sends no-cache for every static file. -->
 <script type="module" src="/static/shell.js"></script>
 </body>

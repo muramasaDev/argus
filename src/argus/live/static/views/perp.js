@@ -5,7 +5,7 @@ import { contracts, contractFor } from "./contracts.js";
 
 const $ = (id) => document.getElementById(id);
 const KEY = "argus.perp.v2";
-const state = { on: true, side: "long", lev: 1, symbol: null, quote: null, acct: null, sentAt: 0 };
+const state = { on: true, side: "long", lev: 1, want: 1, symbol: null, quote: null, acct: null, sentAt: 0 };
 
 const usd = (x, d = 2) => (x == null ? "--" : x.toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d }));
 const signed = (x) => (x == null ? "--" : (x > 0 ? "+" : "") + usd(x));
@@ -13,7 +13,7 @@ const px = (x) => (x == null ? "--" : x >= 100000 ? usd(x, 0) : x.toLocaleString
 const qty = (x) => (x == null ? "--" : x.toLocaleString("en-US", { maximumSignificantDigits: 8 }));
 const pnl = (x) => (x > 0 ? "gain" : x < 0 ? "loss" : "");
 const num = (v) => Number(String(v).replace(/,/g, "")) || 0;
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ on: state.on, side: state.side, lev: state.lev })); } catch { /* private mode */ } };
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ on: state.on, side: state.side, lev: state.want })); } catch { /* private mode */ } };
 
 // The contract of the market shown on the order screen: KRW-BTC is traded there as BTCUSDT, KRW-PEPE as 1000PEPEUSDT.
 let listed = [];
@@ -67,13 +67,18 @@ function estimate() {
 }
 
 function drawForm() {
-  const q = state.quote, e = estimate(), long = state.side === "long";
+  // An open position fixes the leverage of anything added to it. The trader's own choice comes back with the next contract.
+  const open = ((state.acct && state.acct.positions) || []).find((p) => p.symbol === state.symbol);
+  state.lev = open ? open.leverage : state.want;
+  const q = state.quote, levs = ((state.acct && state.acct.leverages) || [1, 3, 5, 10, 20]).filter((l) => !q || !q.listed || l <= q.max_leverage);
+  if (open && !levs.includes(open.leverage)) levs.push(open.leverage);
+  levs.sort((a, b) => a - b);
+  if (levs.length && !levs.includes(state.lev)) state.lev = levs.filter((l) => l <= state.lev).pop() || levs[0];
+  const e = estimate(), long = state.side === "long";
   $("pp-long").setAttribute("aria-pressed", String(long));
   $("pp-short").setAttribute("aria-pressed", String(!long));
   $("pp-symbol").textContent = state.symbol || "--";
   $("pp-avail").textContent = state.acct && state.acct.enabled ? `가용 ${usd(state.acct.available)} USDT` : "";
-  const levs = ((state.acct && state.acct.leverages) || [1, 3, 5, 10, 20]).filter((l) => !q || !q.listed || l <= q.max_leverage);
-  if (levs.length && !levs.includes(state.lev)) state.lev = levs.filter((l) => l <= state.lev).pop() || levs[0];
   if ($("pp-levs").dataset.set !== levs.join()) {
     $("pp-levs").dataset.set = levs.join();
     $("pp-levs").replaceChildren(...levs.map((l) => {
@@ -82,7 +87,11 @@ function drawForm() {
       return b;
     }));
   }
-  for (const b of $("pp-levs").children) b.setAttribute("aria-pressed", String(Number(b.dataset.l) === state.lev));
+  for (const b of $("pp-levs").children) {
+    b.setAttribute("aria-pressed", String(Number(b.dataset.l) === state.lev));
+    b.disabled = !!open && Number(b.dataset.l) !== open.leverage;
+    b.title = b.disabled ? `${open.leverage}배로 보유 중` : "";
+  }
   $("pp-lev-note").textContent = q && q.listed ? `격리 증거금, 한도 ${q.max_leverage}배` : "격리 증거금";
   $("pp-px").textContent = e.price ? px(e.price) + " USDT" : "--";
   $("pp-size").textContent = e.size ? `${qty(e.size)} (${usd(e.value)} USDT)` : "--";
@@ -157,8 +166,9 @@ function drawAccount() {
     first.className = "";
     side.className = "pp-side " + (p.side === "long" ? "up" : "down"); side.textContent = `${p.side === "long" ? "롱" : "숏"} ${p.leverage}배`;
     first.append(side);
-    cell(qty(p.qty)); cell(px(p.entry)); cell(px(p.mark));
-    cell(px(p.liquidation)).title = p.distance == null ? "" : `청산 거리 ${(p.distance * 100).toFixed(1)}%`;
+    const under = (text, cls) => { const s = document.createElement("span"); s.className = "pp-under" + (cls ? " " + cls : ""); s.textContent = text; return s; };
+    cell(qty(p.qty)); cell(px(p.entry)).append(under(`마크 ${px(p.mark)}`, "pp-mk")); cell(px(p.mark));
+    cell(px(p.liquidation)).append(under(p.distance == null ? "" : `거리 ${(p.distance * 100).toFixed(1)}%`));
     cell(usd(p.margin));
     const roe = document.createElement("span");
     roe.className = "pp-roe"; roe.textContent = `(${p.roe == null ? "--" : (p.roe > 0 ? "+" : "") + (p.roe * 100).toFixed(1) + "%"})`;
@@ -224,12 +234,12 @@ function show(on, keep = true) {
 }
 
 export function init() {
-  try { const s = JSON.parse(localStorage.getItem(KEY)); if (s) Object.assign(state, { on: !!s.on, side: s.side === "short" ? "short" : "long", lev: Number(s.lev) || 1 }); } catch { /* first run */ }
+  try { const s = JSON.parse(localStorage.getItem(KEY)); if (s) Object.assign(state, { on: !!s.on, side: s.side === "short" ? "short" : "long", lev: Number(s.lev) || 1, want: Number(s.lev) || 1 }); } catch { /* first run */ }
   $("tk-spot").onclick = () => show(false);
   $("tk-perp").onclick = () => show(true);
   $("pp-long").onclick = () => { state.side = "long"; save(); drawForm(); };
   $("pp-short").onclick = () => { state.side = "short"; save(); drawForm(); };
-  $("pp-levs").addEventListener("click", (e) => { const l = e.target.dataset && e.target.dataset.l; if (l) { state.lev = Number(l); save(); drawForm(); } });
+  $("pp-levs").addEventListener("click", (e) => { const l = e.target.dataset && e.target.dataset.l; if (l) { state.want = Number(l); save(); drawForm(); } });
   $("pp-margin").addEventListener("input", (e) => { e.target.value = e.target.value.replace(/[^0-9.]/g, "").replace(/(\..*)\./g, "$1"); state.sentAt = 0; drawForm(); });
   $("pp-fracs").addEventListener("click", (e) => {
     const f = e.target.dataset && e.target.dataset.f, q = state.quote;
