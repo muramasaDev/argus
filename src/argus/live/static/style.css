@@ -627,6 +627,7 @@ section.view { display: flex; flex-direction: column; }
 
 /* ---- P&L strip: the figures the screen is opened for, readable from across the desk ---- */
 .pnl { display: flex; gap: 16px; margin: 0 4px 0 0; }
+input::placeholder { color: var(--faint); opacity: 1; }
 .pnl div { display: flex; flex-direction: column; }
 .pnl-spot { display: none; }          /* shown when the spot equity beside it is hidden */
 .pnl dt { color: var(--faint); font-size: 13px; line-height: 1.2; }
@@ -1007,7 +1008,7 @@ kbd { border-radius: 2px; }
 .rail { padding: 8px 0; }
 .rail-group h2 { margin: 16px 16px 4px; }
 .rail-group:first-child h2 { margin-top: 4px; }
-.rail button { height: 36px; margin: 0; padding: 0 14px; border-left: 2px solid transparent; border-radius: 0; }
+.rail button { height: 36px; margin: 0; padding: 0 16px 0 14px; border-left: 2px solid transparent; border-radius: 0; }
 .rail button[aria-current="page"] { color: var(--ink); background: var(--raise); border-left-color: var(--ink); font-weight: 600; }
 .rail button:focus-visible { outline-offset: -2px; }
 .rail-narrow .rail { padding: 8px 0; }
@@ -1066,7 +1067,7 @@ section.view .tbl th:last-child, section.view .tbl td:last-child { padding-right
   .wt-table th:nth-child(7), .wt-table td:nth-child(7), .wt-table th:nth-child(10), .wt-table td:nth-child(10), .wt-table th:nth-child(12), .wt-table td:nth-child(12) { display: none; }
 }
 /* Readiness is read as sentences: the item, its ground and what to do wrap inside the table instead of widening it. */
-.sys-ready td:nth-child(n+3) { white-space: normal; line-height: 1.4; padding-top: 6px; padding-bottom: 6px; }
+.sys-ready td:nth-child(n+3) { white-space: normal; line-height: 1.4; padding-top: 8px; padding-bottom: 8px; }
 /* Tape: time and amount keep fixed columns. Under 1500px the quantity gives way; it stays in the row's title. */
 .tape-head, .tp { grid-template-columns: 64px minmax(0, 1.3fr) minmax(0, 1fr) 56px; column-gap: 4px; }
 .tp span { overflow: hidden; }
