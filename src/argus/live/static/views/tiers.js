@@ -1,11 +1,12 @@
-// The futures paper books side by side, one row per leverage: five large contracts (EXP-037) and thirty contracts (EXP-058).
+// The futures paper books side by side, one row per leverage: five large contracts (EXP-037), thirty contracts (EXP-058), and those thirty entered in three parts with a volatility weight (EXP-061).
 // Same signal and same margin in every row of a column, so a row differs from the next only by its leverage. No order is sent.
 import { getJson } from "./http.js";
 
 const $ = (id) => document.getElementById(id);
 const KEY = "argus.tier.v1";
-const BOOKS = [["/paper/futures", "5종목"], ["/paper/futures/tiers", "30종목"]];
-let wanted = 1, data = [null, null], failed = [false, false];
+const BOOKS = [["/paper/futures", "5종목"], ["/paper/futures/tiers", "30종목"], ["/paper/futures/split", "30종목 분할"]];
+const IN_HEADER = 2;      // the top bar has room for the first two
+let wanted = 1, data = BOOKS.map(() => null), failed = BOOKS.map(() => false);
 
 const cls = (x) => (x > 0 ? "gain" : x < 0 ? "loss" : "");
 const round = (x, d) => Math.round(x * 10 ** d) / 10 ** d || 0;      // no "-0", and a shown zero takes no colour
@@ -55,14 +56,14 @@ function draw() {
     cell(tr, p.side > 0 ? "롱" : "숏", "l " + (p.side > 0 ? "gain" : "loss"));
     cell(tr, p.mark ? signed(p.pnl, 2) : "--", "num " + (p.mark ? cls(round(p.pnl, 2)) : ""));
     cell(tr, gap == null ? "--" : gap.toFixed(1) + "%");
-    tr.title = `진입가 ${p.entry.toPrecision(6)}, 강제 청산가 ${p.liq.toPrecision(6)}, 증거금 ${p.margin.toFixed(0)} USDT`;
+    tr.title = `진입가 ${p.entry.toPrecision(6)}, 강제 청산가 ${p.liq.toPrecision(6)}, 증거금 ${p.margin.toFixed(0)} USDT` + (p.part ? `, 분할 ${p.part}/3, 비중 ${p.weight == null ? "--" : p.weight.toFixed(2)}` : "");
     return tr;
   }));
 }
 
 // The chosen tier's result stays in the top bar on every screen, one figure per book.
 function drawHeader(lev) {
-  const got = data.map((d) => book(d, lev));
+  const got = data.slice(0, IN_HEADER).map((d) => book(d, lev));
   $("p-fut").hidden = !got.some(Boolean);
   $("p-fut-k").textContent = `선물 전략 ${lev}배`;
   $("p-fut-v").replaceChildren(...got.flatMap((x, i) => {

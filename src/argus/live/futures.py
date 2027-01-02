@@ -143,6 +143,17 @@ class Book:
             p["margin"] -= ev["paid"]
             self.funding += ev["paid"]
             p["funded_to"], p["funding"] = ev["settled_at"], p["funding"] + ev["paid"]
+        elif k == "add":                    # a later part of the same position (EXP-061): one average entry, one liquidation price
+            p = self.pos[s]
+            self.cash -= ev["margin"] + ev["fee"]
+            self.fees += ev["fee"]
+            p.update(qty=p["qty"] + ev["qty"], entry=ev["entry"], liq=ev["liq"], mmr=ev["mmr"], margin=p["margin"] + ev["margin"],
+                     posted=p["posted"] + ev["margin"], fee=p["fee"] + ev["fee"], sized_at=ev["ts"])
+        elif k == "reduce":                 # part of the position closed: quantity and margin shrink by the same share, entry and liquidation price stay
+            p = self.pos[s]
+            self.cash += ev["payout"] - ev["fee"]
+            self.fees += ev["fee"]
+            p.update(qty=p["qty"] - ev["qty"], margin=p["margin"] * (1 - ev["share"]), posted=p["posted"] - ev["payout"], fee=p["fee"] + ev["fee"], sized_at=ev["ts"])
         elif k in ("close", "liquidation"):
             p = self.pos.pop(s)
             fee = ev.get("fee", 0.0)
@@ -251,7 +262,7 @@ class FuturesLedger:
         """Funding and liquidation of one position since it was last looked at, in time order."""
         p = book.pos[s]
         key = (book.leverage, s, p["opened_at"])
-        first_bar = -(-p["opened_at"] // HOUR_MS) * HOUR_MS                 # bars that began after the position opened
+        first_bar = -(-p.get("sized_at", p["opened_at"]) // HOUR_MS) * HOUR_MS      # bars that began after the position took its present size
         check_from = max(first_bar, self._checked.get(key, 0))
         since = min(check_from, p["funded_to"] // HOUR_MS * HOUR_MS)
         if ("h", s, since) not in cache:
@@ -318,11 +329,15 @@ class FuturesLedger:
         book.write({"kind": "close", "symbol": s, "ts": now_ms, "price": price, "payout": payout, "fee": fee, "reason": reason})
         self._say(now_ms, "EXIT", s, f"x{book.leverage} {'매수' if p['side'] > 0 else '매도'} 포지션 청산, {reason}")
 
+    def _margin(self, book: Book, s: str, marks: dict, now_ms: int) -> float:
+        """Margin a position of this symbol should have now."""
+        return book.equity(marks) / self.cfg["slots"]
+
     def _open(self, book: Book, s: str, side: int, asks: list, bids: list, marks: dict, now_ms: int, reason: str) -> None:
         if (asks[0][0] - bids[0][0]) / ((asks[0][0] + bids[0][0]) / 2) > self.cfg["max_spread"]:
             return
         lev = book.leverage
-        margin = min(book.equity(marks) / self.cfg["slots"], book.cash / (1 + lev * self.cfg["fee"]))
+        margin = min(self._margin(book, s, marks, now_ms), book.cash / (1 + lev * self.cfg["fee"]))
         if margin * lev < self.cfg["min_notional"]:
             return
         got = take_value(asks if side > 0 else bids, margin * lev)

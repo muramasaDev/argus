@@ -116,11 +116,12 @@ async function drawShadow() {
 }
 
 // The futures paper books on Bybit USDT perpetuals. No order is sent.
-// EXP-037: one signal, five contracts, four leverage tiers. EXP-055: the same signal with volume, funding and listing-age conditions, thirty contracts, 1x and 10x. EXP-058: that rule at 1, 3, 5, 10 and 20x.
+// EXP-037: one signal, five contracts, four leverage tiers. EXP-055: the same signal with volume, funding and listing-age conditions, thirty contracts, 1x and 10x. EXP-058: that rule at 1, 3, 5, 10 and 20x. EXP-061: EXP-058 entered in three parts and weighted by volatility.
 let futuresBook = "futures";
 const FU_START = { "futures": "같은 신호를 레버리지 1, 3, 5, 10배 장부에 따로 적습니다.",
   "futures/tenfold": "30종목, 포지션 최대 10개, 하나당 증거금은 자산의 2%. 1배와 10배 장부에 따로 적습니다. 과거 시험(2021~2025)에서 1배는 근거 부족이었고 10배는 두 구간에서 자산의 98~99%를 잃었습니다 (EXP-057).",
-  "futures/tiers": "30종목, 포지션 최대 10개, 하나당 증거금은 자산의 2%. 1, 3, 5, 10, 20배 장부에 따로 적습니다. 판정은 없습니다." };
+  "futures/tiers": "30종목, 포지션 최대 10개, 하나당 증거금은 자산의 2%. 1, 3, 5, 10, 20배 장부에 따로 적습니다. 판정은 없습니다.",
+  "futures/split": "30종목과 같은 규칙. 3일에 나누어 진입하고, 비중은 변동성에 따라 0.5~1.5배입니다. 1, 3, 5, 10, 20배 장부에 따로 적습니다. 판정은 없습니다." };
 const cents = (x) => Math.round(x * 100) / 100 || 0;      // what the screen shows: no "-0", and zero takes no colour
 function usd(x, sign = false) {
   if (x == null) return "--";
@@ -289,7 +290,7 @@ export function mount(el) {
         </div>
         <div class="rv-pane" role="tabpanel" id="rv-pane-futures" data-pane="futures">
           <div class="sgroup rv-fu-book" role="group" aria-label="장부 구성">
-            <button type="button" data-book="futures" aria-pressed="true" title="5종목, 조건 없음, 1·3·5·10배 (EXP-037)">5종목</button><button type="button" data-book="futures/tiers" aria-pressed="false" title="30종목, 거래량·펀딩비·상장 조건, 1·3·5·10·20배. 주문 화면 배율별 탭의 30종목과 같은 장부 (EXP-058)">30종목</button><button type="button" data-book="futures/tenfold" aria-pressed="false" title="30종목, 같은 조건, 1·10배. 하루 먼저 시작했고 1배로 판정 (EXP-055)">30종목 판정용</button></div>
+            <button type="button" data-book="futures" aria-pressed="true" title="5종목, 조건 없음, 1·3·5·10배 (EXP-037)">5종목</button><button type="button" data-book="futures/tiers" aria-pressed="false" title="30종목, 거래량·펀딩비·상장 조건, 1·3·5·10·20배. 주문 화면 배율별 탭의 30종목과 같은 장부 (EXP-058)">30종목</button><button type="button" data-book="futures/split" aria-pressed="false" title="30종목과 같은 규칙, 3일 분할 진입과 변동성 비중, 1·3·5·10·20배 (EXP-061)">30종목 분할</button><button type="button" data-book="futures/tenfold" aria-pressed="false" title="30종목, 같은 조건, 1·10배. 하루 먼저 시작했고 1배로 판정 (EXP-055)">30종목 판정용</button></div>
           <dl class="rv-stats rv-fu-stats"></dl>
           <div class="mk-scroll"><table class="tbl rv-fu"><thead></thead><tbody></tbody></table>
             <p class="rv-rows-empty rv-fu-note" hidden></p></div>

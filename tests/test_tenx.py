@@ -1,4 +1,7 @@
 """EXP-055: which contracts are looked at and when a side is allowed. Fills, funding and liquidation are EXP-037's and tested there."""
+import json
+
+import numpy as np
 import pytest
 
 from argus.live import futures, tenx
@@ -215,3 +218,137 @@ def test_an_empty_table_or_a_lost_price_list_closes_nothing(tmp_path):
     led._get = lambda path, params: (_ for _ in ()).throw(OSError()) if path == "tickers" and "symbol" not in params else ex(path, params)
     led.step(tomorrow + 600_000)
     assert set(led.books[10].pos) == {"AAAUSDT"} and led._picked_day != futures._day(tomorrow)
+
+
+# ---- EXP-061: the same rule, entered in three parts and weighted by volatility ----
+
+SPLIT_DAY = futures._ms("2027-01-03") + 10 * 60_000
+
+
+def split(tmp_path, rows, vols, now=SPLIT_DAY, **cfg):
+    names = ["KRW-" + s.removesuffix("USDT") for s in rows]
+    led, ex = book(tmp_path, rows, names, [], dict.fromkeys(rows, 0.5), now, {**tenx.SPLIT, **cfg})
+    size(led, vols, now)
+    return led, ex
+
+
+def size(led, vols, now):
+    led._vol = {s: (futures._day(now), v) for s, v in vols.items()}
+
+
+def next_day(led, vols, now):
+    led.md.surge = {**led.md.surge, "day": futures._day(now)}
+    signal(led, dict.fromkeys(vols, 0.5), now)
+    size(led, vols, now)
+    led.step(now)
+
+
+def kinds(tmp_path, lev):
+    return [json.loads(x)["kind"] for x in (tmp_path / f"x{lev}" / "ledger.jsonl").read_text(encoding="utf-8").splitlines()]
+
+
+def test_split_config_is_the_registered_one():
+    c, base = tenx.SPLIT, tenx.TIERS
+    assert {k for k in c if c[k] != base.get(k)} == {"id", "start", "parts", "vol_days", "weight_range", "band"}
+    assert (c["id"], c["start"], c["parts"], c["vol_days"], c["weight_range"], c["band"]) == ("EXP-061", "2027-01-03", 3, 56, [0.5, 1.5], 0.2)
+    assert c["leverages"] == [1, 3, 5, 10, 20] and c["judged"] is False and "parts" not in tenx.TIERS and "parts" not in tenx.CONFIG
+
+
+def test_volatility_needs_every_close_on_consecutive_days():
+    first, closes = futures._ms("2026-11-07"), [100 * 1.01 ** (i % 2) for i in range(57)]
+    rows = [{"ts": (first + i * D) // 1000 + h * 3600, "open": c, "high": c, "low": c, "close": c, "volume": 1.0} for i, c in enumerate(closes) for h in (0, 4, 8, 12, 16, 20)]
+    r = np.diff(np.log(closes))
+    assert tenx.daily_vol(rows, "2027-01-03", 56) == pytest.approx(r.std(ddof=1))
+    assert tenx.daily_vol(rows, "2027-01-04", 56) is None                # yesterday's close is missing
+    assert tenx.daily_vol(rows[6:], "2027-01-03", 56) is None             # one close short
+    assert tenx.daily_vol([x for x in rows if not first + 30 * D <= x["ts"] * 1000 < first + 31 * D], "2027-01-03", 55) is None
+
+
+def test_a_position_is_built_over_three_days_at_its_weight(tmp_path):
+    rows = {"CALMUSDT": (100, 0.0, 9e6, OLD), "MIDUSDT": (100, 0.0, 8e6, OLD), "WILDUSDT": (100, 0.0, 7e6, OLD)}
+    vols = {"CALMUSDT": 0.01, "MIDUSDT": 0.04, "WILDUSDT": 0.05}         # weights: cut at 1.5, 1, 0.8
+    led, _ = split(tmp_path, rows, vols)
+    led.step(SPLIT_DAY)
+    b = led.books[10]
+    assert {s: p["margin"] for s, p in b.pos.items()} == pytest.approx({"CALMUSDT": 100.0, "MIDUSDT": 200 / 3, "WILDUSDT": 160 / 3}, rel=2e-3)
+    led.step(SPLIT_DAY + 600_000)
+    assert kinds(tmp_path, 10) == ["open"] * 3                            # the same day again: nothing
+    for day, share in ((1, 2 / 3), (2, 1), (3, 1)):
+        next_day(led, vols, SPLIT_DAY + day * D)
+        assert {s: p["margin"] for s, p in b.pos.items()} == pytest.approx({"CALMUSDT": 300 * share, "MIDUSDT": 200 * share, "WILDUSDT": 160 * share}, rel=1e-2)
+    assert kinds(tmp_path, 10) == ["open"] * 3 + ["add"] * 6
+    st = led.status(SPLIT_DAY + 3 * D)["books"][3]["positions"][0]
+    assert st["symbol"] == "CALMUSDT" and st["part"] == 3 and st["weight"] == 1.5
+
+
+def test_an_add_averages_the_entry_and_a_price_move_alone_changes_nothing(tmp_path):
+    led, ex = split(tmp_path, {"AAAUSDT": (100, 0.0, 9e6, OLD)}, {"AAAUSDT": 0.04})
+    led.step(SPLIT_DAY)
+    b, first = led.books[5], dict(led.books[5].pos["AAAUSDT"])
+    ex.rows["AAAUSDT"] = (110, 0.0, 9e6, OLD)
+    led.step(SPLIT_DAY + 600_000)
+    assert kinds(tmp_path, 5) == ["open"]
+    next_day(led, {"AAAUSDT": 0.04}, SPLIT_DAY + D)
+    p = b.pos["AAAUSDT"]
+    added = p["qty"] - first["qty"]
+    assert added > 0 and p["entry"] == pytest.approx((first["qty"] * 100 + added * 110) / p["qty"]) and p["opened_at"] == first["opened_at"]
+    assert p["liq"] == pytest.approx(futures.liquidation_price(1, p["entry"], 5, 0.01)) and p["sized_at"] == SPLIT_DAY + D
+    spent = b.seed - b.fees + p["qty"] * (110 - p["entry"])
+    assert b.equity(led.marks) == pytest.approx(spent)                    # seed, less fees, plus the open gain
+
+
+def test_a_wilder_contract_is_cut_and_the_books_rebuild_from_the_ledger(tmp_path):
+    rows, calm = {"AAAUSDT": (100, 0.0, 9e6, OLD), "BBBUSDT": (100, 0.0, 8e6, OLD), "CCCUSDT": (100, 0.0, 7e6, OLD)}, {"AAAUSDT": 0.04, "BBBUSDT": 0.04, "CCCUSDT": 0.04}
+    led, ex = split(tmp_path, rows, calm)
+    led.step(SPLIT_DAY)
+    for day in (1, 2):
+        next_day(led, calm, SPLIT_DAY + day * D)
+    ex.rows["AAAUSDT"] = (120, 0.0, 9e6, OLD)
+    b = led.books[3]
+    before = dict(b.pos["AAAUSDT"])
+    next_day(led, {**calm, "AAAUSDT": 0.08}, SPLIT_DAY + 3 * D)
+    p = b.pos["AAAUSDT"]
+    assert kinds(tmp_path, 3)[-1] == "reduce" and p["qty"] == pytest.approx(before["qty"] / 2, rel=2e-2)
+    assert p["entry"] == before["entry"] and p["liq"] == before["liq"] and p["margin"] / p["qty"] == pytest.approx(before["margin"] / before["qty"])
+    assert b.equity(led.marks) == pytest.approx(b.seed - b.fees + before["qty"] * (120 - before["entry"]))
+    again = futures.Book(tmp_path / "x3" / "ledger.jsonl", 3, 10_000.0)
+    assert again.cash == pytest.approx(b.cash) and again.pos == b.pos
+    led.md.surge = {**led.md.surge, "day": futures._day(SPLIT_DAY + 4 * D), "top": ["KRW-AAA"]}      # a volume jump closes the long
+    signal(led, dict.fromkeys(calm, 0.5), SPLIT_DAY + 4 * D)
+    size(led, calm, SPLIT_DAY + 4 * D)
+    led.step(SPLIT_DAY + 4 * D)
+    done = next(c for c in b.closed if c["symbol"] == "AAAUSDT")
+    fees = sum(e["fee"] for e in map(json.loads, (tmp_path / "x3" / "ledger.jsonl").read_text(encoding="utf-8").splitlines()) if e["symbol"] == "AAAUSDT")
+    assert done["pnl"] == pytest.approx(before["qty"] * (120 - before["entry"]) - fees)               # the part taken earlier is inside
+
+
+def test_no_volatility_no_new_size_and_an_unsettled_position_waits(tmp_path):
+    led, ex = split(tmp_path, {"AAAUSDT": (100, 0.0, 9e6, OLD), "NEWUSDT": (100, 0.0, 8e6, OLD)}, {"AAAUSDT": 0.04, "NEWUSDT": None})
+    led.step(SPLIT_DAY)
+    assert all(set(b.pos) == {"AAAUSDT"} for b in led.books.values())
+    led._get = lambda path, params: (_ for _ in ()).throw(OSError()) if path == "funding/history" else ex(path, params)
+    next_day(led, {"AAAUSDT": 0.04}, SPLIT_DAY + D)
+    assert kinds(tmp_path, 1) == ["open"]                                 # yesterday's funding belongs to yesterday's size
+    led._get = ex
+    led.step(SPLIT_DAY + D + 600_000)
+    assert kinds(tmp_path, 1) == ["open", "add"]
+
+
+def test_a_low_before_the_add_does_not_liquidate_the_new_size(tmp_path):
+    led, ex = split(tmp_path, {"AAAUSDT": (100, 0.0, 9e6, OLD)}, {"AAAUSDT": 0.04}, leverages=[10])
+    led.step(SPLIT_DAY)
+    ex.rows["AAAUSDT"] = (120, 0.0, 9e6, OLD)
+    next_day(led, {"AAAUSDT": 0.04}, SPLIT_DAY + D)                       # the average entry and the liquidation price rise
+    p = led.books[10].pos["AAAUSDT"]
+    hour = SPLIT_DAY // futures.HOUR_MS * futures.HOUR_MS + D
+    low = {"t": hour - 2 * futures.HOUR_MS}
+    def get(path, params):
+        return {"list": [[str(low["t"]), "100", "120", str(p["liq"] - 1), "110"]]} if path == "mark-price-kline" else ex(path, params)
+    again = tenx.TenxLedger(tmp_path, led.md, get, {**tenx.SPLIT, "leverages": [10]})      # a restart forgets which bars were looked at
+    signal(again, {"AAAUSDT": 0.5}, SPLIT_DAY + D)
+    size(again, {"AAAUSDT": 0.04}, SPLIT_DAY + D)
+    again.step(SPLIT_DAY + D + 2 * futures.HOUR_MS)
+    assert "AAAUSDT" in again.books[10].pos
+    low["t"] = hour + futures.HOUR_MS                                     # the same low after the add does
+    again.step(SPLIT_DAY + D + 2 * futures.HOUR_MS + 600_000)
+    assert again.books[10].liquidations == 1

@@ -11,8 +11,10 @@ import json
 import time
 from pathlib import Path
 
+import numpy as np
+
 from argus.live import futures
-from argus.live.strategy import ComboHold, ComboParams
+from argus.live.strategy import ComboHold, ComboParams, daily_bars
 
 CONFIG = {
     **futures.CONFIG,
@@ -30,6 +32,9 @@ RULE_STATUS = "근거 부족 (EXP-057, 과거 시험)"
 # EXP-058 (section 73): the same rule from one start day in five books that differ only in leverage. Not judged: the rule's test is EXP-055's 1x book.
 TIERS = {**CONFIG, "id": "EXP-058", "start": "2027-01-02", "leverages": [1, 3, 5, 10, 20], "obey_max_leverage": True, "judged": False}
 TIERS_STATUS = "배율 비교, 판정 없음"
+
+# EXP-061 (section 76): EXP-058's rule with another size. A position is built over three days and weighted by how much the contract moves.
+SPLIT = {**TIERS, "id": "EXP-061", "start": "2027-01-03", "parts": 3, "vol_days": 56, "weight_range": [0.5, 1.5], "band": 0.2}
 
 
 def contracts(get) -> dict[str, dict]:
@@ -78,6 +83,18 @@ def side_allowed(score: float, surge: bool, funding: float) -> int:
     return 0
 
 
+def daily_vol(rows: list[dict], today: str, n: int) -> float | None:
+    """Sample standard deviation of the last n daily log returns up to yesterday. None unless all n + 1 closes exist on consecutive days."""
+    days = daily_bars(rows, today)[-(n + 1):]
+    if len(days) < n + 1:
+        return None
+    first, last = futures._ms(days[0]["day"]), futures._ms(days[-1]["day"])
+    if futures._ms(today) - last != futures.DAY_MS or last - first != n * futures.DAY_MS:
+        return None
+    vol = float(np.diff(np.log([d["close"] for d in days])).std(ddof=1))
+    return vol if vol > 0 else None
+
+
 class TenxLedger(futures.FuturesLedger):
     def __init__(self, root: Path, market_data, get=None, cfg: dict = CONFIG):
         super().__init__(root, get, cfg)
@@ -87,6 +104,8 @@ class TenxLedger(futures.FuturesLedger):
         self._picked_day = ""
         self._quote: dict[str, dict] = {}
         self._listed: dict[str, dict] = {}
+        self._vol: dict[str, tuple[str, float | None]] = {}      # symbol -> (UTC day, daily volatility up to the day before)
+        self._settled: set[tuple] = set()        # (leverage, symbol) whose funding and liquidation were looked at in this pass
 
     def _pick(self, now_ms: int) -> bool:
         """The day's contracts, chosen once a UTC day when the volume table of that day exists, and kept on disk so a restart does not choose again."""
@@ -113,6 +132,7 @@ class TenxLedger(futures.FuturesLedger):
         return True
 
     def step(self, now_ms: int) -> None:
+        self._settled.clear()
         if now_ms >= futures._ms(self.cfg["start"]) and now_ms % futures.DAY_MS >= 120_000 and not self.closing():
             try:
                 self._quote = quotes(self._get)
@@ -127,6 +147,77 @@ class TenxLedger(futures.FuturesLedger):
         super().step(now_ms)
         if now_ms >= futures._ms(self.cfg["start"]) and not getattr(self, "_ready", True) and not self.closing():
             self.note = "오늘의 거래량 표 대기 (새 포지션 없음)"
+
+    # ---- size (EXP-061) ----
+
+    def _refresh(self, symbol: str, now_ms: int) -> None:
+        super()._refresh(symbol, now_ms)
+        today = futures._day(now_ms)
+        if self.cfg.get("parts") and self._vol.get(symbol, ("",))[0] != today:
+            self._vol[symbol] = (today, daily_vol(list(self._bars.get(symbol, {}).values()), today, self.cfg["vol_days"]))
+
+    def _settle(self, book, s: str, mark: float, now_ms: int, cache: dict) -> None:
+        super()._settle(book, s, mark, now_ms, cache)
+        self._settled.add((book.leverage, s))
+
+    def _weight(self, s: str, now_ms: int) -> float | None:
+        """Median volatility of the day's contracts over this one's, cut to the registered range. None without a volatility for today."""
+        today = futures._day(now_ms)
+        vols = {r["symbol"]: self._vol[r["symbol"]][1] for r in self.picked if self._vol.get(r["symbol"], ("",))[0] == today}
+        vols = {k: v for k, v in vols.items() if v}
+        if s not in vols:
+            return None
+        lo, hi = self.cfg["weight_range"]
+        return float(min(hi, max(lo, np.median(list(vols.values())) / vols[s])))
+
+    def _part(self, opened_at: int, now_ms: int) -> int:
+        return min(self.cfg["parts"], now_ms // futures.DAY_MS - opened_at // futures.DAY_MS + 1)
+
+    def _margin(self, book, s: str, marks: dict, now_ms: int) -> float:
+        full = super()._margin(book, s, marks, now_ms)
+        if not self.cfg.get("parts"):
+            return full
+        opened = book.pos[s]["opened_at"] if s in book.pos else now_ms
+        return full * (self._weight(s, now_ms) or 0.0) * self._part(opened, now_ms) / self.cfg["parts"]
+
+    def _resize(self, book, s: str, book_of, marks: dict, now_ms: int) -> None:
+        """Bring a held position to its margin for today. Its size is measured at the entry price, so a price move alone changes nothing."""
+        p, lev, weight = book.pos[s], book.leverage, self._weight(s, now_ms)
+        if weight is None or (lev, s) not in self._settled:
+            return
+        want, have = self._margin(book, s, marks, now_ms), p["qty"] * p["entry"] / lev
+        gap = want - have
+        if abs(gap) <= self.cfg["band"] * want or abs(gap) * lev < self.cfg["min_notional"]:
+            return
+        if gap > 0 and self._listed.get(s, {}).get("max_leverage", 0) < lev:
+            return
+        ob = book_of(s)
+        if not ob:
+            return
+        asks, bids = ob
+        part = self._part(p["opened_at"], now_ms)
+        reason = f"분할 {part}/{self.cfg['parts']}, 비중 {weight:.2f}"
+        if gap > 0:
+            if (asks[0][0] - bids[0][0]) / ((asks[0][0] + bids[0][0]) / 2) > self.cfg["max_spread"]:
+                return
+            margin = min(gap, book.cash / (1 + lev * self.cfg["fee"]))
+            got = futures.take_value(asks if p["side"] > 0 else bids, margin * lev) if margin * lev >= self.cfg["min_notional"] else None
+            if got is None:
+                return
+            qty, price = got
+            entry, mmr = (p["qty"] * p["entry"] + qty * price) / (p["qty"] + qty), self._rate(s, now_ms)
+            book.write({"kind": "add", "symbol": s, "ts": now_ms, "qty": qty, "price": price, "entry": entry, "margin": margin, "mmr": mmr,
+                        "liq": futures.liquidation_price(p["side"], entry, lev, mmr), "fee": margin * lev * self.cfg["fee"], "reason": reason})
+        else:
+            share = -gap / have
+            qty = p["qty"] * share
+            price = futures.take_qty(bids if p["side"] > 0 else asks, qty)
+            if price is None:
+                return
+            payout = max(0.0, p["margin"] * share + p["side"] * qty * (price - p["entry"]))
+            fee = min(qty * price * self.cfg["fee"], payout)
+            book.write({"kind": "reduce", "symbol": s, "ts": now_ms, "qty": qty, "share": share, "price": price, "payout": payout, "fee": fee, "reason": reason})
+        self._say(now_ms, "SIZE", s, f"x{lev} {'매수' if p['side'] > 0 else '매도'} 포지션 {'추가' if gap > 0 else '축소'}, {reason}")
 
     def _wants(self, marks: dict[str, float], now_ms: int) -> dict[str, dict]:
         """symbol -> the side the rule allows today, with what decided it. Only symbols with yesterday's score and a price."""
@@ -166,6 +257,10 @@ class TenxLedger(futures.FuturesLedger):
             for s in sorted(book.pos):
                 if s in wants and wants[s]["side"] != book.pos[s]["side"] and (ob := book_of(s)):
                     self._close(book, s, ob[0], ob[1], now_ms, wants[s]["reason"])
+            if self.cfg.get("parts"):
+                for s in sorted(book.pos):
+                    if s in wants and wants[s]["side"] == book.pos[s]["side"]:
+                        self._resize(book, s, book_of, marks, now_ms)
             for s in order:
                 if len(book.pos) >= self.cfg["max_positions"]:
                     break
@@ -180,6 +275,11 @@ class TenxLedger(futures.FuturesLedger):
         out.update(rule="결합 점수 v0 + 거래량 급증·펀딩비·상장 180일 조건, 30종목", rule_status=RULE_STATUS if self.cfg.get("judged", True) else TIERS_STATUS,
                    judged=self.cfg.get("judged", True), max_positions=self.cfg["max_positions"],
                    margin_share=1 / self.cfg["slots"], universe_day=self._picked_day or None)
+        if self.cfg.get("parts"):
+            out.update(rule=out["rule"] + ", 3일 분할과 변동성 비중", parts=self.cfg["parts"], weight_range=self.cfg["weight_range"])
+            for b in out.get("books", []):
+                for p in b["positions"]:
+                    p.update(part=self._part(p["opened_at"], now_ms), weight=self._weight(p["symbol"], now_ms))
         if out.get("started"):
             rows = {r["symbol"]: r for r in self.picked}
             for sg in out["signals"]:
@@ -205,3 +305,7 @@ async def handler(request):
 
 async def handler_tiers(request):
     return await _answer(request, "tiers", TIERS)
+
+
+async def handler_split(request):
+    return await _answer(request, "split", SPLIT)

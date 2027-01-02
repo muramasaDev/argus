@@ -702,7 +702,7 @@ async def _start(app: web.Application) -> None:
         app["tasks"].append(asyncio.create_task(app["futures"].keep_running()))
     if app.get("tenx"):
         app["tasks"].append(asyncio.create_task(app["tenx"].keep_running()))
-    for key in ("tiers", "carry", "carry_ew", "carry_core", "hedge", "perp"):
+    for key in ("tiers", "split", "carry", "carry_ew", "carry_core", "hedge", "perp"):
         if app.get(key):
             app["tasks"].append(asyncio.create_task(app[key].keep_running()))
     if app.get("census"):
@@ -810,6 +810,7 @@ def make_app(engine: Engine, port: int, account=None, liquidation_dir: Path | No
     # the same engine on thirty contracts with three conditions, at 1x and 10x (EXP-055); no order, no key
     app["tenx"] = tenx.TenxLedger(futures_dir.parent / "tenx", app["market_data"]) if futures_dir else None
     app["tiers"] = tenx.TenxLedger(futures_dir.parent / "tiers", app["market_data"], cfg=tenx.TIERS) if futures_dir else None    # the same rule at 1, 3, 5, 10 and 20x (EXP-058)
+    app["split"] = tenx.TenxLedger(futures_dir.parent / "split", app["market_data"], cfg=tenx.SPLIT) if futures_dir else None    # that rule entered in three parts, weighted by volatility (EXP-061)
     from argus.live import carry
 
     app["carry"] = carry.CarryLedger(carry_dir) if carry_dir else None    # a funding-carry paper book on Bybit perpetuals (EXP-040); no order, no key
@@ -835,6 +836,7 @@ def make_app(engine: Engine, port: int, account=None, liquidation_dir: Path | No
         ("GET", f"{api.PREFIX}/paper/futures", futures.handler),
         ("GET", f"{api.PREFIX}/paper/futures/tenfold", tenx.handler),
         ("GET", f"{api.PREFIX}/paper/futures/tiers", tenx.handler_tiers),
+        ("GET", f"{api.PREFIX}/paper/futures/split", tenx.handler_split),
         ("GET", f"{api.PREFIX}/paper/carry", carry.handler),
         ("GET", f"{api.PREFIX}/paper/carry/equal", carry.handler_ew),
         ("GET", f"{api.PREFIX}/paper/carry/core", carry.handler_core),

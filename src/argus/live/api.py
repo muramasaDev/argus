@@ -43,6 +43,7 @@ DOC: dict[str, tuple[str, str]] = {
     "/paper/futures": ("paper", "선물 모의 장부 (EXP-037, 배율 1·3·5·10배, 주문 없음)"),
     "/paper/futures/tenfold": ("paper", "선물 10배 모의 장부 (EXP-055, 결합 점수 + 거래량·펀딩비·상장 조건, 1배와 10배, 주문 없음)"),
     "/paper/futures/tiers": ("paper", "선물 배율별 모의 장부 (EXP-058, EXP-055와 같은 규칙, 배율 1·3·5·10·20배, 주문 없음)"),
+    "/paper/futures/split": ("paper", "분할 진입과 변동성 비중을 더한 선물 배율별 모의 장부 (EXP-061, 주문 없음)"),
     "/paper/carry": ("paper", "펀딩비 캐리 관찰 장부 (EXP-040, 주문 없음)"),
     "/paper/carry/equal": ("paper", "동일가중 캐리 관찰 장부 (EXP-043, 주문 없음)"),
     "/paper/carry/core": ("paper", "혁신 구역을 뺀 동일가중 캐리 관찰 장부 (EXP-047, 주문 없음)"),
