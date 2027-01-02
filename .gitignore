@@ -1,0 +1,21 @@
+*.pyc
+.pytest_cache/
+.venv/
+/config/live.toml
+/data/
+/data-server/
+__pycache__/
+
+# secrets and local-only files: never tracked, wherever they sit
+.env
+.env.*
+*.pem
+*.key
+*.pfx
+upbit-keys.xml
+*.log
+*.jsonl
+# editor and tool directories
+.vscode/
+.idea/
+graphify-out/

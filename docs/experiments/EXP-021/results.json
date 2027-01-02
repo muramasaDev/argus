@@ -1,0 +1,210 @@
+{
+ "config": {
+  "id": "EXP-021",
+  "symbols": [
+   "BTCUSDT",
+   "ETHUSDT"
+  ],
+  "months": [
+   "2020-01",
+   "2025-12"
+  ],
+  "capital_per_notional": 1.5,
+  "round_trip_cost": 0.0041,
+  "rebalances_per_year": 12,
+  "recent_from": "2024-01-01"
+ },
+ "symbols": {
+  "BTCUSDT": {
+   "first": "2020-01-01",
+   "last": "2025-12-31",
+   "days_not_three": 0,
+   "all": {
+    "days": 2192,
+    "daily_mean": 0.00035110442518248176,
+    "annual": 0.12815311519160585,
+    "annual_on_capital": 0.08543541012773724,
+    "positive_share": 0.8932481751824818,
+    "longest_negative_run": 9,
+    "worst_30d": -0.01311426,
+    "annual_after_one_entry": 0.12747040533759124,
+    "annual_after_monthly": 0.07895311519160585
+   },
+   "recent": {
+    "days": 731,
+    "daily_mean": 0.00023369782489740084,
+    "annual": 0.0852997060875513,
+    "annual_on_capital": 0.0568664707250342,
+    "positive_share": 0.9261285909712722,
+    "longest_negative_run": 9,
+    "worst_30d": -0.00072854,
+    "annual_after_one_entry": 0.08325251046511628,
+    "annual_after_monthly": 0.036099706087551295
+   },
+   "by_year": {
+    "2020": {
+     "days": 366,
+     "daily_mean": 0.0004710305737704919,
+     "annual": 0.17192615942622952,
+     "annual_on_capital": 0.11461743961748634,
+     "positive_share": 0.860655737704918,
+     "longest_negative_run": 9,
+     "worst_30d": -0.01311426,
+     "annual_after_one_entry": 0.1678373616120219,
+     "annual_after_monthly": 0.12272615942622951
+    },
+    "2021": {
+     "days": 365,
+     "daily_mean": 0.0008385869315068493,
+     "annual": 0.30608423,
+     "annual_on_capital": 0.20405615333333335,
+     "positive_share": 0.9205479452054794,
+     "longest_negative_run": 8,
+     "worst_30d": -0.0031714499999999997,
+     "annual_after_one_entry": 0.30198423,
+     "annual_after_monthly": 0.25688423
+    },
+    "2022": {
+     "days": 365,
+     "daily_mean": 0.00011410753424657533,
+     "annual": 0.04164925,
+     "annual_on_capital": 0.027766166666666665,
+     "positive_share": 0.8027397260273973,
+     "longest_negative_run": 5,
+     "worst_30d": -0.0022564599999999996,
+     "annual_after_one_entry": 0.03754925,
+     "annual_after_monthly": -0.007550750000000009
+    },
+    "2023": {
+     "days": 365,
+     "daily_mean": 0.00021549895890410957,
+     "annual": 0.07865712,
+     "annual_on_capital": 0.05243808,
+     "positive_share": 0.9232876712328767,
+     "longest_negative_run": 4,
+     "worst_30d": 0.0005954900000000001,
+     "annual_after_one_entry": 0.07455711999999999,
+     "annual_after_monthly": 0.02945711999999999
+    },
+    "2024": {
+     "days": 366,
+     "daily_mean": 0.00032669079234972677,
+     "annual": 0.11924213920765027,
+     "annual_on_capital": 0.07949475947176685,
+     "positive_share": 0.9344262295081968,
+     "longest_negative_run": 9,
+     "worst_30d": -0.00072854,
+     "annual_after_one_entry": 0.1151533413934426,
+     "annual_after_monthly": 0.07004213920765026
+    },
+    "2025": {
+     "days": 365,
+     "daily_mean": 0.00014045008219178086,
+     "annual": 0.05126428000000001,
+     "annual_on_capital": 0.03417618666666667,
+     "positive_share": 0.9178082191780822,
+     "longest_negative_run": 7,
+     "worst_30d": 0.0011501699999999992,
+     "annual_after_one_entry": 0.04716428000000001,
+     "annual_after_monthly": 0.0020642800000000017
+    }
+   }
+  },
+  "ETHUSDT": {
+   "first": "2020-01-01",
+   "last": "2025-12-31",
+   "days_not_three": 0,
+   "all": {
+    "days": 2192,
+    "daily_mean": 0.0004197062636861314,
+    "annual": 0.15319278624543795,
+    "annual_on_capital": 0.10212852416362529,
+    "positive_share": 0.9037408759124088,
+    "longest_negative_run": 13,
+    "worst_30d": -0.01777489,
+    "annual_after_one_entry": 0.15251007639142336,
+    "annual_after_monthly": 0.10399278624543794
+   },
+   "recent": {
+    "days": 731,
+    "daily_mean": 0.0002452207660738714,
+    "annual": 0.08950557961696305,
+    "annual_on_capital": 0.0596703864113087,
+    "positive_share": 0.93296853625171,
+    "longest_negative_run": 4,
+    "worst_30d": 0.0010887800000000001,
+    "annual_after_one_entry": 0.08745838399452804,
+    "annual_after_monthly": 0.040305579616963044
+   },
+   "by_year": {
+    "2020": {
+     "days": 366,
+     "daily_mean": 0.0007510917213114753,
+     "annual": 0.2741484782786885,
+     "annual_on_capital": 0.18276565218579233,
+     "positive_share": 0.9863387978142076,
+     "longest_negative_run": 1,
+     "worst_30d": 0.0039754,
+     "annual_after_one_entry": 0.2700596804644808,
+     "annual_after_monthly": 0.22494847827868847
+    },
+    "2021": {
+     "days": 365,
+     "daily_mean": 0.0010284179452054794,
+     "annual": 0.37537254999999997,
+     "annual_on_capital": 0.25024836666666667,
+     "positive_share": 0.9671232876712329,
+     "longest_negative_run": 3,
+     "worst_30d": 0.002852379999999999,
+     "annual_after_one_entry": 0.37127255,
+     "annual_after_monthly": 0.32617254999999995
+    },
+    "2022": {
+     "days": 365,
+     "daily_mean": 2.156865753424658e-05,
+     "annual": 0.007872560000000002,
+     "annual_on_capital": 0.005248373333333335,
+     "positive_share": 0.6657534246575343,
+     "longest_negative_run": 13,
+     "worst_30d": -0.01777489,
+     "annual_after_one_entry": 0.003772560000000002,
+     "annual_after_monthly": -0.04132744000000001
+    },
+    "2023": {
+     "days": 365,
+     "daily_mean": 0.0002262878630136986,
+     "annual": 0.08259506999999999,
+     "annual_on_capital": 0.055063379999999995,
+     "positive_share": 0.936986301369863,
+     "longest_negative_run": 9,
+     "worst_30d": 0.00024741,
+     "annual_after_one_entry": 0.07849506999999999,
+     "annual_after_monthly": 0.033395069999999985
+    },
+    "2024": {
+     "days": 366,
+     "daily_mean": 0.0003551070765027323,
+     "annual": 0.12961408292349727,
+     "annual_on_capital": 0.08640938861566484,
+     "positive_share": 0.9699453551912568,
+     "longest_negative_run": 4,
+     "worst_30d": 0.0010887800000000001,
+     "annual_after_one_entry": 0.12552528510928962,
+     "annual_after_monthly": 0.08041408292349726
+    },
+    "2025": {
+     "days": 365,
+     "daily_mean": 0.000135033397260274,
+     "annual": 0.04928719000000001,
+     "annual_on_capital": 0.032858126666666675,
+     "positive_share": 0.8958904109589041,
+     "longest_negative_run": 4,
+     "worst_30d": 0.0014373799999999998,
+     "annual_after_one_entry": 0.04518719000000001,
+     "annual_after_monthly": 8.719000000000088e-05
+    }
+   }
+  }
+ },
+ "generated_at": "2026-12-30T13:29:39+00:00"
+}

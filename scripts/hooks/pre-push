@@ -1,0 +1,4 @@
+#!/bin/sh
+# Stops a push when a tracked file or a commit message holds something that must not be public.
+# Turn it on once per clone: git config core.hooksPath scripts/hooks
+exec uv run pytest -q tests/test_public.py

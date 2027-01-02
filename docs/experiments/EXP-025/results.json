@@ -1,0 +1,41 @@
+{
+ "config": {
+  "id": "EXP-025",
+  "listed": [
+   "2020-06-01",
+   "2025-10-31"
+  ],
+  "val_from": "2024-01-01",
+  "horizons": [
+   7,
+   30
+  ],
+  "stop": 1.5,
+  "stop_slip": 1.02,
+  "hedge": "BTCUSDT",
+  "excluded": [
+   "BTCUSDT",
+   "USDCUSDT",
+   "BUSDUSDT",
+   "TUSDUSDT",
+   "FDUSDUSDT",
+   "USDPUSDT"
+  ],
+  "fee": 0.00055,
+  "slip_alt": 0.001,
+  "slip_hedge": 0.0002,
+  "min_val_events": 100,
+  "bootstrap_n": 5000,
+  "seed": 20261229,
+  "listed_from": "2027-01-01",
+  "horizon": 30,
+  "min_events": 100,
+  "cost": 0.0046
+ },
+ "generated_at": "2026-12-30T16:00:50+00:00",
+ "events": 0,
+ "pending": 0,
+ "dropped": 0,
+ "last_data_day": null,
+ "verdict": "데이터 부족"
+}

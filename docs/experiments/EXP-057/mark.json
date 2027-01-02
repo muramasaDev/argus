@@ -1,0 +1,75 @@
+{
+ "generated_at": "2026-12-31T17:27:38+00:00",
+ "segments": {
+  "dev": {
+   "mark_share": 0.9957025263457254,
+   "traded": [
+    {
+     "leverage": 1,
+     "final": 16831.546475602747,
+     "liquidations": 1,
+     "opens": 2662,
+     "max_drawdown": 0.12498331849814992
+    },
+    {
+     "leverage": 10,
+     "final": 113.61641016676961,
+     "liquidations": 1116,
+     "opens": 3356,
+     "max_drawdown": 0.9952654389597402
+    }
+   ],
+   "mark": [
+    {
+     "leverage": 1,
+     "final": 16831.546475602747,
+     "liquidations": 1,
+     "opens": 2662,
+     "max_drawdown": 0.12498331849814992
+    },
+    {
+     "leverage": 10,
+     "final": 303.6933093198916,
+     "liquidations": 1071,
+     "opens": 3320,
+     "max_drawdown": 0.9904429796548481
+    }
+   ]
+  },
+  "val": {
+   "mark_share": 1.0,
+   "traded": [
+    {
+     "leverage": 1,
+     "final": 11267.8163080872,
+     "liquidations": 0,
+     "opens": 1951,
+     "max_drawdown": 0.12007532632249251
+    },
+    {
+     "leverage": 10,
+     "final": 203.48738566765078,
+     "liquidations": 683,
+     "opens": 2305,
+     "max_drawdown": 0.9927081608285638
+    }
+   ],
+   "mark": [
+    {
+     "leverage": 1,
+     "final": 11267.8163080872,
+     "liquidations": 0,
+     "opens": 1951,
+     "max_drawdown": 0.12007532632249251
+    },
+    {
+     "leverage": 10,
+     "final": 352.0418293381833,
+     "liquidations": 659,
+     "opens": 2285,
+     "max_drawdown": 0.9873848082472018
+    }
+   ]
+  }
+ }
+}
