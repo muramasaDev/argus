@@ -1,6 +1,6 @@
 // Derivatives context from Bybit USDT perpetuals. Upbit is spot only, so this is another venue's positioning, shown as context.
 import { getJson } from "./http.js";
-import { contracts, contractFor, coinOf, fmtUsdt } from "./contracts.js";
+import { contracts, contractFor, coinOf, fmtUsdt, fmtUsd } from "./contracts.js";
 import { markets } from "../shell.js";
 
 const LW = window.LightweightCharts;
@@ -9,7 +9,7 @@ const css = (n) => getComputedStyle(document.documentElement).getPropertyValue(n
 const MAJOR = ["BTCUSDT", "ETHUSDT", "XRPUSDT", "SOLUSDT", "DOGEUSDT"];      // one press away; the list holds the rest
 let root, timer = null, symbol = "BTCUSDT", charts = {}, listed = [];
 
-const usd = (x) => (x == null ? "--" : x >= 1e9 ? "$" + (x / 1e9).toFixed(2) + "B" : x >= 1e6 ? "$" + (x / 1e6).toFixed(1) + "M" : x >= 1e3 ? "$" + (x / 1e3).toFixed(1) + "K" : "$" + x.toFixed(0));
+const usd = fmtUsd;
 const pct = (x, d = 4) => (x == null ? "--" : (x > 0 ? "+" : "") + (x * 100).toFixed(d) + "%");
 const clock = (ms) => new Date(ms + KST * 1000).toISOString().slice(11, 19);
 const px = fmtUsdt;
@@ -101,6 +101,7 @@ async function draw() {
     return tr;
   }));
   root.querySelector(".dv-tape-empty").hidden = q.recent.length > 0;
+  root.querySelector(".dv-liq-body").classList.toggle("quiet", !q.recent.length);      // nothing received yet: the estimate takes the room of the two empty panes
 }
 
 let estimateAt = 0, estimateFor = "";

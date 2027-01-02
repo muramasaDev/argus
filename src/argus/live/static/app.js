@@ -781,6 +781,13 @@
     const live = s.connected && Date.now() - S.lastMsg < 3000;
     $("st-conn").firstChild.className = "dot " + (live ? "ok" : "bad");
     $("st-conn-t").textContent = live ? "정상" : s.connected ? "지연" : "끊김";
+    // The perpetual comes from another exchange: while the order screen shows one, its own state stands beside the spot feed's.
+    const asks = perp() && document.body.dataset.view === "trade", age = Date.now() - V.at;
+    $("st-bybit").hidden = !asks;
+    if (asks) {
+      $("st-bybit-d").className = "dot " + (age < 5000 ? "ok" : "bad");
+      $("st-bybit-t").textContent = age < 5000 ? "정상" : `${Math.round(age / 1000)}초 전`;
+    }
     const lag = $("st-lag");
     lag.textContent = s.lag_ms == null ? "--" : Math.round(s.lag_ms) + " ms";
     // A negative lag is impossible: it means this PC's clock runs behind the exchange.
@@ -831,7 +838,7 @@
     }
     if (t.price != null) S.lastPx[code()] = t.price;
     setNum($("ch-chg"), t.chg == null ? "--" : (perp() ? "24시간 " : "") + pct(t.chg) + "  " + (!perp() && t.price >= 100 ? signed(t.chg_abs) : (t.chg_abs > 0 ? "+" : "") + (perp() ? px(t.chg_abs) : (t.chg_abs || 0).toFixed(t.price >= 1 ? 2 : 4))), t.chg);
-    $("ch-stats").textContent = !t.high ? "" : `고 ${px(t.high)}  저 ${px(t.low)}  ` + (perp() ? `${krw(V.d.value_24h / 1e6)}백만` : `${(t.val24 / 1e8).toFixed(0)}억`);
+    $("ch-stats").textContent = !t.high ? "" : `고 ${px(t.high)}  저 ${px(t.low)}  대금 ` + (perp() ? `$${V.d.value_24h >= 1e9 ? (V.d.value_24h / 1e9).toFixed(2) + "B" : (V.d.value_24h / 1e6).toFixed(1) + "M"}` : `${(t.val24 / 1e8).toFixed(0)}억`);
     for (const el of document.querySelectorAll(".tab")) {
       const k = S.tickers[el.dataset.m] || {};
       el.querySelector(".p").textContent = wonPx(k.price);
@@ -1081,6 +1088,7 @@
       if (!ws || ws.readyState !== 1) return say("터미널과 연결이 끊겨 주문을 보내지 못했습니다.", "err");
       if (po && !S.sel) return say("종목을 먼저 고르세요.", "err");
       const symbol = po ? perpOf(S.sel) : contractOf(pc[1].toUpperCase().replace(/USDT$/, ""));
+      if (pc && !sure(`${symbol} 선물 모의 포지션을 ${pc[2] ? pc[2] + "%" : "모두"} 종료합니다.`)) return;
       send(po ? { cmd: "perp_order", symbol, side: po[1] === "long" || po[1] === "롱" ? "long" : "short", margin: Number(po[2]), leverage: Number(po[3]) } : { cmd: "perp_close", symbol, share: pc[2] ? Number(pc[2]) / 100 : 1 });
       showLower("perp");
       return say(`${symbol} 선물 모의 ${po ? "주문을" : "종료 요청을"} 보냈습니다. 결과는 수동 선물 탭에 나옵니다.`, "done");

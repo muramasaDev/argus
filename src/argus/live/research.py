@@ -56,6 +56,7 @@ def _rows_exp014(res: dict) -> list[dict]:
 
 
 EVENT = {"fomc": "FOMC", "cpi": "CPI"}
+BARS = {"15m": "15분", "60m": "1시간", "240m": "4시간"}
 PATTERN = {"H": "하모닉 상승형", "D": "이중 바닥", "I": "역헤드앤숄더"}
 PERP_PATTERN = {("short", "H"): "하모닉 하락형 매도", ("short", "D"): "이중 천장 매도", ("short", "I"): "헤드앤숄더 매도",
                 ("long", "H"): "하모닉 상승형 매수", ("long", "D"): "이중 바닥 매수", ("long", "I"): "역헤드앤숄더 매수"}
@@ -80,10 +81,10 @@ def _rows_cells(exp_id: str, res: dict) -> list[dict]:
             row = {"market": "알트 상위 20", "rule": f"거래대금 급증 돌파, {c['hold_bars'] * 15}분 보유", "kind": "건당 순수익률",
                    "val": _mean(v), "trades": v.get("trades")}
         elif exp_id == "EXP-015":
-            row = {"market": "BTC·ETH·알트 상위 20", "rule": f"{PATTERN[c['cell']]} ({c['timeframe']} 봉)", "kind": "건당 순수익률",
+            row = {"market": "BTC·ETH·알트 상위 20", "rule": f"{PATTERN[c['cell']]} ({BARS.get(c['timeframe'], c['timeframe'])} 봉)", "kind": "건당 순수익률",
                    "val": _mean(v), "trades": v.get("trades")}
         elif exp_id == "EXP-059":
-            row = {"market": "바이낸스 USDT 무기한 30종목", "rule": f"{PERP_PATTERN[c['side'], c['cell']]} (60m 봉)", "kind": "건당 순수익률",
+            row = {"market": "바이낸스 USDT 무기한 30종목", "rule": f"{PERP_PATTERN[c['side'], c['cell']]} (1시간 봉)", "kind": "건당 순수익률",
                    "val": _mean(v), "trades": v.get("trades")}
         elif exp_id == "EXP-019":
             row = {"market": c["market"].replace("KRW-", ""), "rule": f"프리미엄 {'상위' if c['side'] == 'high' else '하위'} 10%인 날, {c['horizon_days']}일 뒤",

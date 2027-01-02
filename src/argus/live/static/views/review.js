@@ -32,7 +32,7 @@ function drawExps() {
   const support = rows.filter((r) => r.verdict === "패턴 지지").length;
   const now = document.getElementById("s-status").textContent.trim();      // the verdict the running strategy carries
   root.querySelector(".rv-sum").innerHTML =
-    (now ? `<div title="자동 진입이 쓰는 전략의 과거 시험 판정: ${now}"><dt>현재 전략</dt><dd>과거 시험 ${now === "통과" ? "통과" : "미통과"}</dd></div>` : "") +
+    (now ? `<div title="자동 진입이 쓰는 전략의 과거 시험 판정: ${now}"><dt>현재 전략</dt><dd class="${now === "통과" ? "" : "warn"}">과거 시험 ${now === "통과" ? "통과" : "미통과"}</dd></div>` : "") +
     `<div title="등록한 실험 수"><dt>실험</dt><dd class="num">${exps.length}</dd></div><div><dt>판정</dt><dd class="num">${rows.length}건</dd></div>
      <div><dt>기각</dt><dd class="num">${rows.filter((r) => r.verdict === "기각").length}</dd></div>
      <div title="패턴 지지: 예측 연구에서 지지된 판정. 매매 규칙으로 통과한 것은 아닙니다"><dt>패턴 지지</dt><dd class="num">${support}</dd></div>
@@ -133,7 +133,9 @@ async function drawFutures() {
   try { d = await getJson("/paper/" + asked); } catch { d = null; }
   if (asked !== futuresBook) return;
   const note = root.querySelector(".rv-fu-note"), stats = root.querySelector(".rv-fu-stats"), table = root.querySelector(".rv-fu");
-  root.querySelector(".rv-period").textContent = d && d.rule_status ? `${d.id}, ${d.rule_status}, ${d.judged === false ? "마감" : "판정"} ${d.decide_on}` : "";
+  const period = root.querySelector(".rv-period"), status = document.createElement("span");
+  period.textContent = d && d.rule_status ? `${d.id}, ${d.judged === false ? "마감" : "판정"} ${d.decide_on} ` : "";
+  if (d && d.rule_status) { status.className = d.rule_status === "통과" ? "" : "warn"; status.textContent = d.rule_status; period.append(status); }
   table.hidden = !d || !d.started;
   if (!d || !d.started) {
     stats.innerHTML = ""; table.tHead.replaceChildren(); table.tBodies[0].replaceChildren();

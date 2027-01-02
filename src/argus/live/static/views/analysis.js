@@ -252,6 +252,7 @@ function controls() {
 // Called by other views to show a market here. Works before and after this view is mounted.
 // `pattern` ({kind, name, at}) is picked and drawn as soon as the detection has run.
 let wantedPattern = null;
+export const saved = () => { if (!state) load(); return state; };      // the timeframe and threshold in use here
 export function open(market, unit, threshold, pattern = null) {
   if (!state) load();
   Object.assign(state, { market, unit, threshold });

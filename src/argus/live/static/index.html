@@ -11,7 +11,7 @@
 <link rel="apple-touch-icon" href="/static/brand/web/app-dark.png">
 <link rel="manifest" href="/static/brand/manifest.webmanifest">
 <meta name="theme-color" content="#000000">
-<link rel="stylesheet" href="/static/style.css?v=124">
+<link rel="stylesheet" href="/static/style.css?v=126">
 </head>
 <body>
 <header class="top">
@@ -352,7 +352,7 @@
       <tr><td>tiers / account / trades / perp</td><td>아래 표 전환: 배율별, 현물 계좌, 거래 내역, 수동 선물</td></tr>
       <tr><td>research / ready</td><td>화면 이동: 검증, 시스템</td></tr>
       <tr><td>long 500 5 / short 500 5</td><td>선물 모의 주문. 증거금 500 USDT, 5배, 선택한 종목의 무기한</td></tr>
-      <tr><td>close btc / close btc 50</td><td>선물 모의 포지션 종료. 뒤의 숫자는 비율(%)</td></tr>
+      <tr><td>close btc / close btc 50</td><td>선물 모의 포지션 종료. 뒤의 숫자는 비율(%). 5초 안에 한 번 더 입력해야 실행</td></tr>
       <tr><td>stop btc 46000 / target btc 50000</td><td>선물 모의 포지션의 손절가, 목표가. 가격 대신 off를 쓰면 해제</td></tr>
       <tr><td>multi, depth, analysis, watch, market, derivs, review, system, trade</td><td>화면 이동. 주문, 차트, 패턴, 시세, 파생, 검증, 시스템도 됩니다</td></tr>
       <tr><td>log</td><td>로그 열기 / 닫기</td></tr>
@@ -363,6 +363,9 @@
       <tr><td>5종목 / 30종목</td><td>선물 모의 장부 둘. 5종목은 BTC, ETH, XRP, SOL, DOGE. 30종목은 거래량, 펀딩비, 상장 기간 조건을 더한 장부</td></tr>
       <tr><td>결합 점수</td><td>지표와 차트 패턴 14가지 신호를 합친 점수. 0보다 크면 롱, 작으면 숏 (30종목은 조건이 더 붙음)</td></tr>
       <tr><td>청산 거리</td><td>마크 가격에서 강제 청산가까지 남은 폭</td></tr>
+      <tr><td>베이시스</td><td>마크 가격이 지수 가격보다 높거나 낮은 정도</td></tr>
+      <tr><td>추정 청산</td><td>미결제약정 증가분으로 계산한 강제 청산 가격대. 실제 체결이 아님</td></tr>
+      <tr><td>전환 폭</td><td>고점·저점에서 이만큼 되돌려야 전환점으로 세는 폭. 낮을수록 작은 패턴까지 탐지</td></tr>
       <tr><td>EXP-번호</td><td>결과를 보기 전에 등록한 실험. 내용은 검증 화면</td></tr>
     </table>
     <p>색: 초록은 상승, 매수, 수익. 빨강은 하락, 매도, 손실, 비상 정지. 호박색은 경고와 모의투자.</p>
@@ -380,7 +383,8 @@
 <section class="statline" aria-label="상태">
   <span class="mode" id="mode" title="모의투자. 실제 주문은 전송되지 않습니다. 체결은 실시간 호가에 대한 가상 체결입니다.">모의</span>
   <dl class="feed" id="feed">
-    <div title="업비트 실시간 시세 연결. 바이비트 시세 상태는 시스템 화면에 있습니다"><dt>업비트 시세</dt><dd id="st-conn"><span class="dot"></span><span id="st-conn-t">연결 중</span></dd></div>
+    <div id="st-bybit" title="주문 화면에 보이는 무기한의 호가와 체결. 1초마다 조회" hidden><dt>바이비트 시세</dt><dd><span class="dot" id="st-bybit-d"></span><span id="st-bybit-t"></span></dd></div>
+    <div title="업비트 실시간 시세 연결"><dt>업비트 시세</dt><dd id="st-conn"><span class="dot"></span><span id="st-conn-t">연결 중</span></dd></div>
     <div title="거래소 시각과 이 PC 수신 시각의 차이입니다. PC 시계 오차가 포함됩니다."><dt>지연</dt><dd id="st-lag" class="num">--</dd></div>
     <div title="초당 수신 메시지 수"><dt>수신</dt><dd id="st-rate" class="num">--</dd></div>
     <div title="호가와 체결의 디스크 기록"><dt>기록</dt><dd id="st-rec">--</dd></div>
@@ -395,7 +399,7 @@
 
 <script src="/static/vendor/lightweight-charts.js"></script>
 <script src="/static/position.js?v=4"></script>
-<script src="/static/app.js?v=78"></script>
+<script src="/static/app.js?v=80"></script>
 <!-- No version query here: the views import this module by its plain address, and a second address would load it twice. The server sends no-cache for every static file. -->
 <script type="module" src="/static/shell.js"></script>
 </body>

@@ -403,7 +403,7 @@ section.view { display: flex; flex-direction: column; }
 .mk-body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(420px, 1fr); gap: 1px; background: var(--line); }
 @media (max-width: 1500px) {
   .mk-body { grid-template-columns: minmax(0, 0.8fr) minmax(560px, 1.2fr); }
-  .mk-table th:nth-child(7), .mk-table td:nth-child(7), .mk-table th:nth-child(8), .mk-table td:nth-child(8) { display: none; }   /* high and low give way; the tile's title and the chart carry them */
+  .mk-table:not(.perp) :is(th, td):is(:nth-child(7), :nth-child(8)) { display: none; }   /* high and low give way; the tile's title and the chart carry them */
 }
 .mk-map-panel .ph .sub { font-size: 13px; }
 .mk-legend { display: flex; align-items: center; gap: 4px; color: var(--faint); font: 400 13px var(--sans); }
@@ -424,6 +424,9 @@ section.view { display: flex; flex-direction: column; }
 .mk-scroll, .sys-scroll { flex: 1; min-height: 0; overflow: auto; scrollbar-color: var(--faint) var(--black); }
 .mk-table thead th { background: var(--bg); }
 .mk-table th[data-k] { cursor: pointer; }
+#st-bybit[hidden] { display: none; }
+.mk-table th button { padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.mk-table th button:focus-visible { outline: 1px solid var(--ink); outline-offset: 2px; }
 .mk-table th[data-k]:hover { color: var(--text); }
 .mk-table th[aria-sort="descending"]::after, .mk-table th[aria-sort="ascending"]::after {
   content: ""; display: inline-block; width: 4px; height: 4px; margin-left: 4px; vertical-align: 2px;
@@ -520,6 +523,8 @@ section.view { display: flex; flex-direction: column; }
 .dv-liq { grid-column: 1 / -1; }
 .dv-liq-sum { padding: 8px 16px; border-bottom: 1px solid var(--line-soft); }
 .dv-liq-body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.2fr) minmax(320px, 0.9fr); gap: 1px; background: var(--line-soft); }
+.dv-liq-body.quiet { grid-template-columns: minmax(0, 1fr) 320px; }
+.dv-liq-body.quiet > .dv-map:nth-child(2) { display: none; }
 .dv-liq-body > div { background: var(--bg); min-height: 0; overflow: auto; }
 .dv-top { position: sticky; top: 0; z-index: 1; background: var(--bg); }      /* the list opens at the price, so its heads must stay in view */
 .dv-h { display: flex; align-items: baseline; gap: 8px; padding: 8px 16px; font-size: 13px; color: var(--faint); }
@@ -1072,7 +1077,7 @@ section.view .tbl th:last-child, section.view .tbl td:last-child { padding-right
 /* Market table: nine columns at 15px need about 860px. High and low show from 1800px up, where the list has that room. */
 @media (min-width: 1501px) { .mk-body { grid-template-columns: minmax(0, 0.9fr) minmax(560px, 1.1fr); } }
 @media (max-width: 1800px) {
-  .mk-table th:nth-child(7), .mk-table td:nth-child(7), .mk-table th:nth-child(8), .mk-table td:nth-child(8) { display: none; }
+  .mk-table:not(.perp) :is(th, td):is(:nth-child(7), :nth-child(8)) { display: none; }
 }
 /* Open positions of the paper perpetual account: mark price, margin and funding (and on the narrowest screens the quantity) stay in the row's title until the panel is wide enough for nine columns. */
 @media (max-width: 1700px) {
